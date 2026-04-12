@@ -5,6 +5,8 @@ t_log* kernel_log;
 t_config* kernel_config;
 
 char* PUERTO_ESCUCHA;
+char* IP_MEMORIA;
+char* PUERTO_MEMORIA;
 char* LOG_LEVEL;
 char* PLANIFICATION_ALGORITHM;
 char* QUEUES_ALGORITHMS;
@@ -31,6 +33,8 @@ void inicializar_configs(char* confg_path){
     }
 
     PUERTO_ESCUCHA = config_get_string_value(kernel_config,"PUERTO_ESCUCHA");
+    IP_MEMORIA = config_get_string_value(kernel_config,"IP_MEMORIA");
+    PUERTO_MEMORIA = config_get_string_value(kernel_config,"PUERTO_MEMORIA");
     LOG_LEVEL = config_get_string_value(kernel_config, "LOG_LEVEL");
     PLANIFICATION_ALGORITHM = config_get_string_value(kernel_config, "PLANIFICATION_ALGORITHM");
     QUEUES_ALGORITHMS = config_get_string_value(kernel_config, "QUEUES_ALGORITHMS");
@@ -42,6 +46,12 @@ void inicializar_configs(char* confg_path){
 void inicializar_kernel(char* confg_path){
     inicializar_logs();
     inicializar_configs(confg_path);
+
+    pthread_mutex_init(&mutex_lista_cpu, NULL);
+    pthread_mutex_init(&mutex_lista_io, NULL);
+    pthread_mutex_init(&mutex_id_io, NULL);
+    cpus_conectadas = list_create();
+    ios_conectadas = list_create();
     
     log_info(kernel_log,"KERNEL INICIALIZADA CORRECTAMENTE");
 }

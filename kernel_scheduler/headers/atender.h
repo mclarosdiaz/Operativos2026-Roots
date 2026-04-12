@@ -1,7 +1,8 @@
 #ifndef ATENDER_H
 #define ATENDER_H
 
-#include <stdbool.h>
+#include "main.h"
+#include "inicializar.h"
 
 typedef struct{
     int fd_cpu;
@@ -13,11 +14,14 @@ typedef struct{
 typedef struct{
     int fd_io;
     int id;
+    char* tipo;
 }t_io;
 
 void* atender_cpu(void*);
 void* atender_io(void*);
-void* aceptar_conexiones_cpu(void*);
-void* aceptar_conexiones_io(void*);
+void aceptar_conexiones_cpu(int);
+void aceptar_conexiones_io(int);
+void aceptar_conexiones(void*);
+int id_io();
 
 #endif
