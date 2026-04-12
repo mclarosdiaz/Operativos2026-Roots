@@ -12,6 +12,7 @@ int main(int argc, char* argv[]) {
     char* archivo_config=argv[1];
     char* config=armar_path_completo("/home/utnso/tp-2026-1c-Roots/cpu/src/",archivo_config);
     idCpu=atoi(argv[2]);
+    inicializar_cpu(config);
 
     fd_kernel_scheduler=crear_conexion(IP_KERNEL_SCHEDULER,PUERTO_KERNEL_SCHEDULER);
     fd_kernel_memory=crear_conexion(IP_KERNEL_MEMORY,PUERTO_KERNEL_MEMORY);
@@ -25,6 +26,28 @@ int main(int argc, char* argv[]) {
     pthread_detach(hilo_memory_sticks);
 
     return 0;
+}
+void inicializar_cpu(char* config)
+{
+    inicializar_config(config);
+    log_info(cpu_log,"CPU INICIALIZADO CORRECTAMENTE");
+}
+void inicializar_config(char* config)
+{
+    cpu_config = config_create(config);
+    if (cpu_config == NULL)
+    {
+        log_error(cpu_log, "ERROR con el cpu.config");
+        exit(EXIT_FAILURE);
+    }
+
+    IP_KERNEL_SCHEDULER = config_get_string_value(cpu_config, "IP_MASTER");
+    PUERTO_KERNEL_SCHEDULER = config_get_string_value(cpu_config, "PUERTO_MASTER");
+    IP_KERNEL_MEMORY = config_get_string_value(cpu_config, "IP_STORAGE");
+    PUERTO_KERNEL_MEMORY = config_get_string_value(cpu_config, "PUERTO_STORAGE");
+    IP_MEMORY_STICKS = config_get_int_value(cpu_config, "TAM_MEMORIA");
+    PUERTO_MEMORY_STICKS = config_get_int_value(cpu_config, "RETARDO_MEMORIA");
+    LOG_LEVEL = config_get_string_value(cpu_config,"LOG_LEVEL");
 }
 void inicializar_logs()
 {

@@ -156,4 +156,6 @@ void inicializar_logs();
 void* atender_memory_sticks(void* arg);
 void* atender_kernel_memory(void* arg);
 void* atender_kernel_scheduler(void* arg);
+void inicializar_config(char* config);
+void inicializar_cpu(char* config);
 
