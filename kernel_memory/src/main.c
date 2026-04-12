@@ -1,5 +1,17 @@
 #include <main.h>
 
+int fd_server;
+char *PUERTO_ESCUCHA;
+char *LOG_LEVEL;
+int SEGMENT_MAX_SIZE;
+int *COMPACTION_DELAY;
+int *INSTRUCTION_DELAY;
+char *ALLOCATION_STRATEGY;
+char *SCRIPTS_BASEPATH;
+t_log *mem_logger;
+t_log *logex;
+t_config *mem_config;
+
 int main(int argc, char *argv[])
 {
     if (argc < 2)

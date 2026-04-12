@@ -16,6 +16,19 @@ typedef enum
 	PAQUETE,SWAP,CPU,MEMORY_STICK,KERNEL_SCHEDULER
 }op_code;
 
+char *armar_path_completo(const char *path_scripts, const char *filename)
+{
+
+    size_t len = strlen(path_scripts) + 1 + strlen(filename) + 1;
+    char *path_completo = malloc(len);
+
+    strcpy(path_completo, path_scripts);
+    strcat(path_completo, "/");
+    strcat(path_completo, filename);
+
+    return path_completo;
+}
+
 void crear_buffer(t_paquete* paquete)
 {
 	paquete->buffer = malloc(sizeof(t_buffer));

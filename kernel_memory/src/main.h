@@ -2,25 +2,16 @@
 #include <inicializador.h>
 #include <utiles.h>
 
-#ifndef UTILS
-#define UTILS
-
 #include <string.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <stdbool.h>          // bool
+#include <stdlib.h>           // malloc, free
+#include <string.h>           // strlen, memset
+#include <netdb.h>            // struct addrinfo, getaddrinfo
+#include <sys/socket.h>  
 
-char *armar_path_completo(const char *path_scripts, const char *filename)
-{
 
-    size_t len = strlen(path_scripts) + 1 + strlen(filename) + 1;
-    char *path_completo = malloc(len);
-
-    strcpy(path_completo, path_scripts);
-    strcat(path_completo, "/");
-    strcat(path_completo, filename);
-
-    return path_completo;
-}
 typedef struct
 {
     int fd_cliente;
@@ -99,7 +90,7 @@ void *aceptar_conexiones(void *arg)
         pthread_detach(hilo_atendedor);
     }
 }
-#endif
+
 
 extern int fd_server;
 
