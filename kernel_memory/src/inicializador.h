@@ -1,0 +1,38 @@
+#include <commons/log.h>
+#include <commons/config.h>
+
+void inicializar_logs(){
+    mem_logger = log_create("memory.log", "Memory_LOG", 1, LOG_LEVEL);
+    logex = log_create("logex.log", "LOGEX", 1, LOG_LEVEL);
+
+
+    if (mem_logger == NULL || logex == NULL){
+        printf("ERROR CON EL LOG DE memory");
+        abort();
+    }
+}
+
+void inicializar_configs(char* confg_path){
+    memory_config = config_create(confg_path);
+
+    if (memory_config == NULL){
+        printf("ERROR con el memory.config");
+        abort();
+    }
+
+    PUERTO_ESCUCHA = config_get_string_value(memory_config,"PUERTO_ESCUCHA");
+    SEGMENT_MAX_SIZE = config_get_int_value(memory_config,"SEGMENT_MAX_SIZE");
+    COMPACTION_DELAY =  config_get_int_value(memory_config,"COMPACTION_DELAY");
+    INSTRUCTION_DELAY =  config_get_int_value(memory_config,"INSTRUCTION_DELAY");
+    ALLOCATION_STRATEGY = config_get_string_value(memory_config,"ALLOCATION_STRATEGY");
+    SCRIPTS_BASEPATH =config_get_string_value(memory_config,"SCRIPTS_BASEPATH");
+    LOG_LEVEL = config_get_string_value(memory_config, "LOG_LEVEL");
+
+}
+
+void inicializar_kernel_memory(char* confg_path){
+    inicializar_configs(confg_path);
+    inicializar_logs();
+    
+    log_info(mem_logger,"KERNEL MEMORY ON");
+}
