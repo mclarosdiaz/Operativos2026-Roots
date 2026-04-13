@@ -1,6 +1,8 @@
 #include "cpu.h"
 int idCpu;
 
+int cantidad_memorias = 0;
+
 int main(int argc, char* argv[]) {
     inicializar_logs();
     if(argc < 3)
@@ -22,10 +24,23 @@ int main(int argc, char* argv[]) {
     pthread_detach(hilo_kernel_scheduler);
     pthread_create(&hilo_kernel_memory ,NULL, (void *)atender_kernel_memory, NULL);
     pthread_detach(hilo_kernel_memory);
-    pthread_create(&hilo_memory_sticks ,NULL, (void *)atender_memory_sticks, NULL);
-    pthread_detach(hilo_memory_sticks);
+    enviar_id();
+
+    char* puertos[] = {"8001", "8002", "8003"};
+    int cantidad = 3;//REEMPLAZAR CUANDO GONZA ME DIGA COMO MANDA EL ARRAY
+
+    conectar_memorias(IP_MEMORY_STICKS, puertos, cantidad);
 
     return 0;
+}
+void enviar_id()
+{
+    t_paquete* paquete=crear_paquete(ID);
+    agregar_a_paquete(paquete,&idCpu,sizeof(int));
+    enviar_paquete(paquete,fd_kernel_scheduler);
+    eliminar_paquete(paquete);
+    log_info(cpu_log,"Envie ID a KERNEL SCHEDULER");
+
 }
 void inicializar_cpu(char* config)
 {
@@ -46,7 +61,7 @@ void inicializar_config(char* config)
     IP_KERNEL_MEMORY = config_get_string_value(cpu_config, "IP_STORAGE");
     PUERTO_KERNEL_MEMORY = config_get_string_value(cpu_config, "PUERTO_STORAGE");
     IP_MEMORY_STICKS = config_get_int_value(cpu_config, "TAM_MEMORIA");
-    PUERTO_MEMORY_STICKS = config_get_int_value(cpu_config, "RETARDO_MEMORIA");
+    //PUERTO_MEMORY_STICKS = config_get_int_value(cpu_config, "RETARDO_MEMORIA");
     LOG_LEVEL = config_get_string_value(cpu_config,"LOG_LEVEL");
 }
 void inicializar_logs()
@@ -56,6 +71,30 @@ void inicializar_logs()
     {
         log_error(cpu_log, "ERROR CON EL LOG DE CPU");
         exit(EXIT_FAILURE);
+    }
+}
+void conectar_memorias(char* ip, char** puertos, int cantidad)
+{
+    cantidad_memorias = 0;
+
+    for(int i = 0; i < cantidad; i++)
+    {
+        int fd = crear_conexion(ip, puertos[i]);
+
+        if(fd == -1)
+        {
+            log_error(cpu_log, "No se pudo conectar a memoria en puerto %s", puertos[i]);
+            continue;
+        }
+
+        fds_memorias[cantidad_memorias] = fd;
+
+        pthread_create(&hilos_memorias[cantidad_memorias], NULL, atender_memory_stick, &fds_memorias[cantidad_memorias]);
+        pthread_detach(hilos_memorias[cantidad_memorias]);
+
+        log_info(cpu_log, "Conectado a memoria %s:%s", ip, puertos[i]);
+
+        cantidad_memorias++;
     }
 }
 void* atender_kernel_scheduler(void* arg)
@@ -99,7 +138,7 @@ void* atender_kernel_memory(void* arg)
         t_paquete* paquete=recibir_paquete(fd_kernel_memory);
         
         if (paquete == NULL){
-            log_error(cpu_log,"Se recibio un paquete vacio desde KERNEL SCHEDULER");
+            log_error(cpu_log,"Se recibio un paquete vacio desde KERNEL MEMORY");
             exit(EXIT_FAILURE);
         }
         int cod_op = paquete->cod_op;
@@ -111,46 +150,56 @@ void* atender_kernel_memory(void* arg)
                 break;
             }
             case -1:
-                log_error(cpu_log, "DESCONEXIÓN DE KERNEL SCHEDULER");
+                log_error(cpu_log, "DESCONEXIÓN DE KERNEL MEMORY");
                 control_key = 0;
                 break;
             default:
-                log_warning(cpu_log, "Operación desconocida de KERNEL SCHEDULER");
+                log_warning(cpu_log, "Operación desconocida de KERNEL MEMORY");
                 break;
         }
         eliminar_paquete(paquete);
     }
     close(fd_kernel_memory);
 }
-void* atender_memory_sticks(void* arg)
+void* atender_memory_stick(void* arg)
 {
-    //log_info(cpu_log,"## Conexión al Master exitosa. IP: %d, Puerto: %d",atoi(IP_MEMORY_STICKS),atoi(PUERTO_MEMORY_STICKS);
-    bool control_key = 1;
-    while (control_key)
-    {   
-        t_paquete* paquete=recibir_paquete(fd_memory_sticks);
-        
-        if (paquete == NULL){
-            log_error(cpu_log,"Se recibio un paquete vacio desde KERNEL SCHEDULER");
-            exit(EXIT_FAILURE);
+    int* fd_ptr = (int*) arg;
+    int fd = *fd_ptr;
+
+    while(1)
+    {
+        t_paquete* paquete = recibir_paquete(fd);
+
+        if(paquete == NULL)
+        {
+            log_error(cpu_log, "Memoria desconectada (fd=%d)", fd);
+
+            close(fd);
+            *fd_ptr = -1;
+
+            pthread_exit(NULL);
         }
-        int cod_op = paquete->cod_op;
-        switch (cod_op)
+
+        switch(paquete->cod_op)
         {
             case MENSAJE:
-            { 
-                
                 break;
-            }
+
             case -1:
-                log_error(cpu_log, "DESCONEXIÓN DE KERNEL SCHEDULER");
-                control_key = 0;
-                break;
+                log_error(cpu_log, "Desconexión de memoria (fd=%d)", fd);
+
+                close(fd);
+                *fd_ptr = -1;
+
+                pthread_exit(NULL);
+
             default:
-                log_warning(cpu_log, "Operación desconocida de KERNEL SCHEDULER");
+                log_warning(cpu_log, "Operación desconocida de MEMORY");
                 break;
         }
+
         eliminar_paquete(paquete);
     }
-    close(fd_memory_sticks);
+
+    return NULL;
 }

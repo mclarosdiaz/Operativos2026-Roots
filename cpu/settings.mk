@@ -1,5 +1,5 @@
 # Libraries
-LIBS=utils commons crypto pthread readline m
+LIBS=utils commons pthread readline m
 
 # Custom libraries' paths
 SHARED_LIBPATHS=

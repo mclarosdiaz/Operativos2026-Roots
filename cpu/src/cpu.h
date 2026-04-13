@@ -15,14 +15,15 @@
 #include <commons/bitarray.h>
 #include <dirent.h>
 #include <sys/mman.h>
-#include <commons/crypto.h>
+//#include <commons/crypto.h>
 #include <sys/types.h>
 #include <sys/stat.h>
 
 typedef enum
 {
 	MENSAJE,
-	PAQUETE
+	PAQUETE,
+	ID
 }op_code;
 
 typedef struct {
@@ -55,6 +56,12 @@ int fd_cpu;
 pthread_t hilo_kernel_scheduler;
 pthread_t hilo_kernel_memory;
 pthread_t hilo_memory_sticks;
+
+
+int fds_memorias[20];
+pthread_t hilos_memorias[20];
+
+
 int recibir_operacion(int socket_cliente)
 {
 	int cod_op;
@@ -153,9 +160,11 @@ char* armar_path_completo(const char* path_scripts,const char* filename) {
     return path_completo;
 }
 void inicializar_logs();
-void* atender_memory_sticks(void* arg);
+void* atender_memory_stick(void* arg);
 void* atender_kernel_memory(void* arg);
 void* atender_kernel_scheduler(void* arg);
 void inicializar_config(char* config);
 void inicializar_cpu(char* config);
+void conectar_memorias(char* ip, char** puertos, int cantidad);
+void enviar_id();
 
