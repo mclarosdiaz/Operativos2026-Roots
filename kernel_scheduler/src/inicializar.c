@@ -17,11 +17,11 @@ double SUSPENSION_TIMEOUT;
 void inicializar_logs(){
     kernel_log = log_create("kernel.log", "KERNEL_LOG", 1, LOG_LEVEL_INFO);
 
-
     if (kernel_log == NULL){
         log_error(kernel_log,"ERROR CON EL LOG DE KERNEL");
         exit(EXIT_FAILURE);
     }
+    return;
 }
 
 void inicializar_configs(char* confg_path){
@@ -41,6 +41,8 @@ void inicializar_configs(char* confg_path){
     RR_QUANTUM = config_get_int_value(kernel_config, "RR_QUANTUM");
     QUEUE_PREEMPTION = config_get_int_value(kernel_config, "QUEUE_PREEMPTION");
     SUSPENSION_TIMEOUT = config_get_double_value(kernel_config, "SUSPENSION_TIMEOUT");
+
+    return;
 }
 
 void inicializar_kernel(char* confg_path){
@@ -54,4 +56,5 @@ void inicializar_kernel(char* confg_path){
     ios_conectadas = list_create();
     
     log_info(kernel_log,"KERNEL INICIALIZADA CORRECTAMENTE");
+    return;
 }

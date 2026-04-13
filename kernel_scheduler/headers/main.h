@@ -18,7 +18,7 @@ extern int fd_memoria;
 
 extern t_log* kernel_log;
 
-extern t_config* kenrel_config;
+extern t_config* kernel_config;
 
 extern char* PUERTO_ESCUCHA;
 extern char* IP_MEMORIA;
