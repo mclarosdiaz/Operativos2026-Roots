@@ -15,7 +15,7 @@ int main(int argc, char* argv[]) {
 
     char* archivo_config = argv[1]; 
     char* archivo_procesoInicial = argv[2];
-    char* config = armar_path_completo("/home/utnso/so-deploy/tp-2025-2c-Bugbasters/kernel_scheduler/config", archivo_config); 
+    char* config = armar_path_completo("/home/utnso/so-deploy/tp-2026-1c-Roots/kernel_scheduler/config", archivo_config); 
 
     inicializar_kernel(config);
 

@@ -30,6 +30,10 @@ void* atender_cpu(void* arg){
 
         int cod_op = paquete->cod_op;
         switch (cod_op){
+            case ID:
+                int id_cpu = deseralizar_int(paquete);
+                conexion->id = id_cpu;
+                break;
             case STDIN:  //AGREGAR AL ENUM
                 break;
             case STDOUT:
@@ -54,10 +58,9 @@ void* atender_cpu(void* arg){
                 break;
             default:
             log_error(kernel_log, "RECIBI ALGO DESCONOCIDO DE CPU");
-            eliminar_paquete(paquete);
-            log_error(kernel_log, "ELIMINE PAQUETE DESCONOCIDO");
             break;
         }
+        eliminar_paquete(paquete);
         return;
     }
 }
@@ -92,10 +95,9 @@ void* atender_io(void* arg){
                 break;
             default:
             log_error(kernel_log, "RECIBI ALGO DESCONOCIDO DE IO");
-            eliminar_paquete(paquete);
-            log_error(kernel_log, "ELIMINE PAQUETE DESCONOCIDO");
             break;
         }
+        eliminar_paquete(paquete);
         return;
     }
 }
@@ -108,18 +110,10 @@ void aceptar_conexiones_cpu(int fd_cliente){
         return;
     }
 
-    int id_cpu_recibido;
-    if(recv(fd_cliente, &id_cpu_recibido, sizeof(int), MSG_WAITALL) <= 0){
-        log_error(kernel_log, "Error recibiendo ID de CPU");
-        close(fd_cliente);
-        free(conexion);
-        return;
-    }
-
     conexion->fd_cpu = fd_cliente;
     conexion->esta_ocupada = false;
     conexion->procesoEjecutando = -1;
-    conexion->id = id_cpu_recibido;
+    conexion->id = -1;
 
     pthread_mutex_lock(&mutex_lista_cpu);
     list_add(cpus_conectadas, conexion);
@@ -149,17 +143,8 @@ void aceptar_conexiones_io(int fd_cliente){
         return;
     }
 
-    char tipo_io[20];
-    if(recv(fd_cliente, tipo_io, sizeof(tipo_io), MSG_WAITALL) <= 0){
-        log_error(kernel_log, "Error recibiendo tipo de io");
-        close(fd_cliente);
-        free(conexion);
-        return;
-    }
-
     conexion->fd_io = fd_cliente;
     conexion->id = id_io();
-    conexion->tipo = strdup(tipo_io);
 
     pthread_mutex_lock(&mutex_lista_io); 
     list_add(ios_conectadas, conexion);
