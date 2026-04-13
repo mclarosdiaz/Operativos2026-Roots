@@ -9,17 +9,17 @@ int fd_kernel;
 
 int main(int argc, char* argv[]) {
     if (argc < 3) {
-        printf("Validación de argumentos mínima")
+        printf("Validación de argumentos mínima");
         exit(EXIT_FAILURE);
     }
     char* archivo_config= argv[1];
-    char* archivo_proceso_inicial= argv[2];
-    char* config = armar_path_completo("/home/utnso/tp-2026-1c-Roots/io/io.config")
+    char* tipo_io= argv[2];
+    char* config = armar_path_completo("/home/utnso/tp-2026-1c-Roots/io/io.config");
 
     iniciar_io(config);
 
     fd_kernel=crear_conexion(IP_KERNEL,PUERTO_KERNEL);
-    If(fd_kernel==-1){
+    if(fd_kernel==-1){
         log_error(io_log,"No se pudo hacer la conexion de IO a KERNEL");
         exit(EXIT_FAILURE);
     }
