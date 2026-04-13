@@ -1,15 +1,15 @@
-#include <utils/hello.h>
 #include <inicializador.h>
 #include <utiles.h>
 
-#include <string.h>
 #include <stdio.h>
 #include <stdlib.h>
-#include <stdbool.h>          // bool
-#include <stdlib.h>           // malloc, free
-#include <string.h>           // strlen, memset
-#include <netdb.h>            // struct addrinfo, getaddrinfo
-#include <sys/socket.h>  
+#include <string.h>
+#include <stdbool.h>
+
+#include <pthread.h>
+#include <unistd.h>
+#include <sys/socket.h>
+#include <netdb.h>
 
 
 typedef struct
