@@ -1,4 +1,4 @@
-#include "atender.h"
+#include "../headers/atender.h"
 
 pthread_mutex_t mutex_lista_cpu;
 pthread_mutex_t mutex_lista_io;
