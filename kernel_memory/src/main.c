@@ -19,8 +19,10 @@ int main(int argc, char *argv[])
         printf("PASAR ARGUMENTOS");
         exit(EXIT_FAILURE);
     }
+
     char *archivo_config = argv[1];
     char *config = armar_path_completo("/home/utnso/tp-2026-1c-Roots/kernel_memory/config", archivo_config);
+    
     inicializar_kernel_memory(config);
     free(config);
     free(archivo_config);
