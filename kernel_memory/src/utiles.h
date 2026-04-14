@@ -53,6 +53,20 @@ t_paquete* crear_paquete(op_code codigo_op)
     crear_buffer(paquete);
     return paquete;
 }
+void* serializar_paquete(t_paquete* paquete, int bytes)
+{
+	void * magic = malloc(bytes);
+	int desplazamiento = 0;
+
+	memcpy(magic + desplazamiento, &(paquete->cod_op), sizeof(int));
+	desplazamiento+= sizeof(int);
+	memcpy(magic + desplazamiento, &(paquete->buffer->size), sizeof(int));
+	desplazamiento+= sizeof(int);
+	memcpy(magic + desplazamiento, paquete->buffer->stream, paquete->buffer->size);
+	desplazamiento+= paquete->buffer->size;
+
+	return magic;
+}
 
 void agregar_a_paquete(t_paquete* paquete, void* valor, int tamanio)
 {
