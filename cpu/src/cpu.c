@@ -31,7 +31,118 @@ int main(int argc, char* argv[]) {
 
     conectar_memorias(IP_MEMORY_STICKS, puertos, cantidad);
 
+    log_info(cpu_log,"Empezando el ciclo de instruccion");
+    ciclo_de_instruccion();
+
     return 0;
+}
+void ciclo_de_instruccion()
+{
+    fetch();
+    decode_and_execute();
+    check_interrupt();
+}
+void fetch(int PC)
+{
+    pedir_instruccion_a_kernel_memory(PC);
+}
+void pedir_instruccion_a_kernel_memory(int PC)
+{
+    t_paquete* paquete=crear_paquete(INSTRUCCION);
+    agragar_a_paquete(paquete,&PC,sizeof(int));
+    enviar_paquete(paquete,fd_kernel_memory);
+    eliminar_paquete(paquete);
+    log_info(cpu_log,"LE PEDI A MEMORIA LA INSTRUCCION DE PC %d",PC);
+}
+void decode_and_execute(char* instruccion,registrosProcesos* r)
+{
+    char *token = strtok(instruccion, " ");
+    log_info(cpu_log, "## Query <%d>: FETCH - Program Counter: <%d> - <%s>", q->id, q->pc, token);
+    if (token == NULL)
+    {
+        log_error(cpu_log, "NO se pudo separar la instruccion");
+        exit(EXIT_FAILURE);
+    }
+    if (token=="NOOP")
+    {
+        log_info(cpu_log,"## PID: %d - Ejecutando: %s ",r->PID,token);
+    }
+    else if(token=="SET")
+    {
+        char* primerOperador=strtok(NULL," ");
+        char* segundoOperador=strtok(NULL," ");
+        log_info(cpu_log,"## PID: %d - Ejecutando: %s ",r->PID,token);
+    }
+     else if(token=="MOV_IN")
+    {
+        log_info(cpu_log,"## PID: %d - Ejecutando: %s ",r->PID,token);
+    }
+     else if(token=="MOV_OUT")
+    {
+        log_info(cpu_log,"## PID: %d - Ejecutando: %s ",r->PID,token);
+    }
+     else if(token=="SUM")
+    {
+        log_info(cpu_log,"## PID: %d - Ejecutando: %s ",r->PID,token);
+    }
+     else if(token=="SUB")
+    {
+        log_info(cpu_log,"## PID: %d - Ejecutando: %s ",r->PID,token);
+    }
+     else if(token=="JNZ")
+    {
+        log_info(cpu_log,"## PID: %d - Ejecutando: %s ",r->PID,token);
+    }
+     else if(token=="COPY_MEM")
+    {
+        log_info(cpu_log,"## PID: %d - Ejecutando: %s ",r->PID,token);
+    }
+     else if(token=="MUTEX_CREATE")
+    {
+        log_info(cpu_log,"## PID: %d - Ejecutando: %s ",r->PID,token);
+    }
+     else if(token=="MUTEX_LOCK")
+    {
+        log_info(cpu_log,"## PID: %d - Ejecutando: %s ",r->PID,token);
+    }
+     else if(token=="MUTEX_UNLOCK")
+    {
+        log_info(cpu_log,"## PID: %d - Ejecutando: %s ",r->PID,token);
+    }
+     else if(token=="MEM_ALLOC")
+    {
+        log_info(cpu_log,"## PID: %d - Ejecutando: %s ",r->PID,token);
+    }
+     else if(token=="MEM_FREE")
+    {
+        log_info(cpu_log,"## PID: %d - Ejecutando: %s ",r->PID,token);
+    }
+     else if(token=="SLEEP")
+    {
+        log_info(cpu_log,"## PID: %d - Ejecutando: %s ",r->PID,token);
+    }
+     else if(token=="STDOUT")
+    {
+        log_info(cpu_log,"## PID: %d - Ejecutando: %s ",r->PID,token);
+    }
+     else if(token=="STDIN")
+    {
+        log_info(cpu_log,"## PID: %d - Ejecutando: %s ",r->PID,token);
+    }
+     else if(token=="INIT_PROC")
+    {
+        log_info(cpu_log,"## PID: %d - Ejecutando: %s ",r->PID,token);
+    }
+     else if(token=="EXIT")
+    {
+        log_info(cpu_log,"## PID: %d - Ejecutando: %s ",r->PID,token);
+    }
+    else{
+        log_error(cpu_log,"INSTRUCCION DESCONOCIDA");
+     }
+
+
+
 }
 void enviar_id()
 {

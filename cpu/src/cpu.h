@@ -37,6 +37,23 @@ typedef struct
 	t_buffer* buffer;
 } t_paquete;
 
+typedef struct 
+{
+	int PID;
+	uint32_t PC;
+	uint8_t ax;
+	uint8_t bx;
+	uint8_t cx;
+	uint8_t dx;
+	uint32_t eax;
+	uint32_t ebx;
+	uint32_t ecx;
+	uint32_t edx;
+	uint32_t SI;
+	uint32_t DI;
+}registrosProcesos;
+
+
 t_log* cpu_log;
 t_config* cpu_config;
 
