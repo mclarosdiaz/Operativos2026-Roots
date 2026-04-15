@@ -1,4 +1,3 @@
-#include <inicializador.h>
 #include <atender.h>
 
 
@@ -15,3 +14,11 @@ extern char *SCRIPTS_BASEPATH;
 extern t_log *mem_logger;
 extern t_log *logex;
 extern t_config *mem_config;
+
+extern t_list* lista_procesos_memoria;
+extern t_list* lista_huecos;
+
+extern pthread_mutex_t mutex_lista_procesos_memoria;
+extern pthread_mutex_t mutex_lista_huecos;
+extern pthread_mutex_t mutex_lista_cpus;
+extern pthread_mutex_t mutex_lista_ms;

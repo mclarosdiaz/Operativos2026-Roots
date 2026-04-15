@@ -3,6 +3,9 @@
 #include <string.h>
 #include <stdbool.h>
 #include <commons/log.h>
+#include <commons/config.h>
+#include <commons/list.h>
+
 
 #include <pthread.h>
 #include <unistd.h>
@@ -226,134 +229,6 @@ void agregar_a_paquete(t_paquete* paquete, void* valor, int tamanio)
 }
 
 
-// Función para aceptar conexiones y crear hilos personalizados
-
- t_config* iniciar_config(char *nombre_archivo)
-{
-	t_config* nuevo_config = config_create(nombre_archivo);
-    if(nuevo_config == NULL){
-        printf("Error en la creación del config.\n");
-		abort();
-	}	
-    return nuevo_config;
-
-} 
-
-int crear_conexion_cliente(char* ip, char* puerto){
-	struct addrinfo hints, *server_info;
-
-	memset(&hints, 0, sizeof(hints));
-	hints.ai_family = AF_INET;
-	hints.ai_socktype = SOCK_STREAM;
-
-	getaddrinfo(ip, puerto, &hints, &server_info);
-
-	int fd_conexion = socket(server_info->ai_family, 
-							 server_info->ai_socktype,
-							 server_info->ai_protocol);
-
-    int err = connect(fd_conexion, server_info->ai_addr, server_info->ai_addrlen);
-    if(err == -1){
-        printf("Error en la conexión. \n");
-        exit(EXIT_FAILURE);
-    } 
-
-    freeaddrinfo(server_info); 
-
-	return fd_conexion;
-}
-
-int crear_conexion_servidor(char* puerto){
-    int err;
-
-    struct addrinfo hints, *server_info;
-
-    memset(&hints, 0, sizeof(hints));
-    hints.ai_family = AF_INET;
-    hints.ai_socktype = SOCK_STREAM;
-    hints.ai_flags = AI_PASSIVE;
-
-    getaddrinfo(NULL, puerto, &hints, &server_info);
-
-    int fd_escucha = socket(server_info->ai_family,
-                            server_info->ai_socktype,
-                            server_info->ai_protocol);
-
-
-    //Bindeamos Y Conectamos------------------------------------------------------------------------------------------------
-    //Permite que varios sockets se puedan bindear a un puerto al mismo tiempo, siempre y cuando pertenezcan al mismo usuario.
-    setsockopt(fd_escucha, SOL_SOCKET, SO_REUSEPORT, &(int){1}, sizeof(int));
-    
-    //Toma el socket que creamos con anterioridad y le pide al sistema operativo que lo asocie al puerto que le digamos.
-    err = bind(fd_escucha, server_info->ai_addr, server_info->ai_addrlen);
-    if(err == -1){
-        printf("Error en la asociación del socket al puerto.\n");
-    }
-
-    // toma ese mismo socket y lo marca en el sistema como un socket de escucha
-    err = listen(fd_escucha, SOMAXCONN);
-    if(err == -1){
-        printf("Error en el establecimiento del socket como socket de escucha.\n");
-    }
-
-    freeaddrinfo(server_info); 
-
-    return fd_escucha;
-}
-
-void* aceptar_conexion_servidor(void* arg){
-    int fd_conexion = *((int*)arg);
-    free(arg);
-
-    recibir_handshake(fd_conexion);
-    cerrar_conexion(fd_conexion);
-    return NULL;
-}
-
-
-//HANDSHAKE CLIENTE
-int enviar_handshake(int fd_conexion, char* nombre){
-    
-     uint32_t tamanio = strlen(nombre) + 1;
-     uint32_t result;
-    
-    send(fd_conexion, &tamanio, sizeof(uint32_t), 0);
-    send(fd_conexion, nombre, tamanio, 0);
-    recv(fd_conexion, &result, sizeof(uint32_t), MSG_WAITALL);
-    
-    return result;
-}
-
-//HANDSHAKE SERVIDOR
-void recibir_handshake(int fd_conexion){
-	size_t bytes;
-		
-    uint32_t tamanio;
-    char* nombre;
-    uint32_t resultOk = 1;
-    uint32_t resultError = 0;
-    
-    bytes = recv(fd_conexion, &tamanio, sizeof(uint32_t), MSG_WAITALL);
-    
-    if(bytes != sizeof(uint32_t)){
-        printf("Error al recibir el tamaño del nombre (bytes = %ld) \n", bytes);
-    }
-
-    nombre = malloc(tamanio);
-    bytes = recv(fd_conexion, nombre, tamanio, MSG_WAITALL);
-    printf("Nombre recibido: %s \n", nombre);
-
-    if(bytes <= 0){
-        printf("Error al recibir el nombre (bytes = %ld\n)", bytes);
-        send(fd_conexion, &resultError, sizeof(uint32_t), 0);
-    }else
-    {
-        send(fd_conexion, &resultOk, sizeof(uint32_t),0);
-    }
-    
-    return;
-}
-
 
 
 void cerrar_conexion(int fd_conexion){
@@ -361,41 +236,6 @@ void cerrar_conexion(int fd_conexion){
 }
 
 
-void* aceptar_conexiones_entrantes(void* args){
-    parametros_aceptar_conexion* parametros = (parametros_aceptar_conexion*)args;
-    int fd_escucha = parametros->fd_escucha;
-    t_log* logger = parametros->logger;
-    free(parametros);
-
-    while(1){
-        pthread_t thread;
-        int *fd_conexion_ptr = malloc(sizeof(int));
-        *fd_conexion_ptr = accept(fd_escucha, NULL, NULL);
-
-        if(*fd_conexion_ptr != -1){
-        log_info(logger, "Cliente conectado.");
-        }else if(*fd_conexion_ptr == -1){
-            log_info(logger, "Error en la conexión con el cliente. ");
-        }          
-
-        pthread_create(&thread, 
-                       NULL,
-                       aceptar_conexion_servidor,
-                       fd_conexion_ptr);
-        pthread_detach(thread);       
-   
-    }
-}
-
-
-void handshake(int resultado){
-if(resultado == 1){
-        printf("Handshake exitoso\n");
-    }else
-    {
-        printf("Handshake fallido\n");
-    }
-}
 
 void serializar_file_y_tag(t_paquete* paquete, const char* file, const char* tag) {
     uint32_t len_file = strlen(file);
