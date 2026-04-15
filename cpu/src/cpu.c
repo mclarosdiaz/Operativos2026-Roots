@@ -2,6 +2,9 @@
 int idCpu;
 
 int cantidad_memorias = 0;
+bool huboInterrupcion;
+sem_t sem_interrupcion;
+t_dictionary* tabla_de_procesos;
 
 int main(int argc, char* argv[]) {
     inicializar_logs();
@@ -42,6 +45,15 @@ void ciclo_de_instruccion()
     decode_and_execute();
     check_interrupt();
 }
+void check_interrupt()
+{
+    if(huboInterrupcion)
+    {
+        sem_wait(&sem_interrupcion);
+        huboInterrupcion=false;
+    }
+    
+}
 void fetch(int PC)
 {
     pedir_instruccion_a_kernel_memory(PC);
@@ -71,70 +83,108 @@ void decode_and_execute(char* instruccion,registrosProcesos* r)
     {
         char* primerOperador=strtok(NULL," ");
         char* segundoOperador=strtok(NULL," ");
+        execute_set(primerOperador,segundoOperador,r);
         log_info(cpu_log,"## PID: %d - Ejecutando: %s ",r->PID,token);
     }
      else if(token=="MOV_IN")
     {
+        char* registroDatos=strtok(NULL," ");
         log_info(cpu_log,"## PID: %d - Ejecutando: %s ",r->PID,token);
     }
      else if(token=="MOV_OUT")
     {
+        char* registroDatos=strtok(NULL," ");
         log_info(cpu_log,"## PID: %d - Ejecutando: %s ",r->PID,token);
     }
      else if(token=="SUM")
     {
+        char* primerOperador=strtok(NULL," ");
+        char* segundoOperador=strtok(NULL," ");
+        execute_sum(primerOperador,segundoOperador,r);
         log_info(cpu_log,"## PID: %d - Ejecutando: %s ",r->PID,token);
     }
      else if(token=="SUB")
     {
+        char* primerOperador=strtok(NULL," ");
+        char* segundoOperador=strtok(NULL," ");
+        execute_sub(primerOperador,segundoOperador,r);
         log_info(cpu_log,"## PID: %d - Ejecutando: %s ",r->PID,token);
     }
      else if(token=="JNZ")
     {
+        char* primerOperador=strtok(NULL," ");
+        char* instruccionAEjecutar=strtok(NULL," ");
+        execute_jnz(primerOperador,instruccionAEjecutar,r);
         log_info(cpu_log,"## PID: %d - Ejecutando: %s ",r->PID,token);
     }
      else if(token=="COPY_MEM")
     {
+        char* registroTamanio=strtok(NULL," ");
         log_info(cpu_log,"## PID: %d - Ejecutando: %s ",r->PID,token);
     }
      else if(token=="MUTEX_CREATE")
     {
+        char* nombre=strtok(NULL," ");
+        syscall_mutex_create(nombre);
         log_info(cpu_log,"## PID: %d - Ejecutando: %s ",r->PID,token);
     }
      else if(token=="MUTEX_LOCK")
     {
+        char* nombre=strtok(NULL," ");
+        syscall_mutex_lock(nombre);
         log_info(cpu_log,"## PID: %d - Ejecutando: %s ",r->PID,token);
     }
      else if(token=="MUTEX_UNLOCK")
     {
+        char* nombre=strtok(NULL," ");
+        syscall_mutex_unlock(nombre);
         log_info(cpu_log,"## PID: %d - Ejecutando: %s ",r->PID,token);
     }
      else if(token=="MEM_ALLOC")
     {
+        char* idSegmento=strtok(NULL," ");
+        char* tam=strtok(NULL," ");
+        syscall_mem_alloc(idSegmento,tam);
         log_info(cpu_log,"## PID: %d - Ejecutando: %s ",r->PID,token);
     }
      else if(token=="MEM_FREE")
     {
+        char* idSegmento=strtok(NULL," ");
+        syscall_mem_free(idSegmento);
         log_info(cpu_log,"## PID: %d - Ejecutando: %s ",r->PID,token);
     }
      else if(token=="SLEEP")
     {
+        char* tiempo=strtok(NULL," ");
+        syscall_sleep(tiempo);
         log_info(cpu_log,"## PID: %d - Ejecutando: %s ",r->PID,token);
     }
      else if(token=="STDOUT")
     {
+        char* registroDireccionLogica=strtok(NULL," ");
+        char* registroTam=strtok(NULL," ");
+        syscall_stdout(registroDireccionLogica,registroTam,r);
         log_info(cpu_log,"## PID: %d - Ejecutando: %s ",r->PID,token);
     }
      else if(token=="STDIN")
     {
+        char* registroDireccionLogica=strtok(NULL," ");
+        char* registroTam=strtok(NULL," ");
+        syscall_stdin(registroDireccionLogica,registroTam,r);
         log_info(cpu_log,"## PID: %d - Ejecutando: %s ",r->PID,token);
     }
      else if(token=="INIT_PROC")
     {
+        char* archivoInstrucciones=strtok(NULL," ");
+        char* prioridad=strtok(NULL," ");
+        syscall_init_proc(archivoInstrucciones,prioridad);
         log_info(cpu_log,"## PID: %d - Ejecutando: %s ",r->PID,token);
     }
      else if(token=="EXIT")
     {
+        t_paquete* paquete=crear_paquete(EXIT);
+        enviar_paquete(paquete,fd_kernel_scheduler);
+        eliminar_paquete(paquete);
         log_info(cpu_log,"## PID: %d - Ejecutando: %s ",r->PID,token);
     }
     else{
@@ -156,7 +206,14 @@ void enviar_id()
 void inicializar_cpu(char* config)
 {
     inicializar_config(config);
+    huboInterrupcion=false;
+    tabla_de_procesos=dictionary_create();
+    sem_init(&sem_interrupcion,0,0);
     log_info(cpu_log,"CPU INICIALIZADO CORRECTAMENTE");
+}
+registrosProcesos* obtenerContexto(int PID){
+    registrosProcesos* tabla=dictionary_get(tabla_de_procesos,PID);
+    return tabla;
 }
 void inicializar_config(char* config)
 {
