@@ -2,7 +2,6 @@
 #define ATENDER_H
 
 #include "main.h"
-#include "inicializar.h"
 
 typedef struct{
     int fd_cpu;
@@ -22,6 +21,5 @@ void aceptar_conexiones_cpu(int);
 void aceptar_conexiones_io(int);
 void* aceptar_conexiones(void*);
 int id_io();
-int deseralizar_int(t_paquete* );
 
 #endif

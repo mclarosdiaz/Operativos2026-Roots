@@ -14,13 +14,19 @@ int main(int argc, char* argv[]) {
     }
     char* archivo_config= argv[1];
     char* tipo_io= argv[2];
-    char* config = armar_path_completo("/home/utnso/tp-2026-1c-Roots/io/io.config");
+    char* config = armar_path_completo("/home/utnso/tp-2026-1c-Roots/io/",archivo_config);
 
     iniciar_io(config);
 
     fd_kernel=crear_conexion(IP_KERNEL,PUERTO_KERNEL);
     if(fd_kernel==-1){
         log_error(io_log,"No se pudo hacer la conexion de IO a KERNEL");
+        exit(EXIT_FAILURE);
+    }
+    int tipo = 2;
+    if (send(fd_kernel,&tipo, sizeof(int), 0) <= 0){
+
+        log_error(io_log, "Error al enviar tipo al kerne_lscheduler");
         exit(EXIT_FAILURE);
     }
     log_info(io_log,"## Conectado a Kernel Scheduler");

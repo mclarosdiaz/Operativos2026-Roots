@@ -142,12 +142,12 @@ void inicializar_configs(char* path){
     IP_MS = config_get_string_value(mem_stick_confg,"IP_MS");
     MEMORY_DELAY = config_get_int_value(mem_stick_confg,"MEMORY_DELAY");
     LOG_LEVEL = config_get_string_value(mem_stick_confg,"LOG_LEVEL");
-    PUERTO_MEMORY = config_get_string_value(mem_stick_confg,"PUERTO_MEMORY")
-    IP_KERNEL_MEMORY = config_get_string_value(mem_stick_confg,"IP_KERNEL_MEMORY")
+    PUERTO_MEMORY = config_get_string_value(mem_stick_confg,"PUERTO_MEMORY");
+    IP_KERNEL_MEMORY = config_get_string_value(mem_stick_confg,"IP_KERNEL_MEMORY");
     
 }
 void inicializar_logs(){
-    mem_stick_log = log_create("MS.log","Memory_Stick",true,LOG_LEVEL);
+    mem_stick_log = log_create("MS.log","Memory_Stick",1,LOG_LEVEL_INFO);
     if (mem_stick_log  == NULL){
         printf("ERROR con el memory.log");
         abort();

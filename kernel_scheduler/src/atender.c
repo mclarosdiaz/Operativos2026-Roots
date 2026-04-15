@@ -31,8 +31,9 @@ void* atender_cpu(void* arg){
         int cod_op = paquete->cod_op;
         switch (cod_op){
             case ID:
-                int id_cpu = deseralizar_int(paquete);
+                int id_cpu = deserializar_int(paquete);
                 conexion->id = id_cpu;
+                log_info(kernel_log, "## CPU %d Conectada", conexion->id);
                 break;
             case STDIN:  //AGREGAR AL ENUM
                 break;
@@ -120,7 +121,7 @@ void aceptar_conexiones_cpu(int fd_cliente){
     pthread_mutex_unlock(&mutex_lista_cpu);
 
     pthread_t hilo_cpu;
-     if(pthread_create(&hilo_cpu, NULL, atender_cpu, conexion) != 0){
+    if(pthread_create(&hilo_cpu, NULL, atender_cpu, conexion) != 0){
         pthread_mutex_lock(&mutex_lista_cpu);
         list_remove_element(cpus_conectadas, conexion);
         pthread_mutex_unlock(&mutex_lista_cpu);
@@ -131,8 +132,6 @@ void aceptar_conexiones_cpu(int fd_cliente){
         return;
     }
     pthread_detach(hilo_cpu);
-
-    log_info(kernel_log, "## CPU %d Conectada", conexion->id);
     return;
 }
 
@@ -207,6 +206,6 @@ int sgte_id = 0;
 int id_io(){
     pthread_mutex_lock(&mutex_id_io);
     int id = sgte_id++;
-     pthread_mutex_unlock(&mutex_id_io);
+    pthread_mutex_unlock(&mutex_id_io);
     return id;
 }

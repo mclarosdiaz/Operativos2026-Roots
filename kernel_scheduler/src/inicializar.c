@@ -1,4 +1,4 @@
-#include "inicializar.h"
+#include "../headers/inicializar.h"
 
 t_log* kernel_log;
 

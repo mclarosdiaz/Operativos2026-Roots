@@ -1,14 +1,7 @@
 #ifndef MAIN_H
 #define MAIN_H
 
-#include <commons/collections/list.h>
-#include <commons/config.h>
-#include <commons/log.h>
-#include <stdlib.h>
-#include <stdbool.h>
-#include <pthread.h>
-#include <semaphore.h>
-#include <sys/socket.h> 
+#include <utils/utils.h>
 
 extern t_list* cpus_conectadas;
 extern t_list* ios_conectadas;

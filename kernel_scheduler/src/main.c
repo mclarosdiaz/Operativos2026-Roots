@@ -1,6 +1,6 @@
-#include "main.h"
-#include "inicializar.h"
-#include "atender.h"
+#include "../headers/main.h"
+#include "../headers/inicializar.h"
+#include "../headers/atender.h"
 
 int fd_server;
 int fd_memoria;
@@ -8,14 +8,14 @@ int fd_memoria;
 
 int main(int argc, char* argv[]) {
     
-    if (argc < 3) { 
+    if (argc <2) { 
         printf("PASAR ARGUMENTOS"); 
         exit(EXIT_FAILURE); 
     } 
 
     char* archivo_config = argv[1]; 
-    char* archivo_procesoInicial = argv[2];
-    char* config = armar_path_completo("/home/utnso/so-deploy/tp-2026-1c-Roots/kernel_scheduler/config", archivo_config); 
+    //char* archivo_procesoInicial = argv[2];
+    char* config = armar_path_completo("/home/utnso/tp-2026-1c-Roots/kernel_scheduler/config", archivo_config); 
 
     inicializar_kernel(config);
 

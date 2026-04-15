@@ -1,4 +1,6 @@
-#include <main.h>
+#include "main.h"
+#include "atender.h"
+#include "inicializador.h"
 
 int fd_server;
 char *PUERTO_ESCUCHA;
@@ -19,13 +21,14 @@ int main(int argc, char *argv[])
         printf("PASAR ARGUMENTOS");
         exit(EXIT_FAILURE);
     }
+    
 
     char *archivo_config = argv[1];
     char *config = armar_path_completo("/home/utnso/tp-2026-1c-Roots/kernel_memory/config", archivo_config);
-    
+    printf("HOLA");
     inicializar_kernel_memory(config);
-    free(config);
-    free(archivo_config);
+    //free(config);
+    //free(archivo_config);
 
     log_info(mem_logger, "PUERTO_ESCUCHA = %s", PUERTO_ESCUCHA);
 
@@ -37,6 +40,6 @@ int main(int argc, char *argv[])
 
     pthread_t hilo_aceptador;
     pthread_create(&hilo_aceptador, NULL, aceptar_conexiones, fd_server_ptr);
-    pthread_detach(hilo_aceptador);
+    pthread_join(hilo_aceptador, NULL);
     return 0;
 }

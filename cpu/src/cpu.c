@@ -1,7 +1,9 @@
 #include "cpu.h"
 int idCpu;
-
+char** puertos;
+int cantidad_puertos;
 int cantidad_memorias = 0;
+sem_t sem_puertos;
 
 int main(int argc, char* argv[]) {
     inicializar_logs();
@@ -17,19 +19,26 @@ int main(int argc, char* argv[]) {
     inicializar_cpu(config);
 
     fd_kernel_scheduler=crear_conexion(IP_KERNEL_SCHEDULER,PUERTO_KERNEL_SCHEDULER);
+    int tipo = 1;
+    if (send(fd_kernel_scheduler, &tipo, sizeof(int), 0) <= 0)
+    {
+        log_error(cpu_log, "Error al enviar tipo al kernel");
+        exit(EXIT_FAILURE);
+    }
+    enviar_id();
     fd_kernel_memory=crear_conexion(IP_KERNEL_MEMORY,PUERTO_KERNEL_MEMORY);
     fd_memory_sticks=crear_conexion(IP_MEMORY_STICKS,PUERTO_MEMORY_STICKS);
 
     pthread_create(&hilo_kernel_scheduler ,NULL, (void *)atender_kernel_scheduler, NULL);
     pthread_detach(hilo_kernel_scheduler);
+    
     pthread_create(&hilo_kernel_memory ,NULL, (void *)atender_kernel_memory, NULL);
     pthread_detach(hilo_kernel_memory);
-    enviar_id();
+    
 
-    char* puertos[] = {"8001", "8002", "8003"};
-    int cantidad = 3;//REEMPLAZAR CUANDO GONZA ME DIGA COMO MANDA EL ARRAY
 
-    conectar_memorias(IP_MEMORY_STICKS, puertos, cantidad);
+    sem_wait(&sem_puertos);
+    conectar_memorias(IP_MEMORY_STICKS, puertos, cantidad_puertos);
 
     return 0;
 }
@@ -45,6 +54,8 @@ void enviar_id()
 void inicializar_cpu(char* config)
 {
     inicializar_config(config);
+    cantidad_puertos=0;
+    sem_init(&sem_puertos,0,0);
     log_info(cpu_log,"CPU INICIALIZADO CORRECTAMENTE");
 }
 void inicializar_config(char* config)
@@ -56,12 +67,11 @@ void inicializar_config(char* config)
         exit(EXIT_FAILURE);
     }
 
-    IP_KERNEL_SCHEDULER = config_get_string_value(cpu_config, "IP_MASTER");
-    PUERTO_KERNEL_SCHEDULER = config_get_string_value(cpu_config, "PUERTO_MASTER");
-    IP_KERNEL_MEMORY = config_get_string_value(cpu_config, "IP_STORAGE");
-    PUERTO_KERNEL_MEMORY = config_get_string_value(cpu_config, "PUERTO_STORAGE");
-    IP_MEMORY_STICKS = config_get_int_value(cpu_config, "TAM_MEMORIA");
-    //PUERTO_MEMORY_STICKS = config_get_int_value(cpu_config, "RETARDO_MEMORIA");
+    IP_KERNEL_SCHEDULER = config_get_string_value(cpu_config, "IP_KERNEL_SCHEDULER");
+    PUERTO_KERNEL_SCHEDULER = config_get_string_value(cpu_config, "PUERTO_KERNEL_SCHEDULER");
+    IP_KERNEL_MEMORY = config_get_string_value(cpu_config, "IP_KERNEL_MEMORY");
+    PUERTO_KERNEL_MEMORY = config_get_string_value(cpu_config, "PUERTO_KERNEL_MEMORY");
+    IP_MEMORY_STICKS = config_get_string_value(cpu_config,"IP_MEMORY_STICKS");
     LOG_LEVEL = config_get_string_value(cpu_config,"LOG_LEVEL");
 }
 void inicializar_logs()
@@ -144,9 +154,19 @@ void* atender_kernel_memory(void* arg)
         int cod_op = paquete->cod_op;
         switch (cod_op)
         {
-            case MENSAJE:
-            { 
-                
+            case CPU_MEMORIA_DATA:
+            {
+                int* desplazamiento=0;
+                int* puntero_a_int=extraer_paquete(paquete,&desplazamiento,sizeof(int));
+                cantidad_puertos= *puntero_a_int;
+                int puertoAux[cantidad_puertos];
+                for(int i=0;i<cantidad_puertos;i++)
+                {
+                    int* puntero_aux=extraer_paquete(paquete,&desplazamiento,sizeof(int));
+                    puertoAux[i]=*puntero_aux;
+                }
+                int_array_a_string_array(puertoAux,cantidad_puertos);
+                sem_post(&sem_puertos);
                 break;
             }
             case -1:
@@ -160,6 +180,18 @@ void* atender_kernel_memory(void* arg)
         eliminar_paquete(paquete);
     }
     close(fd_kernel_memory);
+}
+void int_array_a_string_array(int* array, int cantidad) {
+    puertos = malloc(sizeof(char*) * cantidad);
+
+    for (int i = 0; i < cantidad; i++) {
+        // Reservo espacio suficiente para un int como string
+        // (hasta 11 chars para int + '\0')
+        puertos[i] = malloc(12);
+
+        sprintf(puertos[i], "%d", array[i]);
+    }
+
 }
 void* atender_memory_stick(void* arg)
 {
