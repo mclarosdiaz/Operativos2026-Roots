@@ -3,6 +3,7 @@
 
 #include <stdio.h>
 #include <commons/collections/list.h>
+#include <commons/collections/queue.h>
 #include <pthread.h>
 #include <commons/config.h>   // t_config, config_create
 #include <commons/log.h>      // t_log, log_create, log_info
@@ -44,7 +45,8 @@ typedef enum
     MEMORY_STICK,
     SWAP,
     CPU_MEMORIA_DATA,
-    TIPO_IO
+    TIPO_IO,
+    BSOD
 }op_code;
 
 typedef struct {
