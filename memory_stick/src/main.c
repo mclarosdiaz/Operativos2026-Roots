@@ -32,9 +32,9 @@ int main(int argc, char* argv[]) {
     inicializar_memory_stick(config);
 
     fd_kernel_memory = crear_conexion(IP_KERNEL_MEMORY,PUERTO_MEMORY);
-    t_paquete* paquete= crear_paquete(MEMORY_STICK);
-    int length = 1;
-    agregar_a_paquete(paquete, &length, sizeof(int));   
+    t_paquete* paquete= crear_paquete(MEMORY_STICK); 
+    int hola=1;
+    agregar_a_paquete(paquete,&hola,sizeof(int));
     enviar_paquete(paquete,fd_kernel_memory);
     eliminar_paquete(paquete); 
 
@@ -50,8 +50,8 @@ int main(int argc, char* argv[]) {
     log_info(mem_stick_log, "Mande ident a Kernel_mem");
 
     pthread_create(&hilo_kernel_memory, NULL, (void *)atender_kernel_memory, NULL);
-    pthread_join(hilo_kernel_memory, NULL);
-    
+    pthread_detach(hilo_kernel_memory);
+    log_warning(mem_stick_log,"SOY 54");
     while (1)
     {
         int fd_cliente = accept(fd_servidor, NULL, NULL);

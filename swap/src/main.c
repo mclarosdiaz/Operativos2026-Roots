@@ -25,6 +25,11 @@ int main(int argc, char* argv[]) {
         log_error(swap_log,"No se pudo hacer la conexion de SWAP a MEMORIA");
         exit(EXIT_FAILURE);
     }
+    t_paquete* paquete=crear_paquete(SWAP);
+    int hola=1;
+    agregar_a_paquete(paquete,&hola,sizeof(int));
+    enviar_paquete(paquete,fd_memoria);
+    eliminar_paquete(paquete);
     log_info(swap_log,"## Conectado a Kernel Memory");
 
     int* fd_memoria_ptr = malloc(sizeof(int));

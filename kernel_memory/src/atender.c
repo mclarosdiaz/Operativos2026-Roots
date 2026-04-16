@@ -12,14 +12,25 @@ void notificar_cpu_memoria(int fd_cpu)
 {
     t_paquete* paquete = crear_paquete(CPU_MEMORIA_DATA);
     int cantidad = list_size(lista_memory_stick);
+    log_info(mem_logger,"Ms hasta ahora = %d",cantidad);
     agregar_a_paquete(paquete,&cantidad,sizeof(int));
     int* puertos_ms = malloc(sizeof(int)*cantidad);
+    log_warning(mem_logger,"estoy antes del for");
     for (int i = 0; i < cantidad; i++)
     {
+        log_warning(mem_logger,"la cantidad de la lista es %d", cantidad);
         t_ms_cliente* ms_aux = list_get(lista_memory_stick,i);
-        puertos_ms[i] = atoi(ms_aux->ms_puerto);
+        if (ms_aux == NULL) {
+            log_error(mem_logger, "ms_aux es NULL en i=%d", i);
+            abort();
+        }
+        if (ms_aux->ms_puerto == NULL) {
+            log_error(mem_logger, "puerto NULL en i=%d", i);
+            continue;
+        }   
+        puertos_ms[i] = ms_aux->ms_puerto;
     }
-    
+    log_warning(mem_logger,"estoy despues del for");
     agregar_a_paquete(paquete,puertos_ms,sizeof(int)*cantidad);
     enviar_paquete(paquete,fd_cpu);
     eliminar_paquete(paquete);
@@ -105,8 +116,7 @@ void manejar_memory_stick(int fd_ms)
                 int puerto_ms =*(int*)extraer_paquete(paquete,&desplazamiento,sizeof(int));
 
                 ms->ms_puerto = puerto_ms;
-                ms->tamanio = tam_mem
-                ;
+                ms->tamanio = tam_mem;
                 pthread_mutex_lock(&mutex_lista_ms);
                 list_add(lista_memory_stick, ms);
                 pthread_mutex_unlock(&mutex_lista_ms);
@@ -137,6 +147,7 @@ void *atender_clientes(void *arg)
     t_cliente_args *c_args = (t_cliente_args *)arg;
     int fd_cliente = c_args->fd_cliente;
     op_code tipo_cliente = c_args->tipo;
+    log_warning(mem_logger,"soy cod op %d",tipo_cliente);
     free(arg);
     switch (tipo_cliente)
     {
@@ -154,6 +165,7 @@ void *atender_clientes(void *arg)
         }
         case KERNEL_SCHEDULER:
         {
+            log_info(mem_logger,"conecte kernel");
             while (1)
             {
                 usleep(1000);
@@ -165,6 +177,7 @@ void *atender_clientes(void *arg)
         }
         case SWAP:
         {
+            log_info(mem_logger,"CONECTE SWAP");
             while (1)
             {
                 usleep(1000);
@@ -175,7 +188,7 @@ void *atender_clientes(void *arg)
         }
         default:
         {
-            log_error(mem_logger, "tipo de cliente desconocido");
+            log_error(mem_logger, "tipo de cliente desconocido %d",tipo_cliente);
             close(fd_cliente);
             return NULL;
         }

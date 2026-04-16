@@ -24,6 +24,12 @@ int main(int argc, char* argv[]) {
         log_error(kernel_log, "No se pudo conectar con Kernel Memory");
         exit(EXIT_FAILURE);
     }
+    t_paquete* paquete=crear_paquete(KERNEL_SCHEDULER);
+    int hola=1;
+    agregar_a_paquete(paquete,&hola,sizeof(int));
+    enviar_paquete(paquete,fd_memoria);
+    eliminar_paquete(paquete);
+
     log_info(kernel_log, "## Conectado a Kernel Memory");
 
     fd_server = iniciar_servidor(PUERTO_ESCUCHA, kernel_log, "ESCUCHA INICIALIZADO");

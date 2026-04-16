@@ -27,19 +27,25 @@ int main(int argc, char* argv[]) {
     }
     enviar_id();
     fd_kernel_memory=crear_conexion(IP_KERNEL_MEMORY,PUERTO_KERNEL_MEMORY);
-    fd_memory_sticks=crear_conexion(IP_MEMORY_STICKS,PUERTO_MEMORY_STICKS);
+    t_paquete* paquete=crear_paquete(CPU);
+    int hola=1;
+    agregar_a_paquete(paquete,&hola,sizeof(int));
+    enviar_paquete(paquete,fd_kernel_memory);
+    eliminar_paquete(paquete);
+    log_info(cpu_log,"PASE CREAR CONEXION KERNEL MEMORY");
+ 
 
     pthread_create(&hilo_kernel_scheduler ,NULL, (void *)atender_kernel_scheduler, NULL);
     pthread_detach(hilo_kernel_scheduler);
     
     pthread_create(&hilo_kernel_memory ,NULL, (void *)atender_kernel_memory, NULL);
     pthread_detach(hilo_kernel_memory);
-    
-
-
+    log_info(cpu_log,"ESPERANDO QUE ME ACTIVEN EL SEMAFORO");
     sem_wait(&sem_puertos);
+    log_info(cpu_log,"pase semaforo");
     conectar_memorias(IP_MEMORY_STICKS, puertos, cantidad_puertos);
 
+    pause();
     return 0;
 }
 void enviar_id()
@@ -86,11 +92,11 @@ void inicializar_logs()
 void conectar_memorias(char* ip, char** puertos, int cantidad)
 {
     cantidad_memorias = 0;
-
+    log_info(cpu_log,"cantidad del array es %d", cantidad);
     for(int i = 0; i < cantidad; i++)
     {
         int fd = crear_conexion(ip, puertos[i]);
-
+        log_info(cpu_log, "Conectado a memoria %s:%s", ip, puertos[i]);
         if(fd == -1)
         {
             log_error(cpu_log, "No se pudo conectar a memoria en puerto %s", puertos[i]);
@@ -98,18 +104,21 @@ void conectar_memorias(char* ip, char** puertos, int cantidad)
         }
 
         fds_memorias[cantidad_memorias] = fd;
+        int* fd_ptr = malloc(sizeof(int));
+        *fd_ptr = fd;
 
-        pthread_create(&hilos_memorias[cantidad_memorias], NULL, atender_memory_stick, &fds_memorias[cantidad_memorias]);
+        pthread_create(&hilos_memorias[cantidad_memorias], NULL, atender_memory_stick, fd_ptr);
         pthread_detach(hilos_memorias[cantidad_memorias]);
 
-        log_info(cpu_log, "Conectado a memoria %s:%s", ip, puertos[i]);
+
+        
 
         cantidad_memorias++;
     }
 }
 void* atender_kernel_scheduler(void* arg)
 {
-   //log_info(cpu_log,"## Conexión al Master exitosa. IP: %d, Puerto: %d",atoi(IP_KERNEL_SCHEDULER),atoi(PUERTO_KERNEL_SCHEDULER);
+    log_info(cpu_log,"## Conexión al Kernel_scheduler exitosa. IP: %d, Puerto: %d",atoi(IP_KERNEL_SCHEDULER),atoi(PUERTO_KERNEL_SCHEDULER));
     bool control_key = 1;
     while (control_key)
     {   
@@ -141,7 +150,7 @@ void* atender_kernel_scheduler(void* arg)
 }
 void* atender_kernel_memory(void* arg)
 {
-    //log_info(cpu_log,"## Conexión al Master exitosa. IP: %d, Puerto: %d",atoi(IP_KERNEL_MEMORY),atoi(PUERTO_KERNEL_MEMORY);
+    log_info(cpu_log,"## Conexión al Kernel_Memory exitosa. IP: %d, Puerto: %d",atoi(IP_KERNEL_MEMORY),atoi(PUERTO_KERNEL_MEMORY));
     bool control_key = 1;
     while (control_key)
     {   
@@ -195,8 +204,10 @@ void int_array_a_string_array(int* array, int cantidad) {
 }
 void* atender_memory_stick(void* arg)
 {
-    int* fd_ptr = (int*) arg;
-    int fd = *fd_ptr;
+    int fd = *(int*) arg;
+    free(arg);
+
+    log_info(cpu_log,"ME CONECTE A MEMORY STICK CON FD: %d",fd);
 
     while(1)
     {
@@ -205,10 +216,7 @@ void* atender_memory_stick(void* arg)
         if(paquete == NULL)
         {
             log_error(cpu_log, "Memoria desconectada (fd=%d)", fd);
-
             close(fd);
-            *fd_ptr = -1;
-
             pthread_exit(NULL);
         }
 
@@ -219,10 +227,7 @@ void* atender_memory_stick(void* arg)
 
             case -1:
                 log_error(cpu_log, "Desconexión de memoria (fd=%d)", fd);
-
                 close(fd);
-                *fd_ptr = -1;
-
                 pthread_exit(NULL);
 
             default:
@@ -232,6 +237,4 @@ void* atender_memory_stick(void* arg)
 
         eliminar_paquete(paquete);
     }
-
-    return NULL;
 }
