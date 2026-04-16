@@ -1,4 +1,4 @@
-#include <atender.h>
+#include "atender.h"
 
 t_list* lista_memory_stick;
 t_list* lista_cpus;

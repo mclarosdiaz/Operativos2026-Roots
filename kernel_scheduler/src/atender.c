@@ -16,7 +16,7 @@ void* atender_cpu(void* arg){
 
     bool control_key = 1;
     while (control_key){
-        t_paquete* paquete = recibir_paquete(fd_cpu); //CUANDO ESTE EN UTILS FUNCIONARA
+        t_paquete* paquete = recibir_paquete(fd_cpu);
 
         if (paquete == NULL){
             log_warning(kernel_log, "recibir_paquete devolvio NULL");
@@ -74,8 +74,7 @@ void* atender_io(void* arg){
 
     bool control_key = 1;
     while (control_key){
-        t_paquete* paquete = recibir_paquete(fd_io); //CUANDO ESTE EN UTILS FUNCIONARA
-
+        t_paquete* paquete = recibir_paquete(fd_io);
         if (paquete == NULL){
             log_warning(kernel_log, "recibir_paquete devolvio NULL");
             break;
@@ -91,9 +90,9 @@ void* atender_io(void* arg){
             case TIPO_IO:
                 t_tipo_io tipoIO = deserializar_int(paquete);
                 conexion->tipo = tipoIO;
-                log_info(kernel_log, "## IO %s Conectada", conexion->tipo);
+                log_info(kernel_log, "## IO %d Conectada", conexion->tipo);
                 break;
-            case STDIN:  //AGREGAR AL ENUM
+            case STDIN:  
                 break;
             case STDOUT:
                 break;
@@ -166,8 +165,6 @@ void aceptar_conexiones_io(int fd_cliente){
         return;
     }
     pthread_detach(hilo_io);
-
-    log_info(kernel_log, "## IO %d Conectado", conexion->id);
     return;
 }
 
