@@ -88,6 +88,11 @@ void* atender_io(void* arg){
 
         int cod_op = paquete->cod_op;
         switch (cod_op){
+            case TIPO_IO:
+                t_tipo_io tipoIO = deserializar_int(paquete);
+                conexion->tipo = tipoIO;
+                log_info(kernel_log, "## IO %s Conectada", conexion->tipo);
+                break;
             case STDIN:  //AGREGAR AL ENUM
                 break;
             case STDOUT:

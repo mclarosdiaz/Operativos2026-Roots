@@ -43,8 +43,8 @@ typedef enum
     KERNEL_SCHEDULER,
     MEMORY_STICK,
     SWAP,
-    CPU_MEMORIA_DATA
-
+    CPU_MEMORIA_DATA,
+    TIPO_IO
 }op_code;
 
 typedef struct {
