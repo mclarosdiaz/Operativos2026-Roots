@@ -1,24 +1,29 @@
 #include "cpu.h"
 int idCpu;
-char** puertos;
+char **puertos;
 int cantidad_puertos;
 int cantidad_memorias = 0;
-sem_t sem_puertos;
+int PC;
+int PID;
+bool huboInterrupcion;
+t_registrosProcesos *r;
+char *instruccion_recibida;
 
-int main(int argc, char* argv[]) {
+int main(int argc, char *argv[])
+{
     inicializar_logs();
-    if(argc < 3)
+    if (argc < 3)
     {
-        log_error(cpu_log,"NO se pasaron los parametros suficientes");
+        log_error(cpu_log, "NO se pasaron los parametros suficientes");
         exit(EXIT_FAILURE);
     }
 
-    char* archivo_config=argv[1];
-    char* config=armar_path_completo("/home/utnso/tp-2026-1c-Roots/cpu/src/",archivo_config);
-    idCpu=atoi(argv[2]);
+    char *archivo_config = argv[1];
+    char *config = armar_path_completo("/home/utnso/tp-2026-1c-Roots/cpu/src/", archivo_config);
+    idCpu = atoi(argv[2]);
     inicializar_cpu(config);
 
-    fd_kernel_scheduler=crear_conexion(IP_KERNEL_SCHEDULER,PUERTO_KERNEL_SCHEDULER);
+    fd_kernel_scheduler = crear_conexion(IP_KERNEL_SCHEDULER, PUERTO_KERNEL_SCHEDULER);
     int tipo = 1;
     if (send(fd_kernel_scheduler, &tipo, sizeof(int), 0) <= 0)
     {
@@ -26,23 +31,22 @@ int main(int argc, char* argv[]) {
         exit(EXIT_FAILURE);
     }
     enviar_id();
-    fd_kernel_memory=crear_conexion(IP_KERNEL_MEMORY,PUERTO_KERNEL_MEMORY);
-    t_paquete* paquete=crear_paquete(CPU);
-    int hola=1;
-    agregar_a_paquete(paquete,&hola,sizeof(int));
-    enviar_paquete(paquete,fd_kernel_memory);
+    fd_kernel_memory = crear_conexion(IP_KERNEL_MEMORY, PUERTO_KERNEL_MEMORY);
+    t_paquete *paquete = crear_paquete(CPU);
+    int hola = 1;
+    agregar_a_paquete(paquete, &hola, sizeof(int));
+    enviar_paquete(paquete, fd_kernel_memory);
     eliminar_paquete(paquete);
-    log_info(cpu_log,"PASE CREAR CONEXION KERNEL MEMORY");
- 
+    log_info(cpu_log, "PASE CREAR CONEXION KERNEL MEMORY");
 
-    pthread_create(&hilo_kernel_scheduler ,NULL, (void *)atender_kernel_scheduler, NULL);
+    pthread_create(&hilo_kernel_scheduler, NULL, (void *)atender_kernel_scheduler, NULL);
     pthread_detach(hilo_kernel_scheduler);
-    
-    pthread_create(&hilo_kernel_memory ,NULL, (void *)atender_kernel_memory, NULL);
+
+    pthread_create(&hilo_kernel_memory, NULL, (void *)atender_kernel_memory, NULL);
     pthread_detach(hilo_kernel_memory);
-    log_info(cpu_log,"ESPERANDO QUE ME ACTIVEN EL SEMAFORO");
+    log_info(cpu_log, "ESPERANDO QUE ME ACTIVEN EL SEMAFORO");
     sem_wait(&sem_puertos);
-    log_info(cpu_log,"pase semaforo");
+    log_info(cpu_log, "pase semaforo");
     conectar_memorias(IP_MEMORY_STICKS, puertos, cantidad_puertos);
 
     pause();
@@ -50,21 +54,35 @@ int main(int argc, char* argv[]) {
 }
 void enviar_id()
 {
-    t_paquete* paquete=crear_paquete(ID);
-    agregar_a_paquete(paquete,&idCpu,sizeof(int));
-    enviar_paquete(paquete,fd_kernel_scheduler);
+    t_paquete *paquete = crear_paquete(ID);
+    agregar_a_paquete(paquete, &idCpu, sizeof(int));
+    enviar_paquete(paquete, fd_kernel_scheduler);
     eliminar_paquete(paquete);
-    log_info(cpu_log,"Envie ID a KERNEL SCHEDULER");
-
+    log_info(cpu_log, "Envie ID a KERNEL SCHEDULER");
 }
-void inicializar_cpu(char* config)
+void inicializar_cpu(char *config)
 {
     inicializar_config(config);
-    cantidad_puertos=0;
-    sem_init(&sem_puertos,0,0);
-    log_info(cpu_log,"CPU INICIALIZADO CORRECTAMENTE");
+    cantidad_puertos = 0;
+    huboInterrupcion = false;
+    PC = -1;
+    PID = -1;
+    r->ax = 0;
+    r->bx = 0;
+    r->cx = 0;
+    r->dx = 0;
+    r->eax = 0;
+    r->ebx = 0;
+    r->ecx = 0;
+    r->edx = 0;
+    r->DI = 0;
+    r->SI = 0;
+    instruccion_recibida = NULL;
+    sem_init(&sem_puertos, 0, 0);
+    sem_init(&sem_interrupcion, 0, 0);
+    log_info(cpu_log, "CPU INICIALIZADO CORRECTAMENTE");
 }
-void inicializar_config(char* config)
+void inicializar_config(char *config)
 {
     cpu_config = config_create(config);
     if (cpu_config == NULL)
@@ -77,8 +95,8 @@ void inicializar_config(char* config)
     PUERTO_KERNEL_SCHEDULER = config_get_string_value(cpu_config, "PUERTO_KERNEL_SCHEDULER");
     IP_KERNEL_MEMORY = config_get_string_value(cpu_config, "IP_KERNEL_MEMORY");
     PUERTO_KERNEL_MEMORY = config_get_string_value(cpu_config, "PUERTO_KERNEL_MEMORY");
-    IP_MEMORY_STICKS = config_get_string_value(cpu_config,"IP_MEMORY_STICKS");
-    LOG_LEVEL = config_get_string_value(cpu_config,"LOG_LEVEL");
+    IP_MEMORY_STICKS = config_get_string_value(cpu_config, "IP_MEMORY_STICKS");
+    LOG_LEVEL = config_get_string_value(cpu_config, "LOG_LEVEL");
 }
 void inicializar_logs()
 {
@@ -89,152 +107,468 @@ void inicializar_logs()
         exit(EXIT_FAILURE);
     }
 }
-void conectar_memorias(char* ip, char** puertos, int cantidad)
+void conectar_memorias(char *ip, char **puertos, int cantidad)
 {
     cantidad_memorias = 0;
-    log_info(cpu_log,"cantidad del array es %d", cantidad);
-    for(int i = 0; i < cantidad; i++)
+    log_info(cpu_log, "cantidad del array es %d", cantidad);
+    for (int i = 0; i < cantidad; i++)
     {
         int fd = crear_conexion(ip, puertos[i]);
         log_info(cpu_log, "Conectado a memoria %s:%s", ip, puertos[i]);
-        if(fd == -1)
+        if (fd == -1)
         {
             log_error(cpu_log, "No se pudo conectar a memoria en puerto %s", puertos[i]);
             continue;
         }
 
         fds_memorias[cantidad_memorias] = fd;
-        int* fd_ptr = malloc(sizeof(int));
+        int *fd_ptr = malloc(sizeof(int));
         *fd_ptr = fd;
 
         pthread_create(&hilos_memorias[cantidad_memorias], NULL, atender_memory_stick, fd_ptr);
         pthread_detach(hilos_memorias[cantidad_memorias]);
 
-
-        
-
         cantidad_memorias++;
     }
 }
-void* atender_kernel_scheduler(void* arg)
+void *atender_kernel_scheduler(void *arg)
 {
-    log_info(cpu_log,"## Conexión al Kernel_scheduler exitosa. IP: %d, Puerto: %d",atoi(IP_KERNEL_SCHEDULER),atoi(PUERTO_KERNEL_SCHEDULER));
+    log_info(cpu_log, "## Conexión al Kernel_scheduler exitosa. IP: %d, Puerto: %d", atoi(IP_KERNEL_SCHEDULER), atoi(PUERTO_KERNEL_SCHEDULER));
     bool control_key = 1;
     while (control_key)
-    {   
-        t_paquete* paquete=recibir_paquete(fd_kernel_scheduler);
-        
-        if (paquete == NULL){
-            log_error(cpu_log,"Se recibio un paquete vacio desde KERNEL SCHEDULER");
+    {
+        t_paquete *paquete = recibir_paquete(fd_kernel_scheduler);
+
+        if (paquete == NULL)
+        {
+            log_error(cpu_log, "Se recibio un paquete vacio desde KERNEL SCHEDULER");
             exit(EXIT_FAILURE);
         }
         int cod_op = paquete->cod_op;
         switch (cod_op)
         {
-            case MENSAJE:
-            { 
-                
-                break;
-            }
-            case -1:
-                log_error(cpu_log, "DESCONEXIÓN DE KERNEL SCHEDULER");
-                control_key = 0;
-                break;
-            default:
-                log_warning(cpu_log, "Operación desconocida de KERNEL SCHEDULER");
-                break;
+        case BSOD:
+        {
+            log_info(cpu_log, "LLEGO UNA INTERRUPCION");
+            huboInterrupcion = true;
+            PID = -1;
+            break;
+        }
+        case -1:
+            log_error(cpu_log, "DESCONEXIÓN DE KERNEL SCHEDULER");
+            control_key = 0;
+            break;
+        default:
+            log_warning(cpu_log, "Operación desconocida de KERNEL SCHEDULER");
+            break;
         }
         eliminar_paquete(paquete);
     }
     close(fd_kernel_scheduler);
 }
-void* atender_kernel_memory(void* arg)
+void *atender_kernel_memory(void *arg)
 {
-    log_info(cpu_log,"## Conexión al Kernel_Memory exitosa. IP: %d, Puerto: %d",atoi(IP_KERNEL_MEMORY),atoi(PUERTO_KERNEL_MEMORY));
+    log_info(cpu_log, "## Conexión al Kernel_Memory exitosa. IP: %d, Puerto: %d", atoi(IP_KERNEL_MEMORY), atoi(PUERTO_KERNEL_MEMORY));
     bool control_key = 1;
     while (control_key)
-    {   
-        t_paquete* paquete=recibir_paquete(fd_kernel_memory);
-        
-        if (paquete == NULL){
-            log_error(cpu_log,"Se recibio un paquete vacio desde KERNEL MEMORY");
+    {
+        t_paquete *paquete = recibir_paquete(fd_kernel_memory);
+
+        if (paquete == NULL)
+        {
+            log_error(cpu_log, "Se recibio un paquete vacio desde KERNEL MEMORY");
             exit(EXIT_FAILURE);
         }
         int cod_op = paquete->cod_op;
         switch (cod_op)
         {
-            case CPU_MEMORIA_DATA:
+        case CPU_MEMORIA_DATA:
+        {
+            int *desplazamiento = 0;
+            int *puntero_a_int = extraer_paquete(paquete, &desplazamiento, sizeof(int));
+            cantidad_puertos = *puntero_a_int;
+            int puertoAux[cantidad_puertos];
+            for (int i = 0; i < cantidad_puertos; i++)
             {
-                int* desplazamiento=0;
-                int* puntero_a_int=extraer_paquete(paquete,&desplazamiento,sizeof(int));
-                cantidad_puertos= *puntero_a_int;
-                int puertoAux[cantidad_puertos];
-                for(int i=0;i<cantidad_puertos;i++)
-                {
-                    int* puntero_aux=extraer_paquete(paquete,&desplazamiento,sizeof(int));
-                    puertoAux[i]=*puntero_aux;
-                }
-                int_array_a_string_array(puertoAux,cantidad_puertos);
-                sem_post(&sem_puertos);
-                break;
+                int *puntero_aux = extraer_paquete(paquete, &desplazamiento, sizeof(int));
+                puertoAux[i] = *puntero_aux;
             }
-            case -1:
-                log_error(cpu_log, "DESCONEXIÓN DE KERNEL MEMORY");
-                control_key = 0;
-                break;
-            default:
-                log_warning(cpu_log, "Operación desconocida de KERNEL MEMORY");
-                break;
+            int_array_a_string_array(puertoAux, cantidad_puertos);
+            sem_post(&sem_puertos);
+            break;
+        }
+        case -1:
+            log_error(cpu_log, "DESCONEXIÓN DE KERNEL MEMORY");
+            control_key = 0;
+            break;
+        default:
+            log_warning(cpu_log, "Operación desconocida de KERNEL MEMORY");
+            break;
         }
         eliminar_paquete(paquete);
     }
     close(fd_kernel_memory);
 }
-void int_array_a_string_array(int* array, int cantidad) {
-    puertos = malloc(sizeof(char*) * cantidad);
+void int_array_a_string_array(int *array, int cantidad)
+{
+    puertos = malloc(sizeof(char *) * cantidad);
 
-    for (int i = 0; i < cantidad; i++) {
+    for (int i = 0; i < cantidad; i++)
+    {
         // Reservo espacio suficiente para un int como string
         // (hasta 11 chars para int + '\0')
         puertos[i] = malloc(12);
 
         sprintf(puertos[i], "%d", array[i]);
     }
-
 }
-void* atender_memory_stick(void* arg)
+void *atender_memory_stick(void *arg)
 {
-    int fd = *(int*) arg;
+    int fd = *(int *)arg;
     free(arg);
 
-    log_info(cpu_log,"ME CONECTE A MEMORY STICK CON FD: %d",fd);
+    log_info(cpu_log, "ME CONECTE A MEMORY STICK CON FD: %d", fd);
 
-    while(1)
+    while (1)
     {
-        t_paquete* paquete = recibir_paquete(fd);
+        t_paquete *paquete = recibir_paquete(fd);
 
-        if(paquete == NULL)
+        if (paquete == NULL)
         {
             log_error(cpu_log, "Memoria desconectada (fd=%d)", fd);
             close(fd);
             pthread_exit(NULL);
         }
 
-        switch(paquete->cod_op)
+        switch (paquete->cod_op)
         {
-            case MENSAJE:
-                break;
+        case MENSAJE:
+            break;
 
-            case -1:
-                log_error(cpu_log, "Desconexión de memoria (fd=%d)", fd);
-                close(fd);
-                pthread_exit(NULL);
+        case -1:
+            log_error(cpu_log, "Desconexión de memoria (fd=%d)", fd);
+            close(fd);
+            pthread_exit(NULL);
 
-            default:
-                log_warning(cpu_log, "Operación desconocida de MEMORY");
-                break;
+        default:
+            log_warning(cpu_log, "Operación desconocida de MEMORY");
+            break;
         }
 
         eliminar_paquete(paquete);
     }
+}
+void ciclo_de_instruccion()
+{
+    char *instruccion = fetch();
+    decode(instruccion);
+    check_interrupt();
+}
+void check_interrupt()
+{
+    if (huboInterrupcion)
+    {
+        sem_wait(&sem_interrupcion);
+        huboInterrupcion = false;
+    }
+}
+char *fetch()
+{
+    pedir_instruccion_a_kernel_memory();
+    sem_wait(&sem_instruccion);
+    if (instruccion_recibida == NULL)
+    {
+        log_warning(cpu_log, "CUIDADO CON LA INSTRUCCION QUE RECIBI");
+        exit(EXIT_FAILURE);
+    }
+    return instruccion_recibida;
+}
+void pedir_instruccion_a_kernel_memory()
+{
+    t_paquete *paquete = crear_paquete(INSTRUCCION);
+    agregar_a_paquete(paquete, &PID, sizeof(int));
+    agragar_a_paquete(paquete, &PC, sizeof(int));
+    enviar_paquete(paquete, fd_kernel_memory);
+    eliminar_paquete(paquete);
+    log_info(cpu_log, "LE PEDI A MEMORIA LA INSTRUCCION DE PC %d para PID %d", PC, PID);
+}
+void decode(char *instruccion)
+{
+    char *token = strtok(instruccion, " ");
+    log_info(cpu_log, "## Query <%d>: FETCH - Program Counter: <%d> - <%s>", q->id, q->pc, token);
+    if (token == NULL)
+    {
+        log_error(cpu_log, "NO se pudo separar la instruccion");
+        exit(EXIT_FAILURE);
+    }
+    if (token == "NOOP")
+    {
+        log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
+        PC++;
+    }
+    else if (token == "SET")
+    {
+        char *primerOperador = strtok(NULL, " ");
+        char *segundoOperador = strtok(NULL, " ");
+        execute_set(primerOperador, segundoOperador);
+        log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
+        PC++;
+    }
+    else if (token == "MOV_IN")
+    {
+        char *registroDatos = strtok(NULL, " ");
+        log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
+        PC++;
+    }
+    else if (token == "MOV_OUT")
+    {
+        char *registroDatos = strtok(NULL, " ");
+        log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
+        PC++;
+    }
+    else if (token == "SUM")
+    {
+        char *primerOperador = strtok(NULL, " ");
+        char *segundoOperador = strtok(NULL, " ");
+        execute_sum(primerOperador, segundoOperador);
+        log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
+        PC++;
+    }
+    else if (token == "SUB")
+    {
+        char *primerOperador = strtok(NULL, " ");
+        char *segundoOperador = strtok(NULL, " ");
+        execute_sub(primerOperador, segundoOperador);
+        log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
+        PC++;
+    }
+    else if (token == "JNZ")
+    {
+        char *primerOperador = strtok(NULL, " ");
+        char *instruccionAEjecutar = strtok(NULL, " ");
+        execute_jnz(primerOperador, instruccionAEjecutar, r);
+        log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
+    }
+    else if (token == "COPY_MEM")
+    {
+        char *registroTamanio = strtok(NULL, " ");
+        log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
+        PC++;
+    }
+    else if (token == "MUTEX_CREATE")
+    {
+        char *nombre = strtok(NULL, " ");
+        syscall_mutex_create(nombre);
+        log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
+        PC++;
+    }
+    else if (token == "MUTEX_LOCK")
+    {
+        char *nombre = strtok(NULL, " ");
+        syscall_mutex_lock(nombre);
+        log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
+        PC++;
+    }
+    else if (token == "MUTEX_UNLOCK")
+    {
+        char *nombre = strtok(NULL, " ");
+        syscall_mutex_unlock(nombre);
+        log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
+        PC++;
+    }
+    else if (token == "MEM_ALLOC")
+    {
+        char *idSegmento = strtok(NULL, " ");
+        char *tam = strtok(NULL, " ");
+        syscall_mem_alloc(idSegmento, tam);
+        log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
+        PC++;
+    }
+    else if (token == "MEM_FREE")
+    {
+        char *idSegmento = strtok(NULL, " ");
+        syscall_mem_free(idSegmento);
+        log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
+        PC++;
+    }
+    else if (token == "SLEEP")
+    {
+        char *tiempo = strtok(NULL, " ");
+        syscall_sleep(tiempo);
+        log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
+        PC++;
+    }
+    else if (token == "STDOUT")
+    {
+        char *registroDireccionLogica = strtok(NULL, " ");
+        char *registroTam = strtok(NULL, " ");
+        syscall_stdout(registroDireccionLogica, registroTam, r);
+        log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
+        PC++;
+    }
+    else if (token == "STDIN")
+    {
+        char *registroDireccionLogica = strtok(NULL, " ");
+        char *registroTam = strtok(NULL, " ");
+        syscall_stdin(registroDireccionLogica, registroTam, r);
+        log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
+        PC++;
+    }
+    else if (token == "INIT_PROC")
+    {
+        char *archivoInstrucciones = strtok(NULL, " ");
+        char *prioridad = strtok(NULL, " ");
+        syscall_init_proc(archivoInstrucciones, prioridad);
+        log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
+        PC++;
+    }
+    else if (token == "EXIT")
+    {
+        t_paquete *paquete = crear_paquete(EXIT);
+        enviar_paquete(paquete, fd_kernel_scheduler);
+        eliminar_paquete(paquete);
+        log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
+    }
+    else
+    {
+        log_error(cpu_log, "INSTRUCCION DESCONOCIDA");
+    }
+}
+void execute_set(char *primeroOperador, char *segundoOperador)
+{
+    int valor = atoi(segundoOperador);
+
+    int es8bits = 0;
+    void *reg = obtener_registro(r, primeroOperador, &es8bits);
+
+    if (reg != NULL)
+    {
+        if (es8bits)
+        {
+            *(uint8_t *)reg = (uint8_t)valor;
+        }
+        else
+        {
+            *(uint32_t *)reg = (uint32_t)valor;
+        }
+    }
+}
+void execute_sum(char *primerOperador, char *segundoOperador)
+{
+    int valor = atoi(segundoOperador);
+    int es8bits = 0;
+    void *reg = obtener_registro(r, primerOperador, &es8bits);
+
+    if (reg != NULL)
+    {
+        if (es8bits)
+        {
+            *(uint8_t *)reg += (uint8_t)valor;
+        }
+        else
+        {
+            *(uint32_t *)reg += (uint32_t)valor;
+        }
+    }
+}
+void execute_sub(char *primerOperador, char *segundoOperador)
+{
+    int valor = atoi(segundoOperador);
+    int es8bits = 0;
+    void *reg = obtener_registro(r, primerOperador, &es8bits);
+
+    if (reg != NULL)
+    {
+        if (es8bits)
+        {
+            *(uint8_t *)reg -= (uint8_t)valor;
+        }
+        else
+        {
+            *(uint32_t *)reg -= (uint32_t)valor;
+        }
+    }
+}
+void execute_jnz(char *primerOperador, char *instruccionAEjecutar)
+{
+    int valor = atoi(instruccionAEjecutar);
+
+    int es8bits = 0;
+    void *reg = obtener_registro(r, primerOperador, &es8bits);
+
+    if (reg != NULL)
+    {
+        if (es8bits)
+        {
+            if (*(uint8_t *)reg != 0)
+            {
+                PC = (int)valor;
+            }
+        }
+        else
+        {
+            if (*(uint32_t *)reg != 0)
+            {
+                PC = (int)valor;
+            }
+        }
+    }
+}
+
+void *obtener_registro(t_registrosProcesos *r, char *nombre, int *es8bits)
+{
+    if (strcmp(nombre, "AX") == 0)
+    {
+        *es8bits = 1;
+        return &r->ax;
+    }
+    if (strcmp(nombre, "BX") == 0)
+    {
+        *es8bits = 1;
+        return &r->bx;
+    }
+    if (strcmp(nombre, "CX") == 0)
+    {
+        *es8bits = 1;
+        return &r->cx;
+    }
+    if (strcmp(nombre, "DX") == 0)
+    {
+        *es8bits = 1;
+        return &r->dx;
+    }
+
+    if (strcmp(nombre, "EAX") == 0)
+    {
+        *es8bits = 0;
+        return &r->eax;
+    }
+    if (strcmp(nombre, "EBX") == 0)
+    {
+        *es8bits = 0;
+        return &r->ebx;
+    }
+    if (strcmp(nombre, "ECX") == 0)
+    {
+        *es8bits = 0;
+        return &r->ecx;
+    }
+    if (strcmp(nombre, "EDX") == 0)
+    {
+        *es8bits = 0;
+        return &r->edx;
+    }
+
+    if (strcmp(nombre, "SI") == 0)
+    {
+        *es8bits = 0;
+        return &r->SI;
+    }
+    if (strcmp(nombre, "DI") == 0)
+    {
+        *es8bits = 0;
+        return &r->DI;
+    }
+
+    return NULL; // registro inválido
 }
