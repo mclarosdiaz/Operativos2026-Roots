@@ -8,14 +8,14 @@ pthread_mutex_t mutex_lista_huecos;
 pthread_mutex_t mutex_lista_cpus;
 pthread_mutex_t mutex_lista_ms; 
 
-void notificar_cpu_memoria(int fd_cpu)
+void notificar_puertos_a_cpu(int fd_cpu)
 {
     t_paquete* paquete = crear_paquete(CPU_MEMORIA_DATA);
     int cantidad = list_size(lista_memory_stick);
     log_info(mem_logger,"Ms hasta ahora = %d",cantidad);
     agregar_a_paquete(paquete,&cantidad,sizeof(int));
     int* puertos_ms = malloc(sizeof(int)*cantidad);
-    log_warning(mem_logger,"estoy antes del for");
+    log_warning(mem_logger,"enviadno info de puertos a nueva cpu");
     for (int i = 0; i < cantidad; i++)
     {
         log_warning(mem_logger,"la cantidad de la lista es %d", cantidad);
@@ -30,11 +30,28 @@ void notificar_cpu_memoria(int fd_cpu)
         }   
         puertos_ms[i] = ms_aux->ms_puerto;
     }
-    log_warning(mem_logger,"estoy despues del for");
+    log_warning(mem_logger,"termine envio puertos a nueva cpu");
     agregar_a_paquete(paquete,puertos_ms,sizeof(int)*cantidad);
     enviar_paquete(paquete,fd_cpu);
     eliminar_paquete(paquete);
     free(puertos_ms);
+}
+void notificar_nueva_ms_a_cpus(int puerto_nuevo){
+    int cantidad = list_size(lista_cpus);
+    log_warning(mem_logger,"envio nueva ms a las cpus");
+    for (int i = 0; i < cantidad; i++)
+    {
+        t_cpu_cliente* cpu_aux = list_get(lista_cpus,i);
+        if (cpu_aux == NULL) {
+            log_error(mem_logger, "cpu_aux es NULL en i=%d", i);
+            abort();
+        }
+        t_paquete* paquete = crear_paquete(CPU_NUEVA_MS);
+        agregar_a_paquete(paquete,&puerto_nuevo,sizeof(int));
+        enviar_paquete(paquete,cpu_aux->fd_cpu);
+        eliminar_paquete(paquete);
+    }
+    log_warning(mem_logger,"termino envio puertos a las cpus");
 }
 
 void manejar_CPU(int fd_cpu)
@@ -42,7 +59,7 @@ void manejar_CPU(int fd_cpu)
     t_cpu_cliente* cpu = malloc(sizeof(t_cpu_cliente));
     cpu->fd_cpu = fd_cpu;
 
-    cpu->cpu_id = -1; //revisar si manda cpu
+    cpu->cpu_id = list_size(lista_cpus); //revisar si manda cpu
 
     pthread_mutex_lock(&mutex_lista_cpus);
     list_add(lista_cpus, cpu);
@@ -50,7 +67,7 @@ void manejar_CPU(int fd_cpu)
 
     //no estoy seguro como seria con ms entrantes nuevos
     //pero talvez se pueda reutilizar la funcion
-    notificar_cpu_memoria(fd_cpu);
+    notificar_puertos_a_cpu(fd_cpu);
 
     log_info(mem_logger, "CPU conectada fd=%d", fd_cpu);
 
@@ -91,7 +108,8 @@ void manejar_memory_stick(int fd_ms)
 {
     t_ms_cliente* ms = malloc(sizeof(t_ms_cliente));
     ms->fd_ms = fd_ms;
-    ms->ms_id = -1;
+    ms->ms_id = list_size(lista_memory_stick);
+
 
 
     log_info(mem_logger, "MS conectada fd=%d", fd_ms);
@@ -120,6 +138,8 @@ void manejar_memory_stick(int fd_ms)
                 pthread_mutex_lock(&mutex_lista_ms);
                 list_add(lista_memory_stick, ms);
                 pthread_mutex_unlock(&mutex_lista_ms);
+
+                notificar_nueva_ms_a_cpus(puerto_ms)
                 break;
             }
             default:

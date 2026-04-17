@@ -22,7 +22,8 @@ typedef struct
     
 } t_ms_cliente;
 
-void notificar_cpu_memoria(int fd_cpu);
+void notificar_puertos_a_cpu(int fd_cpu);
+void notificar_nueva_ms_a_cpus(int puerto_nuevo);
 void manejar_CPU(int fd_cpu);
 void manejar_memory_stick(int fd_ms);
 void *atender_clientes(void *arg);
