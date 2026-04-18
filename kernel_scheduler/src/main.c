@@ -2,6 +2,7 @@
 #include "../headers/inicializar.h"
 #include "../headers/atender.h"
 #include "../headers/planificadores.h"
+#include "../headers/algoritmos.h"
 
 int fd_server;
 int fd_memoria;
@@ -19,7 +20,7 @@ int main(int argc, char* argv[]) {
 
     inicializar_kernel(config);
 
-    t_proceso* proceso_inicial = crear_proceso(archivo_procesoInicial);
+    t_proceso* proceso_inicial = crear_proceso(archivo_procesoInicial); // tengo q agrgear el tamaño como parametro
     queue_push(cola_new, proceso_inicial);
 
     fd_memoria = crear_conexion(IP_MEMORIA, PUERTO_MEMORIA);

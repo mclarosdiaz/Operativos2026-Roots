@@ -2,15 +2,22 @@
 
 pthread_mutex_t mutex_lista_cpu;
 pthread_mutex_t mutex_lista_io;
+pthread_mutex_t mutex_lista_proceso;
 pthread_mutex_t mutex_id_io;
 pthread_mutex_t mutex_pid;
 
 t_list* cpus_conectadas;
 t_list* ios_conectadas;
+t_list* lista_procesos;
 
 t_queue* cola_new;
 t_queue* cola_ready;
+t_queue* cola_exec;
 t_queue* cola_block;
+
+sem_t sem_espacio_mem;
+
+int memoria_disponible;
 
 
 void* atender_cpu(void* arg){
@@ -62,23 +69,39 @@ void* atender_cpu(void* arg){
                 int desplazamiento = 0;
                 char* path = NULL;
                 int prioridad = 0;
+                int tamanio = 0;
                 deserializar_path_y_prioridad(paquete, &desplazamiento, &path, &prioridad);
-                
+
                 t_proceso* proceso = malloc(sizeof(t_proceso));
                 proceso->pid = asignar_pid();
-                proceso->pc = 0;
                 proceso->prioridad = prioridad; //ME TIENE QUE ENVIAR LA PRIORIDAD CPU
                 proceso->path_archivo = path; //CPU TAMB ME ENVIA PATH
+                proceso->estado = NEW;
+
+                pthread_mutex_lock(&mutex_lista_proceso);
+                list_add(lista_procesos, proceso);
+                pthread_mutex_unlock(&mutex_lista_proceso);
+
                 //mutex cola new
                 queue_push(cola_new, proceso);
                 log_info(kernel_log, "Cree proceso %d con prioridad %d", proceso->pid, proceso->prioridad);
-                //LE TENGO QUE AVISAR A MEMORIA, mando path del archivo
+
+                t_paquete* paqueteMem = crear_paquete(NUEVO);
+                agregar_a_paquete(paquete, &proceso->pid, sizeof(int));
+                int tamanio2 = strlen(proceso->path_archivo) + 1;
+                agregar_a_paquete(paquete, &tamanio, sizeof(int)); //AVISO A MEMORIA, mando PID y PATH
+                agregar_a_paquete(paquete, proceso->path_archivo, tamanio2);
+                log_info(kernel_log, "Mande aviso de pid %d a memoria", proceso->pid);
                 break;
             case EXIT:
+                int pid = deserializar_int(paquete);
+                t_proceso* procesoN = sacar_proceso_por_pid(pid, cola_exec);
+                finalizar_proceso(procesoN, "FINALIZO PROCESO");
                 break;
             case BSOD:
                 log_info(kernel_log, "Me llego confirmacion de BSOD de CPU, finalizando kernel...");
                 finalizar_kernel();
+                break;
             default:
             log_error(kernel_log, "RECIBI ALGO DESCONOCIDO DE CPU");
             break;
@@ -149,10 +172,19 @@ void* atender_memory(void* arg){
             case BSOD:
                 t_paquete* paquete = crear_paquete(BSOD);
                 enviar_desalojo_total(paquete, fd_memoria); //envia un int a cada CPU para que desalojen
-            break;
+                break;
+            case ERROR_SEGMENTO:
+                int pid = deserializar_int(paquete);
+                t_proceso* proceso = sacar_proceso_por_pid(pid, cola_block);
+                finalizar_proceso(proceso, "ERROR SEGMENTO");
+                break;
+            case AMPLIACION_MEMORIA:
+                int tamanio = deserializar_int(paquete);
+                log_info(kernel_log, "Se amplio la memoria %d", tamanio);
+                break;
             default:
-            log_error(kernel_log, "RECIBI ALGO DESCONOCIDO DE MEMORY");
-            break;
+                log_error(kernel_log, "RECIBI ALGO DESCONOCIDO DE MEMORY");
+                break;
         }
         eliminar_paquete(paquete);
         return;
@@ -333,8 +365,45 @@ void deserializar_path_y_prioridad(t_paquete* paquete, int* desplazamiento, char
 t_proceso* crear_proceso(char* path){
     t_proceso* proceso = malloc(sizeof(t_proceso));
     proceso->pid = 0;
-    proceso->pc = 0;
     proceso->prioridad = 0;
     proceso->path_archivo = strdup(path);
     return proceso;
+}
+
+void destruir_proceso(void* elem){
+    t_proceso* proceso = elem;
+    if (proceso == NULL) return;
+
+    free(proceso->path_archivo);
+    free(proceso);
+}
+
+void finalizar_proceso(t_proceso* proceso, char* motivo){
+    proceso->estado = EXIT_E;
+
+    log_info(kernel_log, "## (%d) finalizo su ejecucion con motivo de %s", proceso->pid, motivo);
+
+    t_paquete* paquete = crear_paquete(FINALIZAR_PROCESO);
+    agregar_a_paquete(paquete, &(proceso->pid), sizeof(int));
+    enviar_paquete(paquete, fd_memoria);
+    eliminar_paquete(paquete);
+
+    destruir_proceso(proceso);
+}
+
+
+//CHEQUEAR ESTO NOC SI ESTA BIEN
+t_proceso* sacar_proceso_por_pid(int pid_buscado, t_queue* cola){
+    t_proceso* procesoFinal;
+    for(int i = 0; list_size(cola->elements); i++){
+        t_proceso* proceso = list_get(cola->elements, i);
+        if(proceso->pid == pid_buscado){
+            procesoFinal = proceso;
+            //mutex block
+            list_remove_element(cola->elements, procesoFinal);
+            log_info(kernel_log, "elimine pid %d de la cola %s",proceso->pid, cola);
+            break;
+        }
+    }
+    return procesoFinal;
 }
