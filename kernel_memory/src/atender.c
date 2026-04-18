@@ -35,7 +35,7 @@ void notificar_puertos_a_cpu(int fd_cpu)
     enviar_paquete(paquete,fd_cpu);
     eliminar_paquete(paquete);
     free(puertos_ms);
-}
+} 
 void notificar_nueva_ms_a_cpus(int puerto_nuevo){
     int cantidad = list_size(lista_cpus);
     log_warning(mem_logger,"envio nueva ms a las cpus");
