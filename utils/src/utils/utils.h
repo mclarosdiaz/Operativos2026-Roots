@@ -46,7 +46,10 @@ typedef enum
     CPU_MEMORIA_DATA,
     TIPO_IO,
     INSTRUCCION,
-    BSOD
+    BSOD,
+    PROCESO,
+    CONTEXTO,
+    CPU_NUEVA_MS
 }op_code;
 
 typedef struct {

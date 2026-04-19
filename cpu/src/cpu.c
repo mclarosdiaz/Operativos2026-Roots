@@ -8,6 +8,7 @@ int PID;
 bool huboInterrupcion;
 t_registrosProcesos *r;
 char *instruccion_recibida;
+int anteriorPid;
 
 int main(int argc, char *argv[])
 {
@@ -48,9 +49,28 @@ int main(int argc, char *argv[])
     sem_wait(&sem_puertos);
     log_info(cpu_log, "pase semaforo");
     conectar_memorias(IP_MEMORY_STICKS, puertos, cantidad_puertos);
-
+    sem_wait(&sem_interrupcion);
+    while (1)
+    {
+        if(anteriorPid!=PID)
+        {
+            pedir_contexto();
+        }
+        ciclo_de_instruccion();
+    }
+    
     pause();
     return 0;
+}
+void pedir_contexto()
+{
+    t_paquete* paquete=crear_paquete(CONTEXTO);
+    agregar_a_paquete(paquete,&PID,sizeof(int));
+    enviar_paquete(paquete,fd_kernel_memory);
+    eliminar_paquete(paquete);
+    log_info(cpu_log,"PEDI CONTEXTO PARA PID %d",PID);
+    sem_wait(&sem_contexto);
+    anteriorPid=PID;
 }
 void enviar_id()
 {
@@ -65,8 +85,10 @@ void inicializar_cpu(char *config)
     inicializar_config(config);
     cantidad_puertos = 0;
     huboInterrupcion = false;
+    cantidad_memorias = 0;
     PC = -1;
     PID = -1;
+    anteriorPid=-1;
     r->ax = 0;
     r->bx = 0;
     r->cx = 0;
@@ -80,6 +102,8 @@ void inicializar_cpu(char *config)
     instruccion_recibida = NULL;
     sem_init(&sem_puertos, 0, 0);
     sem_init(&sem_interrupcion, 0, 0);
+    sem_init(&sem_contexto,0,0);
+    sem_init(&sem_instruccion,0,0);
     log_info(cpu_log, "CPU INICIALIZADO CORRECTAMENTE");
 }
 void inicializar_config(char *config)
@@ -109,7 +133,7 @@ void inicializar_logs()
 }
 void conectar_memorias(char *ip, char **puertos, int cantidad)
 {
-    cantidad_memorias = 0;
+    //cantidad_memorias = 0;
     log_info(cpu_log, "cantidad del array es %d", cantidad);
     for (int i = 0; i < cantidad; i++)
     {
@@ -154,6 +178,14 @@ void *atender_kernel_scheduler(void *arg)
             PID = -1;
             break;
         }
+        case PROCESO:
+        {
+            log_info(cpu_log,"Me llego un PID");
+            int* desplazamiento=0;
+            int* pidAux=extraer_paquete(paquete,&desplazamiento,sizeof(int));
+            PID=*pidAux;
+            sem_post(&sem_interrupcion);
+        }
         case -1:
             log_error(cpu_log, "DESCONEXIÓN DE KERNEL SCHEDULER");
             control_key = 0;
@@ -196,6 +228,18 @@ void *atender_kernel_memory(void *arg)
             int_array_a_string_array(puertoAux, cantidad_puertos);
             sem_post(&sem_puertos);
             break;
+        }
+        case CPU_NUEVA_MS:
+        {
+            log_info(cpu_log,"recibi nueva memory stick");
+            int *desplazamiento = 0;
+            int *puntero_a_int = extraer_paquete(paquete, &desplazamiento, sizeof(int));
+            int puertoAux=*puntero_a_int;
+            char* puertosAux[0]=malloc(sizof(char*));
+            puertosAux[0]=malloc(12);
+            sprintf(puertosAux[0], "%d",puertoAux);
+            conectar_memorias(IP_MEMORY_STICKS,puertosAux,1);
+
         }
         case -1:
             log_error(cpu_log, "DESCONEXIÓN DE KERNEL MEMORY");
@@ -268,6 +312,13 @@ void check_interrupt()
 {
     if (huboInterrupcion)
     {
+        log_info(cpu_log,"## Interrupción recibida");
+        anteriorPid=PID;
+        PID=-1;
+        t_paquete* paquete=crear_paquete(BSOD);
+        agregar_a_paquete(paquete,PID,sizeof(int));
+        enviar_paquete(paquete,fd_kernel_scheduler);
+        eliminar_paquete(paquete);
         sem_wait(&sem_interrupcion);
         huboInterrupcion = false;
     }
