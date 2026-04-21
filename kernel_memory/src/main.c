@@ -10,6 +10,7 @@ int *COMPACTION_DELAY;
 int *INSTRUCTION_DELAY;
 char *ALLOCATION_STRATEGY;
 char *SCRIPTS_BASEPATH;
+
 t_log *mem_logger;
 t_log *logex;
 t_config *mem_config;
@@ -25,10 +26,8 @@ int main(int argc, char *argv[])
 
     char *archivo_config = argv[1];
     char *config = armar_path_completo("/home/utnso/tp-2026-1c-Roots/kernel_memory/config", archivo_config);
-    printf("HOLA");
+    //printf("HOLA");
     inicializar_kernel_memory(config);
-    //free(config);
-    //free(archivo_config);
 
     log_info(mem_logger, "PUERTO_ESCUCHA = %s", PUERTO_ESCUCHA);
 
@@ -41,5 +40,9 @@ int main(int argc, char *argv[])
     pthread_t hilo_aceptador;
     pthread_create(&hilo_aceptador, NULL, aceptar_conexiones, fd_server_ptr);
     pthread_join(hilo_aceptador, NULL);
+
+    //free(config);
+    //free(archivo_config);
+
     return 0;
 }

@@ -41,6 +41,9 @@ void inicializar_kernel_memory(char* confg_path){
     lista_procesos_memoria = list_create();
     lista_huecos = list_create();
 
+    MEMORIA_TOTAL = 0;
+    pthread_mutex_init(&mutex_memoria_total, NULL);
+
     pthread_mutex_init(&mutex_lista_ms, NULL);
     pthread_mutex_init(&mutex_lista_cpus, NULL);
     pthread_mutex_init(&mutex_lista_huecos, NULL);

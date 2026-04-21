@@ -1,5 +1,5 @@
 #include "main.h"
-
+#include "proc/proceso.h"
 typedef struct
 {
     int fd_cliente;
@@ -26,5 +26,6 @@ void notificar_puertos_a_cpu(int fd_cpu);
 void notificar_nueva_ms_a_cpus(int puerto_nuevo);
 void manejar_CPU(int fd_cpu);
 void manejar_memory_stick(int fd_ms);
+void manejar_kernel_scheduler(int fd_ks);
 void *atender_clientes(void *arg);
 void *aceptar_conexiones(void *arg);
