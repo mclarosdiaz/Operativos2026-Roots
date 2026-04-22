@@ -27,6 +27,15 @@ pthread_t hilo_memory_sticks;
 
 int fds_memorias[20];
 pthread_t hilos_memorias[20];
+typedef struct {
+    int base;
+    int limite;
+} t_segmento;
+
+typedef struct {
+    t_segmento* segmentos;
+    int cantidad_segmentos;
+} t_tabla_segmentos;
 
 void inicializar_logs();
 void *atender_memory_stick(void *arg);

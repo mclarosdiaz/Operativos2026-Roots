@@ -49,7 +49,9 @@ typedef enum
     BSOD,
     PROCESO,
     CONTEXTO,
-    CPU_NUEVA_MS
+    CPU_NUEVA_MS,
+    TAM_MAX_SEG,
+    SEG_FAULT
 }op_code;
 
 typedef struct {

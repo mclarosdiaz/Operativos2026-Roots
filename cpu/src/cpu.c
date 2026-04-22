@@ -9,6 +9,8 @@ bool huboInterrupcion;
 t_registrosProcesos *r;
 char *instruccion_recibida;
 int anteriorPid;
+int tamMaxSegmento;
+int valorLeidoEnMoveIn;
 
 int main(int argc, char *argv[])
 {
@@ -88,6 +90,7 @@ void inicializar_cpu(char *config)
     PC = -1;
     PID = -1;
     anteriorPid = -1;
+    tamMaxSegmento = -1;
     r->ax = 0;
     r->bx = 0;
     r->cx = 0;
@@ -238,6 +241,15 @@ void *atender_kernel_memory(void *arg)
             puertosAux[0] = malloc(12);
             sprintf(puertosAux[0], "%d", puertoAux);
             conectar_memorias(IP_MEMORY_STICKS, puertosAux, 1);
+        }
+        case TAM_MAX_SEG:
+        {
+
+            log_info(cpu_log, "Recibi el tam maximo del segmento");
+            int *desplazamiento = 0;
+            int *puntero_a_int = extraer_paquete(paquete, &desplazamiento, sizeof(int));
+            tamMaxSegmento = *puntero_a_int;
+            log_warning(cpu_log, "tam max de segmento es %d", tamMaxSegmento);
         }
         case -1:
             log_error(cpu_log, "DESCONEXIÓN DE KERNEL MEMORY");
@@ -532,9 +544,10 @@ void execute_set(char *primeroOperador, char *segundoOperador)
 }
 void execute_sum(char *primerOperador, char *segundoOperador)
 {
-    int valor = atoi(segundoOperador);
     int es8bits = 0;
-    void *reg = obtener_registro(r, primerOperador, &es8bits);
+    int valor = atoi(obtener_registro(r,primerOperador,es8bits);
+    es8bits=0;
+    void *reg = obtener_registro(r, segundoOperador, &es8bits);
 
     if (reg != NULL)
     {
@@ -550,9 +563,10 @@ void execute_sum(char *primerOperador, char *segundoOperador)
 }
 void execute_sub(char *primerOperador, char *segundoOperador)
 {
-    int valor = atoi(segundoOperador);
     int es8bits = 0;
-    void *reg = obtener_registro(r, primerOperador, &es8bits);
+    int valor = atoi(obtener_registro(r,primerOperador,es8bits);
+    es8bits=0;
+    void *reg = obtener_registro(r, segundoOperador, &es8bits);
 
     if (reg != NULL)
     {
@@ -678,7 +692,7 @@ void syscall_stdout(char *registroDirLogica, char *registroTam)
     enviar_paquete(paquete, fd_kernel_scheduler);
     eliminar_paquete(paquete);
 }
-void syscall_stdin(char * registroDirLogica,char* registroTam)
+void syscall_stdin(char *registroDirLogica, char *registroTam)
 {
     t_paquete *paquete = crear_paquete(STDIN);
     int tam = strlen(registroDirLogica) + 1;
@@ -690,7 +704,7 @@ void syscall_stdin(char * registroDirLogica,char* registroTam)
     enviar_paquete(paquete, fd_kernel_scheduler);
     eliminar_paquete(paquete);
 }
-void syscall_init_proc(char *archivo_de_intrucciones,char* prioridad)
+void syscall_init_proc(char *archivo_de_intrucciones, char *prioridad)
 {
     t_paquete *paquete = crear_paquete(INIT_PROC);
     int tam = strlen(archivo_de_intrucciones) + 1;
@@ -758,4 +772,67 @@ void *obtener_registro(t_registrosProcesos *r, char *nombre, int *es8bits)
     }
 
     return NULL; // registro inválido
+}
+int mmu(int dir_logica, t_tabla_segmentos *tabla)
+{
+    int num_segmento = dir_logica / tamMaxSegmento;
+    int desplazamiento = dir_logica % tamMaxSegmento;
+
+    // Validar segmento existente
+    if (num_segmento >= tabla->cantidad_segmentos)
+    {
+        return -1; // SEG_FAULT
+    }
+
+    t_segmento seg = tabla->segmentos[num_segmento];
+    int tam=0; //de donde saco el tam???
+
+    // Validar que no se pase del límite del segmento
+    if (desplazamiento + tam > seg.limite)
+    {
+        return -1; // SEG_FAULT EXCEDE TAM DE SEGMENTO
+    } 
+
+    // Traducción a dirección física
+    int dir_fisica = seg.base + desplazamiento;
+
+    return dir_fisica;
+}
+void execute_move_in(char* registroDatos)
+{
+    //DUDA NO SE CUANTO TENGO QUE LEER, EL SEGMENTO ENTERO O QUE?
+    int dir_logica=r->SI;
+    t_tabla_segmentos* tabla=obtener_tabla(PID);
+    int dir_fisica=mmu(dir_logica,tabla);
+    if(dir_fisica==-1)
+    {
+        enviar_segfault();
+    }
+    int es8bits=0;
+    void* reg=obtener_registro(r,registroDatos,&es8bits);
+    leer_de_memoria(dir_fisica);
+    reg=valorLeidoEnMoveIn;
+
+}
+void execute_move_out(char* registroDatos)
+{
+    int dir_logica=r->DI;
+    t_tabla_segmentos* tabla=obtener_tabla(PID);
+    int dir_fisica=mmu(dir_logica,tabla);
+    if(dir_fisica==-1)
+    {
+        enviar_segfault();
+    }
+    int es8bits=0;
+    void* reg=obtener_registro(r,registroDatos,&es8bits);
+    int valor=*reg;
+    escribir_en_memoria(dir_fisica,valor);
+
+}
+void enviar_segfault()
+{
+    t_paquete* paquete=crear_paquete(SEG_FAULT);
+    agregar_a_paquete(paquete,&PID,sizeof(int));
+    enviar_paquete(paquete,fd_kernel_scheduler);
+    eliminar_paquete(paquete);
 }
