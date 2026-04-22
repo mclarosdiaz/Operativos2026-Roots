@@ -93,8 +93,7 @@ void manejar_CPU(int fd_cpu)
         case CONTEXTO:
             int des =0;
             int pid = (int)extraer_paquete(paquete_in,&des,sizeof(int));
-            //crearproceso???
-            log_info(mem_logger, "LLego contexto de CPU %d",fd_cpu);
+            log_info(mem_logger, "Enviando contexto de pid %d a  CPU",pid);
             break;
 
         default:
@@ -202,9 +201,19 @@ void manejar_kernel_scheduler(int fd_ks)
 
         switch (paquete_in->cod_op)
         {
-        case MEMORY_STICK_DATA:
+        case NUEVO:
         {
+            int desplazamiento = 0;
+            int pid = *(int *)extraer_paquete(paquete_in, &desplazamiento, sizeof(int));
+            int leng = *(int *)extraer_paquete(paquete_in, &desplazamiento, sizeof(int));//ya viene con +1
+            char* proc_path = (char*) extraer_paquete(paquete_in, &desplazamiento, sizeof(leng));
+            t_proceso* proc = crear_proceso(pid,proc_path); //if (!proc){/**/} // adentro crear proceso
 
+            pthread_mutex_lock(&lista_procesos_memoria);
+            list_add(lista_procesos_memoria,proc);
+            pthread_mutex_unlock(&lista_procesos_memoria);
+
+            free(proc_path);
             break;
         }
         default:
