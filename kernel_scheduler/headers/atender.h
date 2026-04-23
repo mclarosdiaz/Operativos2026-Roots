@@ -24,6 +24,7 @@ typedef struct{
     int id;
     bool esta_ocupada;
     int procesoEjecutando;
+    time_t tiempo_ejecutando;
 }t_cpu;
 
 typedef struct{
@@ -43,6 +44,15 @@ typedef struct{
     t_estado estado;
 }t_proceso;
 
+typedef struct {
+    bool ocupado;
+    int pid_duenio;
+    char* nombre;
+    t_queue* cola_espera;
+}t_mutex;
+
+
+
 void* atender_cpu(void*);
 void* atender_io(void*);
 void* atender_memory(void*);
@@ -58,6 +68,7 @@ t_proceso* crear_proceso(char*);
 void destruir_proceso(void*);
 void finalizar_proceso(t_proceso*, char* );
 t_proceso* sacar_proceso_por_pid(int, t_queue*);
+char* deserializar_char(t_paquete*, int*);
 
 
 #endif

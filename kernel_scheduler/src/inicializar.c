@@ -58,6 +58,7 @@ void inicializar_kernel(char* confg_path){
     cpus_conectadas = list_create();
     ios_conectadas = list_create();
     lista_procesos = list_create();
+    mutex_creados = list_create();
     cola_new = queue_create();
     cola_ready = queue_create();
     cola_block = queue_create();

@@ -46,7 +46,14 @@ typedef enum
     SWAP,
     CPU_MEMORIA_DATA,
     TIPO_IO,
-    BSOD
+    BSOD,
+    PROCESO,
+    AMPLIACION_MEMORIA,
+    NUEVO,
+    ERROR_SEGMENTO,
+    FINALIZAR_PROCESO,
+    FIN_QUANTUM,
+    MUTEX_OCUPADO
 }op_code;
 
 typedef struct {

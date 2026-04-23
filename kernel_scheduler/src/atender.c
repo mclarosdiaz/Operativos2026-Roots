@@ -9,6 +9,7 @@ pthread_mutex_t mutex_pid;
 t_list* cpus_conectadas;
 t_list* ios_conectadas;
 t_list* lista_procesos;
+t_list* mutex_creados;
 
 t_queue* cola_new;
 t_queue* cola_ready;
@@ -56,10 +57,95 @@ void* atender_cpu(void* arg){
             case DESALOJO:
                 break;
             case MUTEX_CREATE:
+                log_info(kernel_log, "Cree un nuevo mutex");
+                t_mutex* mutex = malloc(sizeof(t_mutex));
+                int desplazamiento0 = 0;
+                mutex->nombre = deserializar_char(paquete, &desplazamiento0);
+                mutex->ocupado= false;
+                mutex->pid_duenio= -1;
+                mutex->cola_espera = queue_create();
+                //mutex lista mutexs
+                list_add(mutex_creados, mutex);
                 break;
             case MUTEX_LOCK:
+                bool encontrado1 = false;
+                int desplazamiento1=0;
+                char* mutexPedido = deserializar_char(paquete, &desplazamiento1);
+                //mutex lista
+                if(!list_is_empty(mutex_creados)){
+                    for(int j = 0; j<list_size(mutex_creados); j++){
+                        t_mutex* nuevoMutex = list_get(mutex_creados, j);
+                        //unlock mutex lista
+                        if(strcmp(nuevoMutex->nombre, mutexPedido) == 0){
+                            encontrado1 = true;
+                            if(!nuevoMutex->ocupado){
+                                nuevoMutex->ocupado = true;
+                                nuevoMutex->pid_duenio = conexion->procesoEjecutando;
+                                log_info(kernel_log, "Proceso %d tomo el mutex", conexion->procesoEjecutando);
+                            }else{
+                                log_warning(kernel_log, "No puede usar el mutex, ya que otro proceso lo esta utilizando, enconlo proceso %d", conexion->procesoEjecutando);
+                                for(int i = 0; i <list_size(lista_procesos); i++){
+                                    t_proceso* proceso=list_get(lista_procesos, i);
+                                    if(proceso->pid == conexion->procesoEjecutando){
+                                        queue_push(nuevoMutex->cola_espera, proceso);
+            
+                                        //mutex exec
+                                        sacar_proceso_por_pid(proceso->pid, cola_exec);
+                                        proceso->estado=BLOCK;
+                                        //mutex Block
+                                        queue_push(cola_block, proceso);
+                                        
+                                        log_info(kernel_log, "Pase de exec a block");
+                                        mandar_desalojo_por_ausencia_mutex(conexion);
+                                        break;
+                                    }
+                                }
+                            }
+                        break;
+                        }
+                    }
+                }
+                if(!encontrado1){
+                    log_warning(kernel_log, "Mutex %s no existe", mutexPedido);
+                }
+                //unlock mutex lista
+                free(mutexPedido);
                 break;
             case MUTEX_UNLOCK:
+                bool encontrado = false;
+                int desplazamiento2 =0;
+                char* mutexALiberar = deserializar_char(paquete, &desplazamiento2);
+                //lock mutex lista
+                for(int j = 0; j<list_size(mutex_creados); j++){
+                    t_mutex* nuevoMutex = list_get(mutex_creados, j);
+                    //unlock mutex lisya
+                    if(strcmp(nuevoMutex->nombre, mutexALiberar) == 0){
+                        encontrado = true;
+                        if(nuevoMutex->pid_duenio == conexion->procesoEjecutando){
+                            if(queue_is_empty(nuevoMutex->cola_espera)){
+                                nuevoMutex->ocupado = false;
+                                nuevoMutex->pid_duenio = -1;
+                            }else{
+                                t_proceso* siguiente = queue_pop(nuevoMutex->cola_espera);
+                                nuevoMutex->ocupado = true;
+                                nuevoMutex->pid_duenio = siguiente->pid;
+
+                                //mutex cola block
+                                sacar_proceso_por_pid(siguiente->pid, cola_block);
+                                siguiente->estado=READY;
+                                //mutex cola ready
+                                queue_push(cola_ready, siguiente);
+                            }
+                            log_info(kernel_log, "proceso %d libero el mutex", conexion->procesoEjecutando);
+                        }
+                        break;
+                    }
+                }
+                if(!encontrado){
+                    log_warning(kernel_log, "Mutex %s no existe", mutexALiberar);
+                }
+                //unlock mutex lista
+                free(mutexALiberar);
                 break;
             case MEM_ALLOC:
                 break;
@@ -74,8 +160,8 @@ void* atender_cpu(void* arg){
 
                 t_proceso* proceso = malloc(sizeof(t_proceso));
                 proceso->pid = asignar_pid();
-                proceso->prioridad = prioridad; //ME TIENE QUE ENVIAR LA PRIORIDAD CPU
-                proceso->path_archivo = path; //CPU TAMB ME ENVIA PATH
+                proceso->prioridad = prioridad;
+                proceso->path_archivo = path; 
                 proceso->estado = NEW;
 
                 pthread_mutex_lock(&mutex_lista_proceso);
@@ -103,7 +189,7 @@ void* atender_cpu(void* arg){
                 finalizar_kernel();
                 break;
             default:
-            log_error(kernel_log, "RECIBI ALGO DESCONOCIDO DE CPU");
+                log_error(kernel_log, "RECIBI ALGO DESCONOCIDO DE CPU");
             break;
         }
         eliminar_paquete(paquete);
@@ -203,6 +289,7 @@ void aceptar_conexiones_cpu(int fd_cliente){
     conexion->esta_ocupada = false;
     conexion->procesoEjecutando = -1;
     conexion->id = -1;
+    conexion->tiempo_ejecutando=time(NULL);
 
     pthread_mutex_lock(&mutex_lista_cpu);
     list_add(cpus_conectadas, conexion);
@@ -406,4 +493,30 @@ t_proceso* sacar_proceso_por_pid(int pid_buscado, t_queue* cola){
         }
     }
     return procesoFinal;
+}
+
+mandar_desalojo_por_ausencia_mutex(t_cpu* cpu){
+    t_paquete* paquete = crear_paquete(MUTEX_OCUPADO);
+    int valor = 1;
+    agregar_a_paquete(paquete, &valor, sizeof(int));
+    enviar_paquete(paquete, cpu->fd_cpu);
+    eliminar_paquete(paquete);
+}
+
+char* deserializar_char(t_paquete* paquete, int* desplazamiento){
+    int tamanio = 0;
+
+    // 1. leer tamaño
+    memcpy(&tamanio, paquete->buffer->stream + *desplazamiento, sizeof(int));
+    *desplazamiento += sizeof(int);
+
+    // 2. reservar memoria
+    char* buffer = malloc(tamanio);
+    if (buffer == NULL) return NULL;
+
+    // 3. copiar contenido
+    memcpy(buffer, paquete->buffer->stream + *desplazamiento, tamanio);
+    *desplazamiento += tamanio;
+
+    return buffer; // ya incluye '\0'
 }
