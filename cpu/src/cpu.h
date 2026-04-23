@@ -28,9 +28,20 @@ pthread_t hilo_memory_sticks;
 int fds_memorias[20];
 pthread_t hilos_memorias[20];
 typedef struct {
+    sem_t sem;
+    void* buffer;
+} t_request_pendiente;
+typedef struct {
     int base;
     int limite;
+    int id_memory_stick;
 } t_segmento;
+typedef struct {
+    int dir_fisica;
+    int memory_stick_id;
+    int desplazamiento;
+    int limite_segmento;
+} t_dir_fisica;
 
 typedef struct {
     t_segmento* segmentos;

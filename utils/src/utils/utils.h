@@ -51,7 +51,10 @@ typedef enum
     CONTEXTO,
     CPU_NUEVA_MS,
     TAM_MAX_SEG,
-    SEG_FAULT
+    SEG_FAULT,
+    FIN_QUANTUM,
+    MUTEX_OCUPADO,
+    ACTUALIZAR_CONTEXTO
 }op_code;
 
 typedef struct {

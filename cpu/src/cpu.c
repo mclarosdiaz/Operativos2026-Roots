@@ -11,6 +11,7 @@ char *instruccion_recibida;
 int anteriorPid;
 int tamMaxSegmento;
 int valorLeidoEnMoveIn;
+int tipoInterrupcion; // BSOD =1, FIN_QUANTUM=2, MUTEX_OCUPADO=3
 
 int main(int argc, char *argv[])
 {
@@ -58,6 +59,11 @@ int main(int argc, char *argv[])
         {
             pedir_contexto();
         }
+        if(PID==-1)
+        {
+            log_error(cpu_log,"SOY PID -1 QUE PASA");
+            exit(EXIT_FAILURE);
+        }
         ciclo_de_instruccion();
     }
 
@@ -91,6 +97,7 @@ void inicializar_cpu(char *config)
     PID = -1;
     anteriorPid = -1;
     tamMaxSegmento = -1;
+    tipoInterrupcion = -1;
     r->ax = 0;
     r->bx = 0;
     r->cx = 0;
@@ -177,7 +184,21 @@ void *atender_kernel_scheduler(void *arg)
         {
             log_info(cpu_log, "LLEGO UNA INTERRUPCION");
             huboInterrupcion = true;
-            PID = -1;
+            tipoInterrupcion = 1; // BSOD =1, FIN_QUANTUM=2, MUTEX_OCUPADO=3
+            break;
+        }
+        case FIN_QUANTUM:
+        {
+            log_info(cpu_log, "LLEGO UNA INTERRUPCION");
+            huboInterrupcion = true;
+            tipoInterrupcion = 2;
+            break;
+        }
+        case MUTEX_OCUPADO:
+        {
+            log_info(cpu_log, "LLEGO UNA INTERRUPCION");
+            huboInterrupcion = true;
+            tipoInterrupcion = 3;
             break;
         }
         case PROCESO:
@@ -325,12 +346,38 @@ void check_interrupt()
         log_info(cpu_log, "## Interrupción recibida");
         anteriorPid = PID;
         PID = -1;
-        t_paquete *paquete = crear_paquete(BSOD);
+        t_paquete *paquete;
+        if (tipoInterrupcion == 1)
+        {
+            paquete = crear_paquete(BSOD);
+        }
+        else if (tipoInterrupcion == 2)
+        {
+            paquete = crear_paquete(FIN_QUANTUM);
+        }
+        else if (tipoInterrupcion == 3)
+        {
+            paquete = crear_paquete(MUTEX_OCUPADO);
+        }
+        else
+        {
+            log_error(cpu_log, "NO RECONOZCO EL TIPO DE INTERRUPCION");
+            exit(EXIT_FAILURE);
+        }
         agregar_a_paquete(paquete, PID, sizeof(int));
         enviar_paquete(paquete, fd_kernel_scheduler);
         eliminar_paquete(paquete);
-        sem_wait(&sem_interrupcion);
+
+        t_paquete* paqueteMemory=crear_paquete(ACTUALIZAR_CONTEXTO);
+        agregar_a_paquete(paqueteMemory,&PID,sizeof(int));
+        agregar_a_paquete(paqueteMemory,&PC,sizeof(int));
+        agregar_a_paquete(paqueteMemory,r,sizeof(t_registrosProcesos));
+        enviar_paquete(paqueteMemory,fd_kernel_memory);
+        eliminar_paquete(paqueteMemory);
+
         huboInterrupcion = false;
+        tipoInterrupcion = -1;
+        sem_wait(&sem_interrupcion);
     }
 }
 char *fetch()
@@ -773,66 +820,118 @@ void *obtener_registro(t_registrosProcesos *r, char *nombre, int *es8bits)
 
     return NULL; // registro inválido
 }
-int mmu(int dir_logica, t_tabla_segmentos *tabla)
+int mmu(int dir_logica, int tamMaxSegmento, t_tabla_segmentos *tabla, t_dir_fisica* out)
 {
     int num_segmento = dir_logica / tamMaxSegmento;
     int desplazamiento = dir_logica % tamMaxSegmento;
 
     // Validar segmento existente
-    if (num_segmento >= tabla->cantidad_segmentos)
-    {
-        return -1; // SEG_FAULT
+    if (num_segmento >= tabla->cantidad_segmentos) {
+        return -1; // SEG_FAULT (segmento inválido)
     }
 
     t_segmento seg = tabla->segmentos[num_segmento];
-    int tam=0; //de donde saco el tam???
 
-    // Validar que no se pase del límite del segmento
-    if (desplazamiento + tam > seg.limite)
-    {
-        return -1; // SEG_FAULT EXCEDE TAM DE SEGMENTO
-    } 
 
-    // Traducción a dirección física
-    int dir_fisica = seg.base + desplazamiento;
+    out->dir_fisica = seg.base + desplazamiento;
+    out->memory_stick_id = seg.id_memory_stick;
+    out->desplazamiento = desplazamiento;
+    out->limite_segmento = seg.limite;
 
-    return dir_fisica;
+    return 0;
 }
-void execute_move_in(char* registroDatos)
+void execute_move_in(char *registroDatos)
 {
-    //DUDA NO SE CUANTO TENGO QUE LEER, EL SEGMENTO ENTERO O QUE?
-    int dir_logica=r->SI;
-    t_tabla_segmentos* tabla=obtener_tabla(PID);
-    int dir_fisica=mmu(dir_logica,tabla);
-    if(dir_fisica==-1)
+    int dir_logica = r->SI;
+    t_tabla_segmentos *tabla = obtener_tabla(PID);
+
+    int es8bits = 0;
+    void *reg = obtener_registro(r, registroDatos, &es8bits);
+
+    int size = es8bits ? sizeof(uint8_t) : sizeof(uint32_t);
+
+    void *buffer = malloc(size);
+    int restante = size;
+    int offset = 0;
+
+    while (restante > 0)
+    {
+        t_dir_fisica dir;
+
+        if (mmu(dir_logica + offset, tamMaxSegmento, tabla, &dir) == -1)
+        {
+            enviar_segfault();
+            free(buffer);
+            return;
+        }
+
+        int disponible = dir.limite_segmento - dir.desplazamiento;
+        int chunk = (restante < disponible) ? restante : disponible;
+
+     
+        void *data = pedir_lectura_memoria(
+            dir.memory_stick_id,
+            dir.dir_fisica,
+            chunk
+        );
+
+        memcpy((char*)buffer + offset, data, chunk);
+
+        offset += chunk;
+        restante -= chunk;
+    }
+
+    memcpy(reg, buffer, size);
+
+    free(buffer);
+}
+void* pedir_lectura_memoria(...)
+{
+    int req_id = generar_id();
+
+    t_request_pendiente* req = malloc(sizeof(t_request_pendiente));
+    sem_init(&req->sem, 0, 0);
+
+    dictionary_put(requests, id_str, req);
+
+    enviar_paquete(..., req_id, ...);
+
+  
+    sem_wait(&req->sem);
+
+    return req->buffer;
+}
+void execute_move_out(char *registroDatos)
+{
+    int dir_logica = r->DI;
+    t_tabla_segmentos *tabla = obtener_tabla(PID);
+    int dir_fisica = mmu(dir_logica, tabla);
+    if (dir_fisica == -1)
     {
         enviar_segfault();
     }
-    int es8bits=0;
-    void* reg=obtener_registro(r,registroDatos,&es8bits);
-    leer_de_memoria(dir_fisica);
-    reg=valorLeidoEnMoveIn;
-
-}
-void execute_move_out(char* registroDatos)
-{
-    int dir_logica=r->DI;
-    t_tabla_segmentos* tabla=obtener_tabla(PID);
-    int dir_fisica=mmu(dir_logica,tabla);
-    if(dir_fisica==-1)
-    {
-        enviar_segfault();
-    }
-    int es8bits=0;
-    void* reg=obtener_registro(r,registroDatos,&es8bits);
-    int valor=*reg;
-    escribir_en_memoria(dir_fisica,valor);
-
+    int es8bits = 0;
+    void *reg = obtener_registro(r, registroDatos, &es8bits);
+    int valor = *reg;
+    escribir_en_memoria(dir_fisica, valor);
 }
 void enviar_segfault()
 {
-    t_paquete* paquete=crear_paquete(SEG_FAULT);
-    agregar_a_paquete(paquete,&PID,sizeof(int));
-    enviar_paquete(paquete,fd_kernel_scheduler);
+    t_paquete *paquete = crear_paquete(SEG_FAULT);
+    agregar_a_paquete(paquete, &PID, sizeof(int));
+    enviar_paquete(paquete, fd_kernel_scheduler);
     eliminar_paquete(paquete);
+}
+int tamanio_registro(char* reg) {
+    if (strcmp(reg, "AX") == 0) return sizeof(uint8_t);
+    if (strcmp(reg, "BX") == 0) return sizeof(uint8_t);
+    if (strcmp(reg, "CX") == 0) return sizeof(uint8_t);
+    if (strcmp(reg, "DX") == 0) return sizeof(uint8_t);
+
+    if (strcmp(reg, "EAX") == 0) return sizeof(uint32_t);
+    if (strcmp(reg, "EBX") == 0) return sizeof(uint32_t);
+    if (strcmp(reg, "ECX") == 0) return sizeof(uint32_t);
+    if (strcmp(reg, "EDX") == 0) return sizeof(uint32_t);
+
+    return -1;
 }
