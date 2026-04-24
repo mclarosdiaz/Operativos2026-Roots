@@ -39,7 +39,7 @@ typedef struct{
     int id;
     bool libre;
     t_tipo_io tipo;
-    void* pedido;
+    t_pedido* pedido;
 }t_io;
 
 typedef struct{
@@ -80,7 +80,9 @@ t_proceso* sacar_proceso_por_pid(int, t_queue*);
 char* deserializar_char(t_paquete*, int*);
 void deserializar_stdin(t_paquete* , int* , int* , int* );
 void mandar_desalojo_por_ausencia_mutex(t_cpu*);
-void mandar_tamanio_a_io(t_proceso *, int fd, int );
+void mandar_tamanio_a_io(t_proceso *, int , int, int );
 void enviar_stdin_a_memoria(t_paquete*, t_pedido*);
+void mandar_info_mem( int, int, int , int);
+void enviar_stdout_a_io(t_paquete*, t_io*);
 
 #endif
