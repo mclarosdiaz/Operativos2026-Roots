@@ -652,28 +652,7 @@ void execute_jnz(char *primerOperador, char *instruccionAEjecutar)
         }
     }
 }
-void execute_move_in(char *registroDatos)
-{
-    int es8bits = 0;
-    void *reg = obtener_registro(r, registroDatos, &es8bits);
-    if (reg != NULL)
-    {
-        if (es8bits)
-        {
-            if (*(uint8_t *)reg != 0)
-            {
-                *reg = (uint8_t)r->SI;
-            }
-        }
-        else
-        {
-            if (*(uint32_t *)reg != 0)
-            {
-                *reg = (uint32_t)r->SI;
-            }
-        }
-    }
-}
+
 void syscall_mutex_create(char *nombre)
 {
     t_paquete *paquete = crear_paquete(MUTEX_CREATE);
@@ -820,6 +799,43 @@ void *obtener_registro(t_registrosProcesos *r, char *nombre, int *es8bits)
 
     return NULL; // registro inválido
 }
+
+void enviar_segfault()
+{
+    t_paquete *paquete = crear_paquete(SEG_FAULT);
+    agregar_a_paquete(paquete, &PID, sizeof(int));
+    enviar_paquete(paquete, fd_kernel_scheduler);
+    eliminar_paquete(paquete);
+}
+int tamanio_registro(char* reg) {
+    if (strcmp(reg, "AX") == 0) return sizeof(uint8_t);
+    if (strcmp(reg, "BX") == 0) return sizeof(uint8_t);
+    if (strcmp(reg, "CX") == 0) return sizeof(uint8_t);
+    if (strcmp(reg, "DX") == 0) return sizeof(uint8_t);
+
+    if (strcmp(reg, "EAX") == 0) return sizeof(uint32_t);
+    if (strcmp(reg, "EBX") == 0) return sizeof(uint32_t);
+    if (strcmp(reg, "ECX") == 0) return sizeof(uint32_t);
+    if (strcmp(reg, "EDX") == 0) return sizeof(uint32_t);
+
+    return -1;
+}
+void* pedir_lectura_memoria(...)
+{
+    int req_id = generar_id();
+
+    t_request_pendiente* req = malloc(sizeof(t_request_pendiente));
+    sem_init(&req->sem, 0, 0);
+
+    dictionary_put(requests, id_str, req);
+
+    enviar_paquete(..., req_id, ...);
+
+  
+    sem_wait(&req->sem);
+
+    return req->buffer;
+}
 int mmu(int dir_logica, int tamMaxSegmento, t_tabla_segmentos *tabla, t_dir_fisica* out)
 {
     int num_segmento = dir_logica / tamMaxSegmento;
@@ -839,6 +855,20 @@ int mmu(int dir_logica, int tamMaxSegmento, t_tabla_segmentos *tabla, t_dir_fisi
     out->limite_segmento = seg.limite;
 
     return 0;
+}
+void execute_move_out(char *registroDatos)
+{
+    int dir_logica = r->DI;
+    t_tabla_segmentos *tabla = obtener_tabla(PID);
+    int dir_fisica = mmu(dir_logica, tabla);
+    if (dir_fisica == -1)
+    {
+        enviar_segfault();
+    }
+    int es8bits = 0;
+    void *reg = obtener_registro(r, registroDatos, &es8bits);
+    int valor = *reg;
+    escribir_en_memoria(dir_fisica, valor);
 }
 void execute_move_in(char *registroDatos)
 {
@@ -885,53 +915,25 @@ void execute_move_in(char *registroDatos)
 
     free(buffer);
 }
-void* pedir_lectura_memoria(...)
+void execute_move_in(char *registroDatos)
 {
-    int req_id = generar_id();
-
-    t_request_pendiente* req = malloc(sizeof(t_request_pendiente));
-    sem_init(&req->sem, 0, 0);
-
-    dictionary_put(requests, id_str, req);
-
-    enviar_paquete(..., req_id, ...);
-
-  
-    sem_wait(&req->sem);
-
-    return req->buffer;
-}
-void execute_move_out(char *registroDatos)
-{
-    int dir_logica = r->DI;
-    t_tabla_segmentos *tabla = obtener_tabla(PID);
-    int dir_fisica = mmu(dir_logica, tabla);
-    if (dir_fisica == -1)
-    {
-        enviar_segfault();
-    }
     int es8bits = 0;
     void *reg = obtener_registro(r, registroDatos, &es8bits);
-    int valor = *reg;
-    escribir_en_memoria(dir_fisica, valor);
-}
-void enviar_segfault()
-{
-    t_paquete *paquete = crear_paquete(SEG_FAULT);
-    agregar_a_paquete(paquete, &PID, sizeof(int));
-    enviar_paquete(paquete, fd_kernel_scheduler);
-    eliminar_paquete(paquete);
-}
-int tamanio_registro(char* reg) {
-    if (strcmp(reg, "AX") == 0) return sizeof(uint8_t);
-    if (strcmp(reg, "BX") == 0) return sizeof(uint8_t);
-    if (strcmp(reg, "CX") == 0) return sizeof(uint8_t);
-    if (strcmp(reg, "DX") == 0) return sizeof(uint8_t);
-
-    if (strcmp(reg, "EAX") == 0) return sizeof(uint32_t);
-    if (strcmp(reg, "EBX") == 0) return sizeof(uint32_t);
-    if (strcmp(reg, "ECX") == 0) return sizeof(uint32_t);
-    if (strcmp(reg, "EDX") == 0) return sizeof(uint32_t);
-
-    return -1;
+    if (reg != NULL)
+    {
+        if (es8bits)
+        {
+            if (*(uint8_t *)reg != 0)
+            {
+                *reg = (uint8_t)r->SI;
+            }
+        }
+        else
+        {
+            if (*(uint32_t *)reg != 0)
+            {
+                *reg = (uint32_t)r->SI;
+            }
+        }
+    }
 }
