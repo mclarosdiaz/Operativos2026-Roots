@@ -6,7 +6,6 @@
 extern t_list* cpus_conectadas;
 extern t_list* ios_conectadas;
 extern t_list* lista_procesos;
-extern t_list* lista_de_espera_mutex;
 extern t_list* mutex_creados;
 
 extern t_queue* cola_new;

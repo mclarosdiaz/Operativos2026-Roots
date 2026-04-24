@@ -18,18 +18,6 @@ void RR(t_cpu* cpu){
         double tiempo = difftime(time(NULL), cpu->tiempo_ejecutando);
         if(tiempo >= RR_QUANTUM){
             enviar_desalojo_fin_quantum(cpu);
-            cpu->tiempo_ejecutando = 0;
-            cpu->esta_ocupada = false;
-            for(int j = 0; j < sizeof(lista_procesos); j++){
-                t_proceso* proceso = list_get(lista_procesos, j);
-                if(proceso->pid == cpu->procesoEjecutando){
-                    //mutex cola_exec
-                    sacar_proceso_por_pid(proceso->pid, cola_exec);
-                    proceso->estado = READY;
-                    //mutex cola ready
-                    queue_push(proceso, cola_ready);
-                }
-            }
         }
     }else if(!queue_is_empty(cola_ready)){
         //mutex cola ready

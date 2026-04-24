@@ -25,12 +25,21 @@ typedef struct{
     bool esta_ocupada;
     int procesoEjecutando;
     time_t tiempo_ejecutando;
+    sem_t desalojo_mutex;
 }t_cpu;
+
+typedef struct{
+    int tamanio;
+    int dir_log;
+    int pid;
+}t_pedido;
 
 typedef struct{
     int fd_io;
     int id;
+    bool libre;
     t_tipo_io tipo;
+    void* pedido;
 }t_io;
 
 typedef struct{
@@ -69,6 +78,9 @@ void destruir_proceso(void*);
 void finalizar_proceso(t_proceso*, char* );
 t_proceso* sacar_proceso_por_pid(int, t_queue*);
 char* deserializar_char(t_paquete*, int*);
-
+void deserializar_stdin(t_paquete* , int* , int* , int* );
+void mandar_desalojo_por_ausencia_mutex(t_cpu*);
+void mandar_tamanio_a_io(t_proceso *, int fd, int );
+void enviar_stdin_a_memoria(t_paquete*, t_pedido*);
 
 #endif

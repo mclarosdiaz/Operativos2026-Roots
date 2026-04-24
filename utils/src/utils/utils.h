@@ -53,7 +53,13 @@ typedef enum
     ERROR_SEGMENTO,
     FINALIZAR_PROCESO,
     FIN_QUANTUM,
-    MUTEX_OCUPADO
+    MUTEX_OCUPADO,
+    STDIN_MEM,
+    STDOUT_MEM,
+    SLEEP_MEM,
+    FIN_STDIN,
+    FIN_STDOUT,
+    FIN_SLEEP
 }op_code;
 
 typedef struct {
