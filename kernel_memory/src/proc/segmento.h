@@ -20,57 +20,28 @@ typedef struct
     int limite;
 } t_segmento;
 
-t_segmento* crear_segmento();
+//@brief crea la estructura del segmento genera un error
+t_segmento* crear_segmento(int inicio,int tamanio);
+//@brief crea la estructura del hueco o genera un error
+t_hueco* crear_hueco(int dir_inicio,int tamanio);
+//@brief crea la estructura de la entrada de tabla de segmento o genera un error
 t_entrada_segmento* crear_entrada_segmento(int numero,t_segmento* segmento);
-//void eliminar_segmento(); // liberar huecos de lista princpal
+//@brief borra el segmento y la entrada y crea un hueco en su lugar 
+void libera_segmento(int pid,int n_segmento);
+//@warning free la entrada segmento borra el objeto y todas sus atributos 
+void eliminar_entrada_segmento(t_entrada_segmento* entrada);
+//@brief añade un hueco a la lista global
+void add_nuevo_hueco(int dir_inicio,int tamanio);
 
-/*
-
-int main(int argc, char const *argv[])
-{
-    //sin huecos debe haber espacio libre -> fifo
-    //TODO
-
-
-    //algoritmo bf con huecos > 0:
-    t_segmento* segmento_nuevo;
-    t_hueco* best_hueco = list_get(tabla_huecos, 0);
-    for (int i = 1; i < list_size(tabla_huecos); ++i)
-    {
-        t_hueco* hueco_actual = list_get(tabla_huecos, i);
-        if (segmento_nuevo->tamanio - best_hueco->tamanio > segmento_nuevo->tamanio - hueco_actual->tamanio)
-        {
-            best_hueco = hueco_actual;
-        }
-    }
-    //enviar ? segmento
-    if (!list_remove_element(tabla_huecos, best_hueco)){
-        //ocurrio error en la removicion
-        abort();
-    } 
-    free(best_hueco);
-
-
-    //algoritmo wf con huecos > 0:
-    t_hueco* worst_hueco = list_get(tabla_huecos, 0);
-    for (int i = 1; i < list_size(tabla_huecos); ++i)
-    {
-        t_hueco* hueco_actual = list_get(tabla_huecos, i);
-        if (segmento_nuevo->tamanio - worst_hueco->tamanio < segmento_nuevo->tamanio - hueco_actual->tamanio)
-        {
-            worst_hueco = hueco_actual;
-        }
-    }
-    //enviar ? segmento
-    if (!list_remove_element(tabla_huecos, worst_hueco)){
-        //ocurrio error en la removicion
-        abort();
-    } 
-    free(worst_hueco);
-    printf("const char * _Nonnull, ...");
-    return 0;
-}
-
-
-
+/**
+	* @brief busca el mejor hueco si los hay segun el criterio_algoritmo()
+	* @return el hueco o null, si es null se debe solicitar compactacion o error
 */
+t_hueco* buscar_hueco(int tamanio_segmento_nuevo);
+bool criterio_algoritmo(t_segmento* segmento_nuevo, t_hueco* best_hueco, t_hueco* hueco_actual);
+
+//@brief añl
+t_entrada_segmento* buscar_segmento(t_lista* tabla_proc, int id_seg);
+
+//@TODO
+void mergear_huecos();

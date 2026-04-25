@@ -143,12 +143,14 @@ void manejar_memory_stick(int fd_ms)
             ms->tamanio = tam_mem;
 
             pthread_mutex_lock(&mutex_memoria_total);
-            MEMORIA_TOTAL = ms->tamanio;
+            MEMORIA_TOTAL += ms->tamanio;
             pthread_mutex_unlock(&mutex_memoria_total);
 
             pthread_mutex_lock(&mutex_lista_ms);
             list_add(lista_memory_stick, ms);
             pthread_mutex_unlock(&mutex_lista_ms);
+
+            add_nuevo_hueco(ms->dir_inicio,ms->tamanio);
 
             notificar_nueva_ms_a_cpus(puerto_ms);
 
@@ -162,6 +164,7 @@ void manejar_memory_stick(int fd_ms)
             enviar_paquete(paquete, FD_KS);
             eliminar_paquete(paquete);
 
+            mergear_huecos()
             break;
         }
         default:
@@ -208,6 +211,31 @@ void manejar_kernel_scheduler(int fd_ks)
             int leng = *(int *)extraer_paquete(paquete_in, &desplazamiento, sizeof(int));//ya viene con +1
             char* proc_path = (char*) extraer_paquete(paquete_in, &desplazamiento, sizeof(leng));
             t_proceso* proc = crear_proceso(pid,proc_path); //if (!proc){/**/} // adentro crear proceso
+
+            pthread_mutex_lock(&lista_procesos_memoria);
+            list_add(lista_procesos_memoria,proc);
+            pthread_mutex_unlock(&lista_procesos_memoria);
+
+            free(proc_path);
+            break;
+        }
+        case SEGMENTO_NUEVO_REVISAR:
+        {
+            exit();
+            int desplazamiento = 0;
+            int pid = *(int *)extraer_paquete(paquete_in, &desplazamiento, sizeof(int));
+            int tamanio = *(int *)extraer_paquete(paquete_in, &desplazamiento, sizeof(int));
+            t_hueco* hueco = buscar_hueco(tamanio);
+            if (!hueco) {
+                if (hay_espacio_total(tamanio)) {
+                    solicitar_compactacion();
+                    //RETRY;
+                    break;
+                }else{
+                    //return ERROR;
+                    exit();
+                }
+            }
 
             pthread_mutex_lock(&lista_procesos_memoria);
             list_add(lista_procesos_memoria,proc);
@@ -331,4 +359,8 @@ void *aceptar_conexiones(void *arg)
         pthread_create(&hilo_atendedor, NULL, atender_clientes, c_args_aux);
         pthread_detach(hilo_atendedor);
     }
+}
+
+bool hay_espacio_total(int tamanio_segmento){
+    es
 }

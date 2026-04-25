@@ -16,7 +16,7 @@ typedef struct
 typedef struct
 {
     int fd_ms;
-    int ms_id;
+    int dir_inicio;
     int ms_puerto;
     int tamanio;
     
@@ -29,3 +29,4 @@ void manejar_memory_stick(int fd_ms);
 void manejar_kernel_scheduler(int fd_ks);
 void *atender_clientes(void *arg);
 void *aceptar_conexiones(void *arg);
+

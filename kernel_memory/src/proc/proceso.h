@@ -8,7 +8,13 @@ typedef struct
     t_registrosProcesos* registros;
 } t_proceso;
 
+//@brief crea la estructura del segmento genera un error
 t_proceso* crear_proceso(int pid,char* archivo);
+//@brief crea la estructura del segmento genera un error
 t_registrosProcesos* crear_registroProceso();
+//@warning free el proceso borra el objeto y todas sus atributos 
 void eliminar_proceso(t_proceso* proceso);
-void add_segmento_to(t_proceso* proceso,t_segmento* segmento);
+//@brief añade una entrada a la tabla del proceso 
+void add_segmento_a(t_proceso* proceso,t_segmento* segmento);
+//@brief busca en la lista el proceso segun el pid 
+t_proceso* buscar_proceso(int pid);
