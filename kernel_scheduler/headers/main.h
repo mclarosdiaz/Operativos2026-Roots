@@ -5,9 +5,21 @@
 
 extern t_list* cpus_conectadas;
 extern t_list* ios_conectadas;
+extern t_list* lista_procesos;
+extern t_list* mutex_creados;
+
+extern t_queue* cola_new;
+extern t_queue* cola_ready;
+extern t_queue* cola_exec;
+extern t_queue* cola_block;
 
 extern int fd_server;
 extern int fd_memoria;
+extern int memoria_disponible;
+
+extern char* archivo_config; 
+//extern char* archivo_procesoInicial;
+extern char* config;
 
 extern t_log* kernel_log;
 
@@ -25,7 +37,13 @@ extern double SUSPENSION_TIMEOUT;
 
 extern pthread_mutex_t mutex_lista_cpu;
 extern pthread_mutex_t mutex_lista_io;
+extern pthread_mutex_t mutex_lista_proceso;
 extern pthread_mutex_t mutex_id_io;
+extern pthread_mutex_t mutex_pid;
+
+//extern sem_t sem_espacio_mem;
+
 extern pthread_t hilo_aceptador;
+extern pthread_t hilo_memoria;
 
 #endif 

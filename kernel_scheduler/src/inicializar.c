@@ -48,12 +48,20 @@ void inicializar_configs(char* confg_path){
 void inicializar_kernel(char* confg_path){
     inicializar_logs();
     inicializar_configs(confg_path);
-
+    
     pthread_mutex_init(&mutex_lista_cpu, NULL);
     pthread_mutex_init(&mutex_lista_io, NULL);
+    pthread_mutex_init(&mutex_lista_proceso, NULL);
     pthread_mutex_init(&mutex_id_io, NULL);
+    pthread_mutex_init(&mutex_pid, NULL);
+    //sem_init(&sem_espacio_mem,0,0);
     cpus_conectadas = list_create();
     ios_conectadas = list_create();
+    lista_procesos = list_create();
+    mutex_creados = list_create();
+    cola_new = queue_create();
+    cola_ready = queue_create();
+    cola_block = queue_create();
     
     log_info(kernel_log,"KERNEL INICIALIZADA CORRECTAMENTE");
     return;

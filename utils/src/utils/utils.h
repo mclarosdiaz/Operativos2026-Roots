@@ -3,6 +3,7 @@
 
 #include <stdio.h>
 #include <commons/collections/list.h>
+#include <commons/collections/queue.h>
 #include <pthread.h>
 #include <commons/config.h>   // t_config, config_create
 #include <commons/log.h>      // t_log, log_create, log_info
@@ -45,16 +46,20 @@ typedef enum
     SWAP,
     CPU_MEMORIA_DATA,
     TIPO_IO,
-    INSTRUCCION,
     BSOD,
     PROCESO,
-    CONTEXTO,
-    CPU_NUEVA_MS,
-    TAM_MAX_SEG,
-    SEG_FAULT,
+    AMPLIACION_MEMORIA,
+    NUEVO,
+    ERROR_SEGMENTO,
+    FINALIZAR_PROCESO,
     FIN_QUANTUM,
     MUTEX_OCUPADO,
-    ACTUALIZAR_CONTEXTO
+    STDIN_MEM,
+    STDOUT_MEM,
+    SLEEP_MEM,
+    FIN_STDIN,
+    FIN_STDOUT,
+    FIN_SLEEP
 }op_code;
 
 typedef struct {

@@ -2,17 +2,30 @@
 
 pthread_mutex_t mutex_lista_cpu;
 pthread_mutex_t mutex_lista_io;
+pthread_mutex_t mutex_lista_proceso;
 pthread_mutex_t mutex_id_io;
+pthread_mutex_t mutex_pid;
 
 t_list* cpus_conectadas;
 t_list* ios_conectadas;
+t_list* lista_procesos;
+t_list* mutex_creados;
+
+t_queue* cola_new;
+t_queue* cola_ready;
+t_queue* cola_exec;
+t_queue* cola_block;
+
+sem_t sem_espacio_mem;
+
+int memoria_disponible;
 
 
 void* atender_cpu(void* arg){
     t_cpu* conexion = (t_cpu*)arg;
 
     int fd_cpu= conexion->fd_cpu;
-    log_warning(kernel_log, "fd_cpu control es %d", fd_cpu);
+    log_warning(kernel_log, "fd_cpu es %d", fd_cpu);
 
     bool control_key = 1;
     while (control_key){
@@ -35,30 +48,219 @@ void* atender_cpu(void* arg){
                 conexion->id = id_cpu;
                 log_info(kernel_log, "## CPU %d Conectada", conexion->id);
                 break;
-            case STDIN:  //AGREGAR AL ENUM
+            case STDIN:
+                int desplazamiento5 = 0;
+                int tamanio5 = 0;
+                int direccion_logica = 0;
+
+                deserializar_stdin(paquete, &desplazamiento5, &tamanio5, &direccion_logica);
+
+                t_pedido* pedido = malloc(sizeof(t_pedido));
+                pedido->pid = conexion->procesoEjecutando;
+                pedido->tamanio = tamanio5;
+                pedido->dir_log = direccion_logica;
+
+                log_info(kernel_log, "STDIN - tamaño: %d - dir logica: %d", tamanio5, direccion_logica);
+
+                for(int i = 0; i< list_size(ios_conectadas); i++){
+                    t_io* io = list_get(ios_conectadas, i);
+                    if(io->tipo == 2){
+                        if(io->libre){
+                            for(int j= 0; j<list_size(lista_procesos); j++ ){
+                                t_proceso* procesoBloquear = list_get(lista_procesos, j);
+                                if(procesoBloquear->pid==conexion->procesoEjecutando){
+                                    mandar_tamanio_a_io(procesoBloquear, io->fd_io, pedido->tamanio, pedido->pid);
+                                    
+                                    //mutex cola exec
+                                    sacar_proceso_por_pid(procesoBloquear->pid,cola_exec);
+                                    //mutex cola block
+                                    queue_push(cola_block, procesoBloquear);
+                                    procesoBloquear->estado=BLOCK;
+
+                                    io->libre=false;
+                                    io->pedido=pedido;
+                                }
+                            }
+                        }
+                    }
+                }
                 break;
             case STDOUT:
+                int desplazamiento4 = 0;
+                int tamanio4 = 0;
+                int direccion_logica1 = 0;
+
+                deserializar_stdin(paquete, &desplazamiento4, &tamanio4, &direccion_logica);
+
+                log_info(kernel_log, "STDOUT - tamaño: %d - dir logica: %d", tamanio4, direccion_logica1);
+
+                mandar_info_mem(tamanio4, direccion_logica1, pedido->pid, fd_memoria);
                 break;
             case SLEEP:
                 break;
             case DESALOJO:
                 break;
             case MUTEX_CREATE:
+                log_info(kernel_log, "Cree un nuevo mutex");
+                t_mutex* mutex = malloc(sizeof(t_mutex));
+                int desplazamiento0 = 0;
+                mutex->nombre = deserializar_char(paquete, &desplazamiento0);
+                mutex->ocupado= false;
+                mutex->pid_duenio= -1;
+                mutex->cola_espera = queue_create();
+                //mutex lista mutexs
+                list_add(mutex_creados, mutex);
                 break;
             case MUTEX_LOCK:
+                bool encontrado1 = false;
+                int desplazamiento1=0;
+                char* mutexPedido = deserializar_char(paquete, &desplazamiento1);
+                //mutex lista
+                if(!list_is_empty(mutex_creados)){
+                    for(int j = 0; j<list_size(mutex_creados); j++){
+                        t_mutex* nuevoMutex = list_get(mutex_creados, j);
+                        //unlock mutex lista
+                        if(strcmp(nuevoMutex->nombre, mutexPedido) == 0){
+                            encontrado1 = true;
+                            if(!nuevoMutex->ocupado){
+                                nuevoMutex->ocupado = true;
+                                nuevoMutex->pid_duenio = conexion->procesoEjecutando;
+                                log_info(kernel_log, "Proceso %d tomo el mutex", conexion->procesoEjecutando);
+                            }else{
+                                log_warning(kernel_log, "No puede usar el mutex, ya que otro proceso lo esta utilizando, enconlo proceso %d", conexion->procesoEjecutando);
+                                for(int i = 0; i <list_size(lista_procesos); i++){
+                                    t_proceso* proceso=list_get(lista_procesos, i);
+                                    if(proceso->pid == conexion->procesoEjecutando){
+                                        mandar_desalojo_por_ausencia_mutex(conexion);
+
+                                        sem_wait(&conexion->desalojo_mutex);
+                                        
+                                        queue_push(nuevoMutex->cola_espera, proceso);
+                                        //mutex exec
+                                        sacar_proceso_por_pid(proceso->pid, cola_exec);
+                                        proceso->estado=BLOCK;
+                                        //mutex Block
+                                        queue_push(cola_block, proceso);
+                                        
+                                        log_info(kernel_log, "Pase de exec a block");
+                                        break;
+                                    }
+                                }
+                            }
+                        break;
+                        }
+                    }
+                }
+                if(!encontrado1){
+                    log_warning(kernel_log, "Mutex %s no existe", mutexPedido);
+                }
+                //unlock mutex lista
+                free(mutexPedido);
                 break;
             case MUTEX_UNLOCK:
+                bool encontrado = false;
+                int desplazamiento2 =0;
+                char* mutexALiberar = deserializar_char(paquete, &desplazamiento2);
+                //lock mutex lista
+                for(int j = 0; j<list_size(mutex_creados); j++){
+                    t_mutex* nuevoMutex = list_get(mutex_creados, j);
+                    //unlock mutex lisya
+                    if(strcmp(nuevoMutex->nombre, mutexALiberar) == 0){
+                        encontrado = true;
+                        if(nuevoMutex->pid_duenio == conexion->procesoEjecutando){
+                            if(queue_is_empty(nuevoMutex->cola_espera)){
+                                nuevoMutex->ocupado = false;
+                                nuevoMutex->pid_duenio = -1;
+                            }else{
+                                t_proceso* siguiente = queue_pop(nuevoMutex->cola_espera);
+                                nuevoMutex->ocupado = true;
+                                nuevoMutex->pid_duenio = siguiente->pid;
+
+                                //mutex cola block
+                                sacar_proceso_por_pid(siguiente->pid, cola_block);
+                                siguiente->estado=READY;
+                                //mutex cola ready
+                                queue_push(cola_ready, siguiente);
+                            }
+                            log_info(kernel_log, "proceso %d libero el mutex", conexion->procesoEjecutando);
+                        }
+                        break;
+                    }
+                }
+                if(!encontrado){
+                    log_warning(kernel_log, "Mutex %s no existe", mutexALiberar);
+                }
+                //unlock mutex lista
+                free(mutexALiberar);
+                break;
+            case MUTEX_OCUPADO:
+                conexion->esta_ocupada=false;
+                conexion->procesoEjecutando=-1;
+                sem_post(&conexion->desalojo_mutex);
+                break;
+            case FIN_QUANTUM:
+                conexion->esta_ocupada = false;
+                for(int j = 0; j < sizeof(lista_procesos); j++){
+                t_proceso* proceso = list_get(lista_procesos, j);
+                if(proceso->pid == conexion->procesoEjecutando){
+                    //mutex cola_exec
+                    sacar_proceso_por_pid(proceso->pid, cola_exec);
+                    proceso->estado = READY;
+                    //mutex cola ready
+                    queue_push(proceso, cola_ready);
+                    conexion->procesoEjecutando=-1;
+                    if(!queue_is_empty(cola_ready)){
+                        t_proceso* nuevoProceso = queue_pop(cola_ready);
+                        mandar_proceso_a_cpu(nuevoProceso, conexion->fd_cpu);
+                        queue_push(cola_exec, nuevoProceso);
+                        nuevoProceso->estado = EXEC;
+                    }
+                }
+            }
                 break;
             case MEM_ALLOC:
                 break;
             case MEM_FREE:
                 break;
             case INIT_PROC:
+                int desplazamiento = 0;
+                char* path = NULL;
+                int prioridad = 0;
+                int tamanio = 0;
+                deserializar_path_y_prioridad(paquete, &desplazamiento, &path, &prioridad);
+
+                t_proceso* proceso = malloc(sizeof(t_proceso));
+                proceso->pid = asignar_pid();
+                proceso->prioridad = prioridad;
+                proceso->path_archivo = path; 
+                proceso->estado = NEW;
+
+                pthread_mutex_lock(&mutex_lista_proceso);
+                list_add(lista_procesos, proceso);
+                pthread_mutex_unlock(&mutex_lista_proceso);
+
+                //mutex cola new
+                queue_push(cola_new, proceso);
+                log_info(kernel_log, "Cree proceso %d con prioridad %d", proceso->pid, proceso->prioridad);
+
+                t_paquete* paqueteMem = crear_paquete(NUEVO);
+                agregar_a_paquete(paquete, &proceso->pid, sizeof(int));
+                int tamanio2 = strlen(proceso->path_archivo) + 1;
+                agregar_a_paquete(paquete, &tamanio, sizeof(int)); //AVISO A MEMORIA, mando PID y PATH
+                agregar_a_paquete(paquete, proceso->path_archivo, tamanio2);
+                log_info(kernel_log, "Mande aviso de pid %d a memoria", proceso->pid);
                 break;
             case EXIT:
+                int pid = deserializar_int(paquete);
+                t_proceso* procesoN = sacar_proceso_por_pid(pid, cola_exec);
+                finalizar_proceso(procesoN, "FINALIZO PROCESO");
+                break;
+            case BSOD:
+                log_info(kernel_log, "Me llego confirmacion de BSOD de CPU, finalizando kernel...");
+                finalizar_kernel();
                 break;
             default:
-            log_error(kernel_log, "RECIBI ALGO DESCONOCIDO DE CPU");
+                log_error(kernel_log, "RECIBI ALGO DESCONOCIDO DE CPU");
             break;
         }
         eliminar_paquete(paquete);
@@ -70,7 +272,7 @@ void* atender_io(void* arg){
     t_io* conexion = (t_io*)arg;
 
     int fd_io = conexion->fd_io;
-    log_warning(kernel_log, "fd_io control es %d", fd_io);
+    log_warning(kernel_log, "fd_io es %d", fd_io);
 
     bool control_key = 1;
     while (control_key){
@@ -92,15 +294,100 @@ void* atender_io(void* arg){
                 conexion->tipo = tipoIO;
                 log_info(kernel_log, "## IO %d Conectada", conexion->tipo);
                 break;
-            case STDIN:  
+            case FIN_STDIN:
+                t_pedido* pedido = conexion->pedido;
+                t_paquete* paquete_io = paquete;
+                enviar_stdin_a_memoria(paquete_io, pedido);
+
+                for(int j= 0; j<list_size(lista_procesos); j++ ){
+                    t_proceso* procesoBloquear = list_get(lista_procesos, j);
+                    if(procesoBloquear->pid == conexion->pedido->pid){
+                        sacar_proceso_por_pid(procesoBloquear->pid, cola_block);
+                        queue_push(cola_ready, procesoBloquear);
+                        procesoBloquear->estado = READY;
+                    }
+                }
+
+                free(pedido);
+                conexion->pedido = NULL;
                 break;
-            case STDOUT:
+            case FIN_STDOUT:
+                for(int j= 0; j<list_size(lista_procesos); j++ ){
+                    t_proceso* procesoBloquear = list_get(lista_procesos, j);
+                    if(procesoBloquear->pid == conexion->pedido->pid){
+                        sacar_proceso_por_pid(procesoBloquear->pid, cola_block);
+                        queue_push(cola_ready, procesoBloquear);
+                        procesoBloquear->estado = READY;
+                    }
+                }
                 break;
-            case SLEEP:
+            case FIN_SLEEP:
                 break;
             default:
             log_error(kernel_log, "RECIBI ALGO DESCONOCIDO DE IO");
             break;
+        }
+        eliminar_paquete(paquete);
+        return;
+    }
+}
+
+void* atender_memory(void* arg){
+    bool control_key = 1;
+    while (control_key){
+        t_paquete* paquete = recibir_paquete(fd_memoria);
+
+        if (paquete == NULL){
+            log_warning(kernel_log, "recibir_paquete devolvio NULL");
+            break;
+        }
+        if (paquete->cod_op == 0){
+            log_warning(kernel_log, "paquete con cod_op==0 (posiblemente paquete vacio)");
+            eliminar_paquete(paquete);
+            continue;
+        }
+
+        int cod_op = paquete->cod_op;
+        switch (cod_op){
+            case BSOD:
+                t_paquete* paquete = crear_paquete(BSOD);
+                enviar_desalojo_total(paquete, fd_memoria); //envia un int a cada CPU para que desalojen
+                break;
+            case ERROR_SEGMENTO:
+                int pid = deserializar_int(paquete);
+                t_proceso* proceso = sacar_proceso_por_pid(pid, cola_block);
+                finalizar_proceso(proceso, "ERROR SEGMENTO");
+                break;
+            case AMPLIACION_MEMORIA:
+                int tamanio = deserializar_int(paquete);
+                log_info(kernel_log, "Se amplio la memoria %d", tamanio);
+                break;
+            case STDOUT_MEM:
+                for(int i = 0; i< list_size(ios_conectadas); i++){
+                    t_io* io = list_get(ios_conectadas, i);
+                    if(io->tipo == 3){
+                        if(io->libre){
+                            for(int j= 0; j<list_size(lista_procesos); j++ ){
+                                t_proceso* procesoBloquear = list_get(lista_procesos, j);
+                                if(procesoBloquear->pid == pid){
+                                    enviar_stdout_a_io(paquete, io);
+
+                                    //mutex cola exec
+                                    sacar_proceso_por_pid(procesoBloquear->pid,cola_exec);
+                                    //mutex cola block
+                                    queue_push(cola_block, procesoBloquear);
+                                    procesoBloquear->estado=BLOCK;
+
+                                    io->libre=false;
+                                }
+                            }
+                        }
+                    }
+                }
+                break;
+            default:
+                log_error(kernel_log, "RECIBI ALGO DESCONOCIDO DE MEMORY");
+                break;
         }
         eliminar_paquete(paquete);
         return;
@@ -119,6 +406,8 @@ void aceptar_conexiones_cpu(int fd_cliente){
     conexion->esta_ocupada = false;
     conexion->procesoEjecutando = -1;
     conexion->id = -1;
+    conexion->tiempo_ejecutando=time(NULL);
+    sem_init(&conexion->desalojo_mutex, 0, 0);
 
     pthread_mutex_lock(&mutex_lista_cpu);
     list_add(cpus_conectadas, conexion);
@@ -148,6 +437,9 @@ void aceptar_conexiones_io(int fd_cliente){
 
     conexion->fd_io = fd_cliente;
     conexion->id = id_io();
+    conexion->libre=true;
+    conexion->tipo=-1;
+    conexion->pedido= NULL;
 
     pthread_mutex_lock(&mutex_lista_io); 
     list_add(ios_conectadas, conexion);
@@ -210,4 +502,204 @@ int id_io(){
     int id = sgte_id++;
     pthread_mutex_unlock(&mutex_id_io);
     return id;
+}
+
+void enviar_desalojo_total(t_paquete* paquete, t_list* lista_cpus){
+    int aviso = 1;
+    for(int i = 0 ; i<list_size(lista_cpus); i++){
+        t_cpu* cpu = list_get(lista_cpus, i);
+        agregar_a_paquete(paquete,&aviso,sizeof(int));
+        enviar_paquete(paquete, cpu->fd_cpu);
+        eliminar_paquete(paquete);
+    }
+    return;
+}
+
+void finalizar_kernel(){
+    if(fd_memoria != -1) close(fd_memoria);
+
+    for(int i = 0 ; i<list_size(cpus_conectadas); i++){
+        t_cpu* cpu = list_get(cpus_conectadas, i);
+        if(cpu->fd_cpu != -1) close(cpu->fd_cpu);
+    }
+
+    for(int i = 0 ; i<list_size(ios_conectadas); i++){
+        t_io* io = list_get(ios_conectadas, i);
+        if(io->fd_io != -1) close(io->fd_io);
+    }
+
+    queue_destroy_and_destroy_elements(cola_new,free);
+    queue_destroy_and_destroy_elements(cola_ready,free);
+    queue_destroy_and_destroy_elements(cola_block,free);
+
+    list_destroy_and_destroy_elements(cpus_conectadas, free);
+    list_destroy_and_destroy_elements(ios_conectadas, free);
+
+    // pthread_mutex_destroy(...)
+    // sem_destroy(...)
+    log_destroy(kernel_log);
+    config_destroy(kernel_config);
+
+    exit(EXIT_FAILURE);
+}
+
+int sgte_pid = 1;
+int asignar_pid(){
+    pthread_mutex_lock(&mutex_pid);
+    int id = sgte_pid++;
+    pthread_mutex_unlock(&mutex_pid);
+    return id;
+}
+
+void deserializar_path_y_prioridad(t_paquete* paquete, int* desplazamiento, char** path, int* prioridad){
+    int tamanio = 0;
+
+    // 1. leer tamaño del string
+    memcpy(&tamanio, paquete->buffer->stream + *desplazamiento, sizeof(int));
+    *desplazamiento += sizeof(int);
+
+    // 2. leer string
+    *path = malloc(tamanio);
+    if (*path == NULL) return;
+
+    memcpy(*path, paquete->buffer->stream + *desplazamiento, tamanio);
+    *desplazamiento += tamanio;
+
+    // 3. leer prioridad
+    memcpy(prioridad, paquete->buffer->stream + *desplazamiento, sizeof(int));
+    *desplazamiento += sizeof(int);
+}
+
+t_proceso* crear_proceso(char* path){
+    t_proceso* proceso = malloc(sizeof(t_proceso));
+    proceso->pid = 0;
+    proceso->prioridad = 0;
+    proceso->path_archivo = strdup(path);
+    return proceso;
+}
+
+void destruir_proceso(void* elem){
+    t_proceso* proceso = elem;
+    if (proceso == NULL) return;
+
+    free(proceso->path_archivo);
+    free(proceso);
+}
+
+void finalizar_proceso(t_proceso* proceso, char* motivo){
+    proceso->estado = EXIT_E;
+
+    log_info(kernel_log, "## (%d) finalizo su ejecucion con motivo de %s", proceso->pid, motivo);
+
+    t_paquete* paquete = crear_paquete(FINALIZAR_PROCESO);
+    agregar_a_paquete(paquete, &(proceso->pid), sizeof(int));
+    enviar_paquete(paquete, fd_memoria);
+    eliminar_paquete(paquete);
+
+    destruir_proceso(proceso);
+}
+
+
+//CHEQUEAR ESTO NOC SI ESTA BIEN
+t_proceso* sacar_proceso_por_pid(int pid_buscado, t_queue* cola){
+    t_proceso* procesoFinal;
+    for(int i = 0; list_size(cola->elements); i++){
+        t_proceso* proceso = list_get(cola->elements, i);
+        if(proceso->pid == pid_buscado){
+            procesoFinal = proceso;
+            //mutex block
+            list_remove_element(cola->elements, procesoFinal);
+            log_info(kernel_log, "elimine pid %d de la cola %s",proceso->pid, cola);
+            break;
+        }
+    }
+    return procesoFinal;
+}
+
+void mandar_desalojo_por_ausencia_mutex(t_cpu* cpu){
+    t_paquete* paquete = crear_paquete(MUTEX_OCUPADO);
+    int valor = 1;
+    agregar_a_paquete(paquete, &valor, sizeof(int));
+    enviar_paquete(paquete, cpu->fd_cpu);
+    eliminar_paquete(paquete);
+}
+
+char* deserializar_char(t_paquete* paquete, int* desplazamiento){
+    int tamanio = 0;
+
+    // 1. leer tamaño
+    memcpy(&tamanio, paquete->buffer->stream + *desplazamiento, sizeof(int));
+    *desplazamiento += sizeof(int);
+
+    // 2. reservar memoria
+    char* buffer = malloc(tamanio);
+    if (buffer == NULL) return NULL;
+
+    // 3. copiar contenido
+    memcpy(buffer, paquete->buffer->stream + *desplazamiento, tamanio);
+    *desplazamiento += tamanio;
+
+    return buffer; // ya incluye '\0'
+}
+
+void deserializar_stdin(t_paquete* paquete, int* desplazamiento, int* tamanio, int* direccion_logica){
+    memcpy(tamanio, paquete->buffer->stream + *desplazamiento, sizeof(int));
+    *desplazamiento += sizeof(int);
+
+    memcpy(direccion_logica, paquete->buffer->stream + *desplazamiento, sizeof(int));
+    *desplazamiento += sizeof(int);
+}
+
+void mandar_tamanio_a_io(t_proceso *proceso, int fd, int tamanio, int pid){
+    t_paquete* paquete = crear_paquete(STDIN);
+    agregar_a_paquete(paquete, &tamanio, sizeof(int));
+    agregar_a_paquete(paquete, &pid, sizeof(int));
+    enviar_paquete(paquete, fd);
+    eliminar_paquete(paquete);
+}
+
+void enviar_stdin_a_memoria(t_paquete* paquete_io, t_pedido* pedido){
+    void* contenido = paquete_io->buffer->stream;
+
+    t_paquete* paquete_memoria = crear_paquete(STDIN_MEM);
+
+    agregar_a_paquete(paquete_memoria, &pedido->pid, sizeof(int));
+    agregar_a_paquete(paquete_memoria, &pedido->dir_log, sizeof(int));
+    agregar_a_paquete(paquete_memoria, &pedido->tamanio, sizeof(int));
+    agregar_a_paquete(paquete_memoria, contenido, pedido->tamanio);
+
+    enviar_paquete(paquete_memoria, fd_memoria);
+    eliminar_paquete(paquete_memoria);
+}
+
+void mandar_info_mem( int tamanio, int dir, int pid, int fd){
+    t_paquete* paquete = crear_paquete(STDOUT_MEM);
+    agregar_a_paquete(paquete, &tamanio, sizeof(int));
+    agregar_a_paquete(paquete, &dir, sizeof(int));
+    agregar_a_paquete(paquete, &pid, sizeof(int));
+    enviar_paquete(paquete, fd);
+    eliminar_paquete(paquete);
+}
+
+void enviar_stdout_a_io(t_paquete* paquete_memoria, t_io* io){
+    int desplazamiento = 0;
+
+    int pid = 0;
+    int tamanio = 0;
+
+    memcpy(&pid, paquete_memoria->buffer->stream + desplazamiento, sizeof(int));
+    desplazamiento += sizeof(int);
+
+    memcpy(&tamanio, paquete_memoria->buffer->stream + desplazamiento, sizeof(int));
+    desplazamiento += sizeof(int);
+
+    void* contenido = paquete_memoria->buffer->stream + desplazamiento;
+
+    t_paquete* paquete_io = crear_paquete(STDOUT);
+
+    agregar_a_paquete(paquete_io, &pid, sizeof(int));
+    agregar_a_paquete(paquete_io, contenido, tamanio);
+
+    enviar_paquete(paquete_io, io->fd_io);
+    eliminar_paquete(paquete_io);
 }
