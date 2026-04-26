@@ -13,6 +13,11 @@ extern t_log *mem_logger;
 extern t_log *logex;
 extern t_config *mem_config;
 
+extern int MEMORIA_TOTAL;
+extern pthread_mutex_t mutex_memoria_total; 
+
+extern int FD_KS;
+
 extern t_list* lista_procesos_memoria;
 extern t_list* lista_huecos;
 extern t_list* lista_memory_stick;

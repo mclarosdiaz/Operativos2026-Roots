@@ -62,6 +62,22 @@ typedef enum
     FIN_SLEEP
 }op_code;
 
+typedef struct
+{
+    uint8_t ax;
+    uint8_t bx;
+    uint8_t cx;
+    uint8_t dx;
+    uint32_t eax;
+    uint32_t ebx;
+    uint32_t ecx;
+    uint32_t edx;
+    uint32_t SI;
+    uint32_t DI;
+    
+
+} t_registrosProcesos;
+
 typedef struct {
 	uint32_t size;
 	void *stream;
