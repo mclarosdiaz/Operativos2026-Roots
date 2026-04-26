@@ -2,14 +2,7 @@
 #include "proceso.h"
 
 
-typedef enum
-{
-    SEGMENTO_NUEVO_REVISAR,
-    NUEVO,
-    CONTEXTO,
-    AMPLIACION_MEMORIA,
-    %&
-} cambiar;
+
 
 
 typedef struct
