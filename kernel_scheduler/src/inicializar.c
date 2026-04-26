@@ -54,11 +54,17 @@ void inicializar_kernel(char* confg_path){
     pthread_mutex_init(&mutex_lista_proceso, NULL);
     pthread_mutex_init(&mutex_id_io, NULL);
     pthread_mutex_init(&mutex_pid, NULL);
-    //sem_init(&sem_espacio_mem,0,0);
+    pthread_mutex_init(&mutex_cola_ready, NULL);
+    pthread_mutex_init(&mutex_cola_block, NULL);
+    pthread_mutex_init(&mutex_cola_new, NULL);
+    pthread_mutex_init(&mutex_cola_exec, NULL);
+    pthread_mutex_init(&mutex_lista_mutex, NULL);
+    
     cpus_conectadas = list_create();
     ios_conectadas = list_create();
     lista_procesos = list_create();
     mutex_creados = list_create();
+
     cola_new = queue_create();
     cola_ready = queue_create();
     cola_block = queue_create();

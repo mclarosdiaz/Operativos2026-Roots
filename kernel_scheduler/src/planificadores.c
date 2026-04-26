@@ -3,10 +3,12 @@
 
 void plani_largo(){
     if(!queue_is_empty(cola_new)){
-    //mutex cola new
+    pthread_mutex_lock(&mutex_cola_new);
     t_proceso* proceso = queue_pop(cola_new);
-    //mutex cola ready
+    pthread_mutex_unlock(&mutex_cola_new);
+    pthread_mutex_lock(&mutex_cola_ready);
     queue_push(proceso, cola_ready);
+    pthread_mutex_unlock(&mutex_cola_ready);
     proceso->estado = READY;
     }
 }
@@ -18,5 +20,9 @@ void plani_corto(){
         if(strcmp(PLANIFICATION_ALGORITHM, "RR")) RR(cpu);
         //if(strcmp(PLANIFICATION_ALGORITHM, "CMP")) CMP(cpu);
     }
+}
+
+void plani_medio(){
+
 }
 
