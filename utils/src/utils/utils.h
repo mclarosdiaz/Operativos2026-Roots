@@ -59,7 +59,8 @@ typedef enum
     SLEEP_MEM,
     FIN_STDIN,
     FIN_STDOUT,
-    FIN_SLEEP
+    FIN_SLEEP,
+    SEG_FAULT
 }op_code;
 
 typedef struct {
