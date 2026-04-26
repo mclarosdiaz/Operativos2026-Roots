@@ -161,7 +161,7 @@ void funcion_stdin (int fd_kernel, t_paquete* paquete){
         }
     }
 
-    t_paquete* respuesta = crear_paquete(STDIN);
+    t_paquete* respuesta = crear_paquete(FIN_STDIN);
 
     agregar_a_paquete(respuesta, &pid, sizeof(int));
     agregar_a_paquete(respuesta, buffer, size);
@@ -188,7 +188,7 @@ void funcion_stdout(int fd_kernel, t_paquete* paquete){
 
     log_info(io_log, "## PID: %d - %s", pid, mensaje);
 
-    t_paquete* respuesta = crear_paquete(STDOUT);
+    t_paquete* respuesta = crear_paquete(FIN_STDOUT);
     agregar_a_paquete(respuesta, &pid, sizeof(int));
 
     enviar_paquete(respuesta, fd_kernel);
@@ -210,7 +210,7 @@ void funcion_sleep(int fd_kernel, t_paquete* paquete){
 
     usleep(tiempo_ms * 1000);
 
-    t_paquete* respuesta = crear_paquete(SLEEP);
+    t_paquete* respuesta = crear_paquete(FIN_SLEEP);
     agregar_a_paquete(respuesta, &pid, sizeof(int));
 
     enviar_paquete(respuesta, fd_kernel);

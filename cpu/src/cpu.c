@@ -564,6 +564,8 @@ void decode(char *instruccion)
         enviar_paquete(paquete, fd_kernel_scheduler);
         eliminar_paquete(paquete);
         log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
+        anteriorPid=PID;
+        sem_wait(&sem_interrupcion);
     }
     else
     {
