@@ -221,31 +221,29 @@ void manejar_kernel_scheduler(int fd_ks)
         }
         case SEGMENTO_NUEVO_REVISAR:
         {
-            exit(EXIT_FAILURE);
+            exit(1);
             int desplazamiento = 0;
             int pid = *(int *)extraer_paquete(paquete_in, &desplazamiento, sizeof(int));
             int tamanio = *(int *)extraer_paquete(paquete_in, &desplazamiento, sizeof(int));
-            t_hueco *hueco = buscar_hueco(tamanio);
-            if (!hueco)
-            {
-                if (hay_espacio_total(tamanio))
-                {
-                    solicitar_compactacion();
-                    // RETRY;
+            t_hueco* hueco = buscar_hueco(tamanio);
+            if (!hueco) {
+                if (hay_espacio_total(tamanio)) {
+                    //solicitar_compactacion();
+                    exit(1);
+                    //RETRY;
                     break;
-                }
-                else
-                {
-                    // return ERROR;
-                    exit(EXIT_FAILURE);
+                }else{
+                    //return ERROR;
+                    exit(1);
                 }
             }
+            ajustar_hueco(hueco, tamanio);
 
-            //pthread_mutex_lock(&lista_procesos_memoria);
-            //list_add(lista_procesos_memoria, proc);
-            //pthread_mutex_unlock(&lista_procesos_memoria);
+            t_segmento *segmento = crear_segmento(hueco->inicio, tamanio);
 
-            //free(proc_path);
+            t_proceso* p = buscar_proceso(pid);
+            add_segmento_a(p,segmento);
+
             break;
         }
         default:
@@ -365,7 +363,3 @@ void *aceptar_conexiones(void *arg)
     }
 }
 
-/* bool hay_espacio_total(int tamanio_segmento)
-{
-    es
-} */
