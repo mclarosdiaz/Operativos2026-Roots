@@ -19,6 +19,7 @@ typedef struct
     int dir_inicio;
     int ms_puerto;
     int tamanio;
+    int id;
     
 } t_ms_cliente;
 

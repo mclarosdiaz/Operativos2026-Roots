@@ -91,9 +91,9 @@ void manejar_CPU(int fd_cpu)
         switch (paquete_in->cod_op)
         {
         case CONTEXTO:
-            int des =0;
-            int pid = (int)extraer_paquete(paquete_in,&des,sizeof(int));
-            log_info(mem_logger, "Enviando contexto de pid %d a  CPU",pid);
+            int des = 0;
+            int pid = (int)extraer_paquete(paquete_in, &des, sizeof(int));
+            log_info(mem_logger, "Enviando contexto de pid %d a  CPU", pid);
             break;
 
         default:
@@ -116,7 +116,7 @@ void manejar_memory_stick(int fd_ms)
 {
     t_ms_cliente *ms = malloc(sizeof(t_ms_cliente));
     ms->fd_ms = fd_ms;
-    ms->ms_id = list_size(lista_memory_stick);
+    ms->id = list_size(lista_memory_stick);
 
     log_info(mem_logger, "MS conectada fd=%d", fd_ms);
 
@@ -150,13 +150,13 @@ void manejar_memory_stick(int fd_ms)
             list_add(lista_memory_stick, ms);
             pthread_mutex_unlock(&mutex_lista_ms);
 
-            add_nuevo_hueco(ms->dir_inicio,ms->tamanio);
+            add_nuevo_hueco(ms->dir_inicio, ms->tamanio);
 
             notificar_nueva_ms_a_cpus(puerto_ms);
 
-            //notificar nueva memoria total a             
+            // notificar nueva memoria total a
             t_paquete *paquete = crear_paquete(AMPLIACION_MEMORIA);
-            
+
             pthread_mutex_lock(&mutex_memoria_total);
             agregar_a_paquete(paquete, &MEMORIA_TOTAL, sizeof(int));
             pthread_mutex_lock(&mutex_memoria_total);
@@ -164,7 +164,7 @@ void manejar_memory_stick(int fd_ms)
             enviar_paquete(paquete, FD_KS);
             eliminar_paquete(paquete);
 
-            mergear_huecos()
+            mergear_huecos();
             break;
         }
         default:
@@ -208,12 +208,12 @@ void manejar_kernel_scheduler(int fd_ks)
         {
             int desplazamiento = 0;
             int pid = *(int *)extraer_paquete(paquete_in, &desplazamiento, sizeof(int));
-            int leng = *(int *)extraer_paquete(paquete_in, &desplazamiento, sizeof(int));//ya viene con +1
-            char* proc_path = (char*) extraer_paquete(paquete_in, &desplazamiento, sizeof(leng));
-            t_proceso* proc = crear_proceso(pid,proc_path); //if (!proc){/**/} // adentro crear proceso
+            int leng = *(int *)extraer_paquete(paquete_in, &desplazamiento, sizeof(int)); // ya viene con +1
+            char *proc_path = (char *)extraer_paquete(paquete_in, &desplazamiento, sizeof(leng));
+            t_proceso *proc = crear_proceso(pid, proc_path); // if (!proc){/**/} // adentro crear proceso
 
             pthread_mutex_lock(&lista_procesos_memoria);
-            list_add(lista_procesos_memoria,proc);
+            list_add(lista_procesos_memoria, proc);
             pthread_mutex_unlock(&lista_procesos_memoria);
 
             free(proc_path);
@@ -221,27 +221,31 @@ void manejar_kernel_scheduler(int fd_ks)
         }
         case SEGMENTO_NUEVO_REVISAR:
         {
-            exit();
+            exit(EXIT_FAILURE);
             int desplazamiento = 0;
             int pid = *(int *)extraer_paquete(paquete_in, &desplazamiento, sizeof(int));
             int tamanio = *(int *)extraer_paquete(paquete_in, &desplazamiento, sizeof(int));
-            t_hueco* hueco = buscar_hueco(tamanio);
-            if (!hueco) {
-                if (hay_espacio_total(tamanio)) {
+            t_hueco *hueco = buscar_hueco(tamanio);
+            if (!hueco)
+            {
+                if (hay_espacio_total(tamanio))
+                {
                     solicitar_compactacion();
-                    //RETRY;
+                    // RETRY;
                     break;
-                }else{
-                    //return ERROR;
-                    exit();
+                }
+                else
+                {
+                    // return ERROR;
+                    exit(EXIT_FAILURE);
                 }
             }
 
-            pthread_mutex_lock(&lista_procesos_memoria);
-            list_add(lista_procesos_memoria,proc);
-            pthread_mutex_unlock(&lista_procesos_memoria);
+            //pthread_mutex_lock(&lista_procesos_memoria);
+            //list_add(lista_procesos_memoria, proc);
+            //pthread_mutex_unlock(&lista_procesos_memoria);
 
-            free(proc_path);
+            //free(proc_path);
             break;
         }
         default:
@@ -257,7 +261,7 @@ void manejar_kernel_scheduler(int fd_ks)
 
 void manejar_SWAP(int fd_swp)
 {
-    FD_SWAP = fd_swp;
+    int FD_SWAP = fd_swp;
     log_info(mem_logger, "SWAP conectada fd=%d", FD_SWAP);
 
     while (1)
@@ -287,7 +291,7 @@ void manejar_SWAP(int fd_swp)
 
     close(FD_SWAP);
 }
-}
+
 
 void *atender_clientes(void *arg)
 {
@@ -361,6 +365,7 @@ void *aceptar_conexiones(void *arg)
     }
 }
 
-bool hay_espacio_total(int tamanio_segmento){
+/* bool hay_espacio_total(int tamanio_segmento)
+{
     es
-}
+} */

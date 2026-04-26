@@ -59,7 +59,14 @@ typedef enum
     SLEEP_MEM,
     FIN_STDIN,
     FIN_STDOUT,
-    FIN_SLEEP
+    FIN_SLEEP,
+    CONTEXTO,
+    CPU_NUEVA_MS,
+    TAM_MAX_SEG,
+    ACTUALIZAR_CONTEXTO,
+    INSTRUCCION,
+    SEG_FAULT,
+    SEGMENTO_NUEVO_REVISAR
 }op_code;
 
 typedef struct
@@ -88,19 +95,6 @@ typedef struct
 	op_code cod_op;
 	t_buffer* buffer;
 } t_paquete;
-typedef struct 
-{
-	uint8_t ax;
-	uint8_t bx;
-	uint8_t cx;
-	uint8_t dx;
-	uint32_t eax;
-	uint32_t ebx;
-	uint32_t ecx;
-	uint32_t edx;
-	uint32_t SI;
-	uint32_t DI;
-}t_registrosProcesos;
 
 
 t_paquete* crear_paquete(op_code codigo_op);

@@ -1,5 +1,10 @@
 #include "main.h"
-
+typedef struct
+{
+    int base_global;
+    int tamanio;
+    int limite;
+} t_segmento;
 typedef struct
 {
     int numero_segmento;
@@ -13,12 +18,7 @@ typedef struct{
     int limite;
 } t_hueco; 
 
-typedef struct
-{
-    int base_global;
-    int tamanio;
-    int limite;
-} t_segmento;
+
 
 //@brief crea la estructura del segmento genera un error
 t_segmento* crear_segmento(int inicio,int tamanio);
@@ -38,10 +38,10 @@ void add_nuevo_hueco(int dir_inicio,int tamanio);
 	* @return el hueco o null, si es null se debe solicitar compactacion o error
 */
 t_hueco* buscar_hueco(int tamanio_segmento_nuevo);
-bool criterio_algoritmo(t_segmento* segmento_nuevo, t_hueco* best_hueco, t_hueco* hueco_actual);
+bool criterio_algoritmo(int tam, t_hueco* best_hueco, t_hueco* hueco_actual);
 
 //@brief añl
-t_entrada_segmento* buscar_segmento(t_lista* tabla_proc, int id_seg);
+t_entrada_segmento* buscar_segmento(t_list* tabla_proc, int id_seg);
 
 //@TODO
 void mergear_huecos();

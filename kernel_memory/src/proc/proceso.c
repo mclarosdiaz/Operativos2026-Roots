@@ -43,6 +43,6 @@ t_registrosProcesos* crear_registroProceso(){
 
 void add_segmento_a(t_proceso* proceso,t_segmento* segmento){
     int numero_segmento = list_size(proceso->tabla_segmento);
-    t_entrada_segmento* entrada = crear_entrada_segmento(numero_segmento,segmento)
+    t_entrada_segmento* entrada = crear_entrada_segmento(numero_segmento,segmento);
     list_add(proceso->tabla_segmento,entrada);
 }

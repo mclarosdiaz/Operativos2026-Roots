@@ -258,7 +258,8 @@ void *atender_kernel_memory(void *arg)
             int *desplazamiento = 0;
             int *puntero_a_int = extraer_paquete(paquete, &desplazamiento, sizeof(int));
             int puertoAux = *puntero_a_int;
-            char *puertosAux[0] = malloc(sizof(char *));
+            char ** puertosAux;
+            puertosAux= malloc(sizeof(char *) * 1);
             puertosAux[0] = malloc(12);
             sprintf(puertosAux[0], "%d", puertoAux);
             conectar_memorias(IP_MEMORY_STICKS, puertosAux, 1);
@@ -395,7 +396,7 @@ void pedir_instruccion_a_kernel_memory()
 {
     t_paquete *paquete = crear_paquete(INSTRUCCION);
     agregar_a_paquete(paquete, &PID, sizeof(int));
-    agragar_a_paquete(paquete, &PC, sizeof(int));
+    agregar_a_paquete(paquete, &PC, sizeof(int));
     enviar_paquete(paquete, fd_kernel_memory);
     eliminar_paquete(paquete);
     log_info(cpu_log, "LE PEDI A MEMORIA LA INSTRUCCION DE PC %d para PID %d", PC, PID);
@@ -403,7 +404,7 @@ void pedir_instruccion_a_kernel_memory()
 void decode(char *instruccion)
 {
     char *token = strtok(instruccion, " ");
-    log_info(cpu_log, "## Query <%d>: FETCH - Program Counter: <%d> - <%s>", q->id, q->pc, token);
+    log_info(cpu_log, "## PID: <%d> - FETCH - Program Counter: <%d>", PID,PC);
     if (token == NULL)
     {
         log_error(cpu_log, "NO se pudo separar la instruccion");
@@ -427,7 +428,7 @@ void decode(char *instruccion)
     else if (token == "MOV_IN")
     {
         char *registroDatos = strtok(NULL, " ");
-        execute_move_in(registroDatos);
+        //execute_move_in(registroDatos);
         log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
         free(registroDatos);
         PC++;
@@ -463,7 +464,7 @@ void decode(char *instruccion)
     {
         char *primerOperador = strtok(NULL, " ");
         char *instruccionAEjecutar = strtok(NULL, " ");
-        execute_jnz(primerOperador, instruccionAEjecutar, r);
+        execute_jnz(primerOperador, instruccionAEjecutar);
         log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
         free(primerOperador);
         free(instruccionAEjecutar);
@@ -529,7 +530,7 @@ void decode(char *instruccion)
     {
         char *registroDireccionLogica = strtok(NULL, " ");
         char *registroTam = strtok(NULL, " ");
-        syscall_stdout(registroDireccionLogica, registroTam, r);
+        syscall_stdout(registroDireccionLogica, registroTam);
         log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
         free(registroDireccionLogica);
         free(registroTam);
@@ -539,7 +540,7 @@ void decode(char *instruccion)
     {
         char *registroDireccionLogica = strtok(NULL, " ");
         char *registroTam = strtok(NULL, " ");
-        syscall_stdin(registroDireccionLogica, registroTam, r);
+        syscall_stdin(registroDireccionLogica, registroTam);
         log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
         free(registroDireccionLogica);
         free(registroTam);
@@ -592,7 +593,7 @@ void execute_set(char *primeroOperador, char *segundoOperador)
 void execute_sum(char *primerOperador, char *segundoOperador)
 {
     int es8bits = 0;
-    int valor = atoi(obtener_registro(r,primerOperador,es8bits);
+    int valor = atoi(obtener_registro(r,primerOperador,es8bits));
     es8bits=0;
     void *reg = obtener_registro(r, segundoOperador, &es8bits);
 
@@ -611,7 +612,7 @@ void execute_sum(char *primerOperador, char *segundoOperador)
 void execute_sub(char *primerOperador, char *segundoOperador)
 {
     int es8bits = 0;
-    int valor = atoi(obtener_registro(r,primerOperador,es8bits);
+    int valor = atoi(obtener_registro(r,primerOperador,es8bits));
     es8bits=0;
     void *reg = obtener_registro(r, segundoOperador, &es8bits);
 
@@ -820,7 +821,7 @@ int tamanio_registro(char* reg) {
 
     return -1;
 }
-void* pedir_lectura_memoria(...)
+/* void* pedir_lectura_memoria(...)
 {
     int req_id = generar_id();
 
@@ -936,4 +937,4 @@ void execute_move_in(char *registroDatos)
             }
         }
     }
-}
+} */

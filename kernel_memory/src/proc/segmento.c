@@ -6,9 +6,9 @@ t_segmento* crear_segmento(int inicio,int tamanio){
         log_error(mem_logger,"no ha memoria disponible para crear mallc t_segmento");
         abort(); 
     }
-    seg->base_global = inicio;
-    seg->tamanio = tamanio;
-    seg->limite = seg->base_global + tamanio;
+    segmento->base_global = inicio;
+    segmento->tamanio = tamanio;
+    segmento->limite = seg->base_global + tamanio;
     return segmento;
 }
 t_hueco* crear_hueco(int dir_inicio,int tamanio){
@@ -19,7 +19,7 @@ t_hueco* crear_hueco(int dir_inicio,int tamanio){
         abort(); 
     }
     nuevo->inicio = dir_inicio;
-    nuevo->tamanio = entrada->segmento->tamanio;
+    nuevo->tamanio = nuevo->segmento->tamanio;
     nuevo->limite = nuevo->inicio + nuevo->tamanio;
     return nuevo;
 }
@@ -44,7 +44,7 @@ bool criterio_algoritmo(int tamanio_segmento_nuevo, t_hueco* best_hueco, t_hueco
         return ( best_hueco->tamanio - tamanio_segmento_nuevo > hueco_actual->tamanio - tamanio_segmento_nuevo);
     }
     else if (strcmp(ALLOCATION_STRATEGY, "WORST")){
-        return ( best_hueco->tamanio - tamanio_segmento_nuevo < hueco_actual->tamanio - tamanio_segmento_nuevo)
+        return ( best_hueco->tamanio - tamanio_segmento_nuevo < hueco_actual->tamanio - tamanio_segmento_nuevo);
     }
 }
 t_hueco* buscar_hueco(int tamanio_segmento_nuevo){
