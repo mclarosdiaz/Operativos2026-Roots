@@ -3,12 +3,15 @@
 void FIFO(t_cpu* cpu){
     
     if(!queue_is_empty(cola_ready) && !cpu->esta_ocupada){
-        //mutex cola ready
+        pthread_mutex_lock(&mutex_cola_ready);
         t_proceso* proceso = queue_pop(cola_ready);
-        
+        pthread_mutex_unlock(&mutex_cola_ready);
+
         mandar_proceso_a_cpu(proceso, cpu->fd_cpu);
-        //mutex cola exec
+
+        pthread_mutex_lock(&mutex_cola_exec);
         queue_push(cola_exec, proceso);
+        pthread_mutex_unlock(&mutex_cola_exec);
     }
     return;
 }
@@ -20,12 +23,15 @@ void RR(t_cpu* cpu){
             enviar_desalojo_fin_quantum(cpu);
         }
     }else if(!queue_is_empty(cola_ready)){
-        //mutex cola ready
+        pthread_mutex_lock(&mutex_cola_ready);
         t_proceso* proceso = queue_pop(cola_ready);
+        pthread_mutex_unlock(&mutex_cola_ready);
 
         mandar_proceso_a_cpu(proceso, cpu->fd_cpu);
-        //mutex cola exec
+        
+        pthread_mutex_lock(&mutex_cola_exec);
         queue_push(proceso, cola_exec);
+        pthread_mutex_unlock(&mutex_cola_exec);
     }
 }
 
