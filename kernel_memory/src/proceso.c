@@ -53,7 +53,7 @@ void libera_segmento(int pid, int id_seg) {
     t_entrada_segmento* entrada = buscar_segmento(p->tabla_segmento, id_seg);
 
     // Crear hueco nuevo
-    t_hueco* nuevo = crear_hueco(entrada->segmento->base_global,entrada->segmento->tamanio);
+    t_hueco* nuevo = crear_hueco(entrada->segmento->base,entrada->segmento->tamanio);
 
     pthread_mutex_lock(&mutex_lista_huecos);
     list_add(lista_huecos, nuevo);

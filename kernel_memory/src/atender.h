@@ -2,9 +2,6 @@
 #include "proceso.h"
 
 
-
-
-
 typedef struct
 {
     int fd_cliente;
