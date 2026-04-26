@@ -18,3 +18,5 @@ void eliminar_proceso(t_proceso* proceso);
 void add_segmento_a(t_proceso* proceso,t_segmento* segmento);
 //@brief busca en la lista el proceso segun el pid 
 t_proceso* buscar_proceso(int pid);
+//@brief borra el segmento y la entrada y crea un hueco en su lugar 
+void libera_segmento(int pid,int n_segmento);
