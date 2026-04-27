@@ -135,8 +135,13 @@ t_tipo convertir_char_a_tipo (char* tipo){
 
 void funcion_stdin (int fd_kernel, t_paquete* paquete){
     int desplazamiento = 0;
-    int pid = *(int*) extraer_paquete(paquete, &desplazamiento, sizeof(int));
-    int size = *(int*) extraer_paquete(paquete, &desplazamiento, sizeof(int));
+    int* pid_ptr = extraer_paquete(paquete, &desplazamiento, sizeof(int));
+    int pid = *pid_ptr;
+    free(pid_ptr);
+
+    int* size_ptr = extraer_paquete(paquete, &desplazamiento, sizeof(int));
+    int size = *size_ptr;
+    free(size_ptr);
 
     log_info(io_log, "## PID: %d - Inicio de IO", pid);
     log_info(io_log, "## PID: %d - Ingrese %d caracteres:", pid, size);
@@ -177,8 +182,13 @@ void funcion_stdin (int fd_kernel, t_paquete* paquete){
 
 void funcion_stdout(int fd_kernel, t_paquete* paquete){
     int desplazamiento = 0;
-    int pid = *(int*) extraer_paquete(paquete, &desplazamiento, sizeof(int));
-    int size = *(int*) extraer_paquete(paquete, &desplazamiento, sizeof(int));
+    int* pid_ptr = extraer_paquete(paquete, &desplazamiento, sizeof(int));
+    int pid = *pid_ptr;
+    free(pid_ptr);
+
+    int* size_ptr = extraer_paquete(paquete, &desplazamiento, sizeof(int));
+    int size = *size_ptr;
+    free(size_ptr);
 
     char* mensaje = malloc(size + 1);
     memcpy(mensaje, extraer_paquete(paquete, &desplazamiento, size), size);
@@ -202,8 +212,13 @@ void funcion_stdout(int fd_kernel, t_paquete* paquete){
 
 void funcion_sleep(int fd_kernel, t_paquete* paquete){
     int desplazamiento = 0;
-    int pid = *(int*) extraer_paquete(paquete, &desplazamiento, sizeof(int));
-    int tiempo_ms = *(int*) extraer_paquete(paquete, &desplazamiento, sizeof(int));
+    int* pid_ptr = extraer_paquete(paquete, &desplazamiento, sizeof(int));
+    int pid = *pid_ptr;
+    free(pid_ptr);
+
+    int* tiempo_ptr = extraer_paquete(paquete, &desplazamiento, sizeof(int));
+    int tiempo_ms = *tiempo_ptr;
+    free(tiempo_ptr);
 
     log_info(io_log, "## PID: %d - Inicio de IO", pid);
     log_info(io_log, "## PID: %d - Haciendo sleep por %d milisegundos.", pid, tiempo_ms);
