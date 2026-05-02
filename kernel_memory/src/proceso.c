@@ -21,7 +21,16 @@ t_proceso* crear_proceso(int pid,char* archivo){
 
     return proc;
 }
-
+t_proceso* buscar_pid(t_list* lista_proc, int id_proc){
+    for (int i = 0; i <list_size(lista_proc); i++)
+    {
+        t_proceso* e = list_get(lista_proc,i);
+        if(e->PID == id_proc){
+            return e;
+        }
+    }
+    return NULL;
+}
 t_registrosProcesos* crear_registroProceso(){
     t_registrosProcesos* regx = malloc(sizeof(t_registrosProcesos));
     if(!regx){
