@@ -90,11 +90,26 @@ void manejar_CPU(int fd_cpu)
 
         switch (paquete_in->cod_op)
         {
-        case CONTEXTO:
+        case CONTEXTO:{
             int des = 0;
             int pid = (int)extraer_paquete(paquete_in, &des, sizeof(int));
             log_info(mem_logger, "Enviando contexto de pid %d a  CPU", pid);
+            break;}
+        case INSTRUCCION:{
+            int des = 0;
+            int pid = (int)extraer_paquete(paquete_in, &des, sizeof(int));
+            int pc = (int)extraer_paquete(paquete_in, &des, sizeof(int));
+            char* aux_buff= devolver_instruccion(pid,pc);
+            
+            t_paquete *paquete = crear_paquete(INSTRUCCION);
+            agregar_a_paquete(paquete, &strlen(aux_buff), sizeof(int));
+            agregar_a_paquete(paquete, aux_buff, strlen(aux_buff));
+
+            enviar_paquete(paquete, fd_cpu);
+            eliminar_paquete(paquete);
+            log_info(mem_logger, "Enviando instruccion de pid %d a  CPU", pid);
             break;
+        }
 
         default:
             log_warning(mem_logger, "Op desconocida de CPU");
@@ -362,4 +377,55 @@ void *aceptar_conexiones(void *arg)
         pthread_detach(hilo_atendedor);
     }
 }
+
+
+char* devolver_instruccion(int pid, int pc) {
+
+
+    t_proceso* proceso = buscar_proceso(lista_procesos_memoria, pid);
+    if (!proceso) {
+        log_error(mem_logger, "PID %d no encontrado", pid);
+        return NULL;
+    }
+
+
+    FILE* f = fopen(proceso->path_archivo, "r");
+    if (!f) {
+        log_error(mem_logger, "Error abriendo archivo para PID %d", pid);
+        return NULL;
+    }
+
+
+    char* buffer = NULL;
+    size_t len = 0;
+    int cont_linea = 0;
+
+    while (getline(&buffer, &len, f) != -1) {
+
+        if (cont_linea == pc) {
+            char* instruccion = strdup(buffer);
+
+            instruccion[strcspn(instruccion, "\n")] = '\0'; //esot lo puso gpt para sacr el salto de ln
+
+            free(buffer);
+            fclose(f);
+
+            log_info(mem_logger, "## PID: %d - Obtener instrucción: %d - %s",pid, pc, instruccion);
+
+            return instruccion;
+        }
+
+        cont_linea++;
+    }
+
+    log_error(mem_logger, "PC %d fuera de rango para PID %d", pc, pid);
+    //enviar o envio null
+
+    free(buffer);
+    fclose(f);
+
+
+    return NULL;
+}
+
 

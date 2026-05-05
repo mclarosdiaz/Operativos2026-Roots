@@ -9,9 +9,9 @@ t_segmento* crear_segmento(int inicio,int tamanio){
         log_error(mem_logger,"no ha memoria disponible para crear mallc t_segmento");
         abort(); 
     }
-    segmento->base_global = inicio;
+    segmento->base = inicio;
     segmento->tamanio = tamanio;
-    segmento->limite = segmento->base_global + tamanio;
+    segmento->limite = segmento->base + tamanio;
     return segmento;
 }
 t_hueco* crear_hueco(int dir_inicio,int tamanio){

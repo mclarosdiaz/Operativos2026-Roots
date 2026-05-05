@@ -2,9 +2,6 @@
 #include "proceso.h"
 
 
-
-
-
 typedef struct
 {
     int fd_cliente;
@@ -42,3 +39,5 @@ void manejar_kernel_scheduler(int fd_ks);
 void *atender_clientes(void *arg);
 void *aceptar_conexiones(void *arg);
 
+
+char* devolver_instruccion(int pid, int pc);

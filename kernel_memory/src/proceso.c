@@ -21,7 +21,16 @@ t_proceso* crear_proceso(int pid,char* archivo){
 
     return proc;
 }
-
+t_proceso* buscar_pid(t_list* lista_proc, int id_proc){
+    for (int i = 0; i <list_size(lista_proc); i++)
+    {
+        t_proceso* e = list_get(lista_proc,i);
+        if(e->PID == id_proc){
+            return e;
+        }
+    }
+    return NULL;
+}
 t_registrosProcesos* crear_registroProceso(){
     t_registrosProcesos* regx = malloc(sizeof(t_registrosProcesos));
     if(!regx){
@@ -53,7 +62,7 @@ void libera_segmento(int pid, int id_seg) {
     t_entrada_segmento* entrada = buscar_segmento(p->tabla_segmento, id_seg);
 
     // Crear hueco nuevo
-    t_hueco* nuevo = crear_hueco(entrada->segmento->base_global,entrada->segmento->tamanio);
+    t_hueco* nuevo = crear_hueco(entrada->segmento->base,entrada->segmento->tamanio);
 
     pthread_mutex_lock(&mutex_lista_huecos);
     list_add(lista_huecos, nuevo);

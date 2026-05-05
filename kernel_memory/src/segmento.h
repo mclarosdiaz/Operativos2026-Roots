@@ -3,7 +3,7 @@
 
 typedef struct
 {
-    int base_global;
+    int base;
     int tamanio;
     int limite;
 } t_segmento;
