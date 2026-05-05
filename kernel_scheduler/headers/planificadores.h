@@ -5,5 +5,7 @@
 
 void plani_largo();
 void plani_corto();
+void plani_medio();
+void planificar();
 
 #endif

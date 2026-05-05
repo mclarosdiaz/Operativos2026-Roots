@@ -10,6 +10,11 @@ pthread_mutex_t mutex_lista_ms;
 
 pthread_mutex_t mutex_memoria_total;
 int MEMORIA_TOTAL;
+int FD_KS;
+
+bool hay_espacio_total(int tamanio_segmento){
+    return (MEMORIA_TOTAL - tamanio_segmento)>=0;
+}
 
 void notificar_puertos_a_cpu(int fd_cpu)
 {
@@ -92,17 +97,31 @@ void manejar_CPU(int fd_cpu)
         {
         case CONTEXTO:{
             int des = 0;
-            int pid = (int)extraer_paquete(paquete_in, &des, sizeof(int));
+            int pid = *(int*)extraer_paquete(paquete_in, &des, sizeof(int));
+            log_info(mem_logger, "listsize{%d}\n", list_size(lista_procesos_memoria));
+            hay un error aca
+            t_proceso* proceso = buscar_proceso(lista_procesos_memoria, pid);
+            log_info(mem_logger, "Proceso{pid:%d, path:%s}\n", 
+                proceso->path_archivo,proceso->PID); 
+
             log_info(mem_logger, "Enviando contexto de pid %d a  CPU", pid);
-            break;}
+
+            t_paquete *paquete = crear_paquete(CONTEXTO);
+            agregar_a_paquete(paquete, proceso->registros, sizeof(t_registrosProcesos));
+
+            enviar_paquete(paquete, fd_cpu);
+            eliminar_paquete(paquete);
+            break;
+            }
         case INSTRUCCION:{
             int des = 0;
-            int pid = (int)extraer_paquete(paquete_in, &des, sizeof(int));
-            int pc = (int)extraer_paquete(paquete_in, &des, sizeof(int));
+            int pid = *(int*)extraer_paquete(paquete_in, &des, sizeof(int));
+            int pc = *(int*)extraer_paquete(paquete_in, &des, sizeof(int));
             char* aux_buff= devolver_instruccion(pid,pc);
             
             t_paquete *paquete = crear_paquete(INSTRUCCION);
-            agregar_a_paquete(paquete, &strlen(aux_buff), sizeof(int));
+            size_t longtud = strlen(aux_buff);
+            agregar_a_paquete(paquete, &longtud, sizeof(int));
             agregar_a_paquete(paquete, aux_buff, strlen(aux_buff));
 
             enviar_paquete(paquete, fd_cpu);
@@ -174,7 +193,7 @@ void manejar_memory_stick(int fd_ms)
 
             pthread_mutex_lock(&mutex_memoria_total);
             agregar_a_paquete(paquete, &MEMORIA_TOTAL, sizeof(int));
-            pthread_mutex_lock(&mutex_memoria_total);
+            pthread_mutex_unlock(&mutex_memoria_total);
 
             enviar_paquete(paquete, FD_KS);
             eliminar_paquete(paquete);
@@ -256,7 +275,7 @@ void manejar_kernel_scheduler(int fd_ks)
 
             t_segmento *segmento = crear_segmento(hueco->inicio, tamanio);
 
-            t_proceso* p = buscar_proceso(pid);
+            t_proceso* p = buscar_proceso(lista_procesos_memoria, pid);
             add_segmento_a(p,segmento);
 
             break;
@@ -355,6 +374,7 @@ void *aceptar_conexiones(void *arg)
     while (1)
     {
         int fd_cliente = accept(fd_servidor, NULL, NULL);
+        log_info(mem_logger, "Cliente detectado con fd: %d", fd_cliente);
         if (fd_cliente == -1)
         {
             log_error(mem_logger, "Error en accept()");

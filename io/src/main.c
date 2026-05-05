@@ -126,9 +126,9 @@ void* atender_kernel(void* arg){
 
 
 t_tipo convertir_char_a_tipo (char* tipo){
-    if(strcmp(tipo,"SLEEP")== 0) return SLEEP;
-    if(strcmp(tipo,"STDIN")== 0) return STDIN;
-    if(strcmp(tipo,"STDOUT")== 0) return STDOUT;
+    if(strcmp(tipo,"SLEEP")== 0) return IO_SLEEP;
+    if(strcmp(tipo,"STDIN")== 0) return IO_STDIN;
+    if(strcmp(tipo,"STDOUT")== 0) return IO_STDOUT;
     return -1;
 }
 

@@ -59,6 +59,9 @@ void inicializar_kernel(char* confg_path){
     pthread_mutex_init(&mutex_cola_new, NULL);
     pthread_mutex_init(&mutex_cola_exec, NULL);
     pthread_mutex_init(&mutex_lista_mutex, NULL);
+
+    sem_init(&sem_new, 0, 0);
+    sem_init(&sem_ready, 0, 0);
     
     cpus_conectadas = list_create();
     ios_conectadas = list_create();
@@ -66,6 +69,7 @@ void inicializar_kernel(char* confg_path){
     mutex_creados = list_create();
 
     cola_new = queue_create();
+    cola_exec = queue_create();
     cola_ready = queue_create();
     cola_block = queue_create();
     

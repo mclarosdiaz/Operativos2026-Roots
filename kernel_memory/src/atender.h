@@ -27,9 +27,7 @@ typedef struct
 } t_ms_cliente;
 
 //aux 
-bool hay_espacio_total(int tamanio_segmento){
-    return (MEMORIA_TOTAL - tamanio_segmento)>=0;
-}
+
 
 void notificar_puertos_a_cpu(int fd_cpu);
 void notificar_nueva_ms_a_cpus(int puerto_nuevo);

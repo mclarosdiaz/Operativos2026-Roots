@@ -49,8 +49,11 @@ extern pthread_mutex_t mutex_cola_exec;
 
 
 //extern sem_t sem_espacio_mem;
+extern sem_t sem_new;
+extern sem_t sem_ready;
 
 extern pthread_t hilo_aceptador;
 extern pthread_t hilo_memoria;
+extern pthread_t hilo_plani;
 
 #endif 

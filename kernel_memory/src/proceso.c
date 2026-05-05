@@ -21,7 +21,9 @@ t_proceso* crear_proceso(int pid,char* archivo){
 
     return proc;
 }
-t_proceso* buscar_pid(t_list* lista_proc, int id_proc){
+
+
+t_proceso* buscar_proceso(t_list* lista_proc, int id_proc){
     for (int i = 0; i <list_size(lista_proc); i++)
     {
         t_proceso* e = list_get(lista_proc,i);
@@ -56,8 +58,8 @@ void add_segmento_a(t_proceso* proceso,t_segmento* segmento){
     list_add(proceso->tabla_segmento,entrada);
 }
 
-void libera_segmento(int pid, int id_seg) {
-    t_proceso* p = buscar_proceso(pid);
+void libera_segmento(int pid, int id_seg,t_list* lista_proc) {
+    t_proceso* p = buscar_proceso(lista_proc,pid);
 
     t_entrada_segmento* entrada = buscar_segmento(p->tabla_segmento, id_seg);
 

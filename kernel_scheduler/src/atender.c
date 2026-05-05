@@ -22,6 +22,8 @@ t_queue* cola_exec;
 t_queue* cola_block;
 
 sem_t sem_espacio_mem;
+sem_t sem_new;
+sem_t sem_ready;
 
 int memoria_disponible;
 
@@ -290,9 +292,9 @@ void* atender_cpu(void* arg){
 
                         proceso->estado = READY;
 
-                        pthread_mutex_lock(&mutex_cola_block);
-                        queue_push(proceso, cola_ready);
-                        pthread_mutex_unlock(&mutex_cola_block);
+                        pthread_mutex_lock(&mutex_cola_ready);
+                        queue_push(cola_ready,proceso);
+                        pthread_mutex_unlock(&mutex_cola_ready);
 
                         conexion->procesoEjecutando=-1;
                         /* if(!queue_is_empty(cola_ready)){
@@ -335,6 +337,8 @@ void* atender_cpu(void* arg){
                 pthread_mutex_lock(&mutex_cola_new);
                 queue_push(cola_new, proceso);
                 pthread_mutex_unlock(&mutex_cola_new);
+
+                sem_post(&sem_new);
                 log_info(kernel_log, "Cree proceso %d con prioridad %d", proceso->pid, proceso->prioridad);
 
                 t_paquete* paqueteMem = crear_paquete(NUEVO);
@@ -494,11 +498,12 @@ void* atender_memory(void* arg){
 
         int cod_op = paquete->cod_op;
         switch (cod_op){
-            case BSOD:
+            case BSOD:{
                 t_paquete* paquete = crear_paquete(BSOD);
                 enviar_desalojo_total(paquete, fd_memoria); //envia un int a cada CPU para que desalojen
-                break;
+                break;}
             case ERROR_SEGMENTO:
+            {
                 int pid = deserializar_int(paquete);
 
                 pthread_mutex_lock(&mutex_cola_block);
@@ -507,12 +512,16 @@ void* atender_memory(void* arg){
 
                 finalizar_proceso(proceso, "ERROR SEGMENTO");
                 break;
+            }
             case AMPLIACION_MEMORIA:
-                int tamanio = deserializar_int(paquete);
-                log_info(kernel_log, "Se amplio la memoria %d", tamanio);
+            {
+                int des =0;
+                int tamanio = *(int*)extraer_paquete(paquete,&des,sizeof(int));
+                log_info(kernel_log, "Se amplio la memoria %d",  tamanio);
                 break;
+            }
             case STDOUT_MEM:
-                pthread_mutex_lock(&mutex_lista_io);
+                {pthread_mutex_lock(&mutex_lista_io);
                 for(int i = 0; i< list_size(ios_conectadas); i++){
                     t_io* io = list_get(ios_conectadas, i);
                     pthread_mutex_unlock(&mutex_lista_io);
@@ -522,7 +531,9 @@ void* atender_memory(void* arg){
                             for(int j= 0; j<list_size(lista_procesos); j++ ){
                                 t_proceso* procesoBloquear = list_get(lista_procesos, j);
                                 pthread_mutex_unlock(&mutex_lista_proceso);
-                                if(procesoBloquear->pid == pid){
+                                /*TODO 
+                                * REVISAR EL IF PORQUE EL PEDIDO PID ASDASDASDADS*/
+                                if(procesoBloquear->pid == io->pedido->pid){
                                     enviar_stdout_a_io(paquete, io);
 
                                     pthread_mutex_lock(&mutex_cola_exec);
@@ -544,7 +555,7 @@ void* atender_memory(void* arg){
                 }if(list_size(ios_conectadas)==0){
                     pthread_mutex_unlock(&mutex_lista_io);
                 }
-                break;
+                break;}
             default:
                 log_error(kernel_log, "RECIBI ALGO DESCONOCIDO DE MEMORY");
                 break;

@@ -98,11 +98,15 @@ bool menor_inicio(void* a, void* b) {
 void ordenar_lista_huecos(t_list* lista_huecos) {
     // Esta función modifica la lista original in-place
     pthread_mutex_lock(&mutex_lista_huecos);
+    if (lista_huecos==NULL)
+    {
+        log_warning(mem_logger,"ESTOY VACIA LA LISTA DE HUECOS");
+    }
     list_sort(lista_huecos, menor_inicio);
     pthread_mutex_unlock(&mutex_lista_huecos);
 }
 
-void mergear_huecos(t_list* lista_huecos){
+void mergear_huecos(){
     ordenar_lista_huecos(lista_huecos);
     pthread_mutex_lock(&mutex_lista_huecos);
     for (int i = 0; i < list_size(lista_huecos)-1; i++)

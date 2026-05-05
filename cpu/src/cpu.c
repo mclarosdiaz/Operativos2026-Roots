@@ -52,7 +52,9 @@ int main(int argc, char *argv[])
     sem_wait(&sem_puertos);
     log_info(cpu_log, "pase semaforo");
     conectar_memorias(IP_MEMORY_STICKS, puertos, cantidad_puertos);
+    log_warning(cpu_log,"ESTOY ESPERANDO EL PRIMER PC");
     sem_wait(&sem_interrupcion);
+    log_warning(cpu_log,"PASE SEMAFORO ANTES DEL CICLO DE INSTRUCCION");
     while (1)
     {
         if (anteriorPid != PID)
@@ -98,6 +100,7 @@ void inicializar_cpu(char *config)
     anteriorPid = -1;
     tamMaxSegmento = -1;
     tipoInterrupcion = -1;
+    r = malloc(sizeof(t_registrosProcesos));
     r->ax = 0;
     r->bx = 0;
     r->cx = 0;

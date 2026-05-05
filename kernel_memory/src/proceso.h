@@ -16,9 +16,8 @@ t_registrosProcesos* crear_registroProceso();
 void eliminar_proceso(t_proceso* proceso);
 //@brief añade una entrada a la tabla del proceso 
 void add_segmento_a(t_proceso* proceso,t_segmento* segmento);
-//@brief busca en la lista el proceso segun el pid 
-t_proceso* buscar_proceso(int pid);
-//@brief borra el segmento y la entrada y crea un hueco en su lugar 
-void libera_segmento(int pid,int n_segmento);
 
-t_proceso* buscar_pid(t_list* lista_proc, int id_proc);
+//@brief borra el segmento y la entrada y crea un hueco en su lugar 
+void libera_segmento(int pid, int id_seg,t_list* lista_proc);
+//@brief busca en la lista el proceso segun el pid 
+t_proceso* buscar_proceso(t_list* lista_proc, int id_proc);
