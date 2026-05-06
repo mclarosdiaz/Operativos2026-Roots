@@ -126,9 +126,9 @@ void manejar_CPU(int fd_cpu)
             char *aux_buff = devolver_instruccion(pid, pc);
 
             t_paquete *paquete = crear_paquete(INSTRUCCION);
-            size_t longtud = strlen(aux_buff);
+            int longtud = strlen(aux_buff)+1;
             agregar_a_paquete(paquete, &longtud, sizeof(int));
-            agregar_a_paquete(paquete, aux_buff, strlen(aux_buff));
+            agregar_a_paquete(paquete, aux_buff, longtud);
 
             enviar_paquete(paquete, fd_cpu);
             eliminar_paquete(paquete);

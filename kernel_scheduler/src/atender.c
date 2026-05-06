@@ -50,12 +50,14 @@ void* atender_cpu(void* arg){
 
         int cod_op = paquete->cod_op;
         switch (cod_op){
-            case ID:
+            case ID:{
                 int id_cpu = deserializar_int(paquete);
                 conexion->id = id_cpu;
                 log_info(kernel_log, "## CPU %d Conectada", conexion->id);
                 break;
+            }
             case STDIN:
+            {
                 int desplazamiento5 = 0;
                 int tamanio5 = 0;
                 int direccion_logica = 0;
@@ -104,8 +106,10 @@ void* atender_cpu(void* arg){
                 if(list_size(ios_conectadas) == 0){
                     pthread_mutex_unlock(&mutex_lista_io);
                 }   
+            }
                 break;
             case STDOUT:
+            {
                 int desplazamiento4 = 0;
                 int tamanio4 = 0;
                 int direccion_logica1 = 0;
@@ -121,7 +125,9 @@ void* atender_cpu(void* arg){
 
                 mandar_info_mem(tamanio4, direccion_logica1, pedido1->pid, fd_memoria);
                 break;
+            }
             case SLEEP:
+            {
                 int tiempo = deserializar_int(paquete);
 
                 t_pedido* pedido2 = malloc(sizeof(t_pedido));
@@ -167,9 +173,13 @@ void* atender_cpu(void* arg){
                     pthread_mutex_unlock(&mutex_lista_io);
                 }  
                 break;
+            }
             case DESALOJO:
+            {
                 break;
+            }
             case MUTEX_CREATE:
+            {
                 log_info(kernel_log, "Cree un nuevo mutex");
                 t_mutex* mutex = malloc(sizeof(t_mutex));
                 int desplazamiento0 = 0;
@@ -181,7 +191,9 @@ void* atender_cpu(void* arg){
                 list_add(mutex_creados, mutex);
                 pthread_mutex_unlock(&mutex_lista_mutex);
                 break;
+            }
             case MUTEX_LOCK:
+            {
                 bool encontrado1 = false;
                 int desplazamiento1=0;
                 char* mutexPedido = deserializar_char(paquete, &desplazamiento1);
@@ -234,7 +246,9 @@ void* atender_cpu(void* arg){
                 }
                 free(mutexPedido);
                 break;
+            }
             case MUTEX_UNLOCK:
+            {
                 bool encontrado = false;
                 int desplazamiento2 =0;
                 char* mutexALiberar = deserializar_char(paquete, &desplazamiento2);
@@ -274,12 +288,16 @@ void* atender_cpu(void* arg){
                 }
                 free(mutexALiberar);
                 break;
+            }
             case MUTEX_OCUPADO:
+            {
                 conexion->esta_ocupada=false;
                 conexion->procesoEjecutando=-1;
                 sem_post(&conexion->desalojo_mutex);
                 break;
+            }
             case FIN_QUANTUM:
+            {
                 conexion->esta_ocupada = false;
                 pthread_mutex_lock(&mutex_lista_proceso);
                 for(int j = 0; j < sizeof(lista_procesos); j++){
@@ -313,11 +331,17 @@ void* atender_cpu(void* arg){
                     }
                 }
                 break;
+            }
             case MEM_ALLOC:
+            {
                 break;
+            }
             case MEM_FREE:
+            {
                 break;
+            }
             case INIT_PROC:
+            {
                 int desplazamiento = 0;
                 char* path = NULL;
                 int prioridad = 0;
@@ -348,7 +372,9 @@ void* atender_cpu(void* arg){
                 agregar_a_paquete(paquete, proceso->path_archivo, tamanio2);
                 log_info(kernel_log, "Mande aviso de pid %d a memoria", proceso->pid);
                 break;
+            }
             case EXIT:
+            {
                 int pid = deserializar_int(paquete);
                 pthread_mutex_lock(&mutex_cola_exec);
                 t_proceso* procesoN = sacar_proceso_por_pid(pid, cola_exec);
@@ -356,12 +382,15 @@ void* atender_cpu(void* arg){
 
                 finalizar_proceso(procesoN, "FINALIZO PROCESO");
                 break;
+            }
             case BSOD:
+            {
                 log_info(kernel_log, "Me llego confirmacion de BSOD de CPU, finalizando kernel...");
                 finalizar_kernel();
                 break;
+            }
             case SEG_FAULT:
-                int pid2 = deserializar_int(paquete);
+                {int pid2 = deserializar_int(paquete);
                 for(int j = 0; j < sizeof(lista_procesos); j++){
                     t_proceso* proceso = list_get(lista_procesos, j);
                     if(proceso->pid == pid2){
@@ -375,9 +404,13 @@ void* atender_cpu(void* arg){
                         conexion->esta_ocupada=false;
                     }
                 }
+                break;
+                }
             default:
+            {
                 log_error(kernel_log, "RECIBI ALGO DESCONOCIDO DE CPU");
             break;
+            }
         }
         eliminar_paquete(paquete);
         return;

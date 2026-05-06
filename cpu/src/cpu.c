@@ -87,7 +87,7 @@ void enviar_id()
     agregar_a_paquete(paquete, &idCpu, sizeof(int));
     enviar_paquete(paquete, fd_kernel_scheduler);
     eliminar_paquete(paquete);
-    log_info(cpu_log, "Envie ID a KERNEL SCHEDULER");
+    log_info(cpu_log, "Envie ID a KERNEL SCHEDULER %d",fd_kernel_scheduler );
 }
 void inicializar_cpu(char *config)
 {
@@ -211,11 +211,14 @@ void *atender_kernel_scheduler(void *arg)
             int *pidAux = extraer_paquete(paquete, &desplazamiento, sizeof(int));
             PID = *pidAux;
             sem_post(&sem_interrupcion);
+            break;
         }
         case -1:
+        {
             log_error(cpu_log, "DESCONEXIÓN DE KERNEL SCHEDULER");
             control_key = 0;
             break;
+        }
         default:
             log_warning(cpu_log, "Operación desconocida de KERNEL SCHEDULER");
             break;
@@ -585,7 +588,7 @@ void decode(char *instruccion)
         agregar_a_paquete(paquete, &hola, sizeof(int));
         enviar_paquete(paquete, fd_kernel_scheduler);
         eliminar_paquete(paquete);
-        log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
+        log_info(cpu_log, "## PID: %d - Ejecutando: %s fd:%d", PID, token,fd_kernel_scheduler);
         anteriorPid = PID;
         sem_wait(&sem_interrupcion);
     }
@@ -616,22 +619,28 @@ void execute_set(char *primeroOperador, char *segundoOperador)
 }
 void execute_sum(char *primerOperador, char *segundoOperador)
 {
-    int es8bits = 0;
-    int valor = atoi(obtener_registro(r, primerOperador, es8bits));
-    es8bits = 0;
-    void *reg = obtener_registro(r, segundoOperador, &es8bits);
+    int es8_1 = 0;
+    int es8_2 = 0;
 
-    if (reg != NULL)
-    {
-        if (es8bits)
-        {
-            *(uint8_t *)reg += (uint8_t)valor;
-        }
-        else
-        {
-            *(uint32_t *)reg += (uint32_t)valor;
-        }
-    }
+    void *reg1 = obtener_registro(r, primerOperador, &es8_1);
+    void *reg2 = obtener_registro(r, segundoOperador, &es8_2);
+
+    if (!reg1 || !reg2)
+        return; // o loggear error si querés
+
+    // Leer valor del primer operando
+    uint32_t valor = 0;
+
+    if (es8_1)
+        valor = *(uint8_t *)reg1;
+    else
+        valor = *(uint32_t *)reg1;
+
+    // Sumar al segundo operando
+    if (es8_2)
+        *(uint8_t *)reg2 += (uint8_t)valor;
+    else
+        *(uint32_t *)reg2 += valor;
 }
 void execute_sub(char *primerOperador, char *segundoOperador)
 {
@@ -769,60 +778,24 @@ void syscall_init_proc(char *archivo_de_intrucciones, char *prioridad)
 
 void *obtener_registro(t_registrosProcesos *r, char *nombre, int *es8bits)
 {
-    if (strcmp(nombre, "AX") == 0)
-    {
-        *es8bits = 1;
-        return &r->ax;
-    }
-    if (strcmp(nombre, "BX") == 0)
-    {
-        *es8bits = 1;
-        return &r->bx;
-    }
-    if (strcmp(nombre, "CX") == 0)
-    {
-        *es8bits = 1;
-        return &r->cx;
-    }
-    if (strcmp(nombre, "DX") == 0)
-    {
-        *es8bits = 1;
-        return &r->dx;
-    }
+    if (!r || !nombre) return NULL;
 
-    if (strcmp(nombre, "EAX") == 0)
-    {
-        *es8bits = 0;
-        return &r->eax;
-    }
-    if (strcmp(nombre, "EBX") == 0)
-    {
-        *es8bits = 0;
-        return &r->ebx;
-    }
-    if (strcmp(nombre, "ECX") == 0)
-    {
-        *es8bits = 0;
-        return &r->ecx;
-    }
-    if (strcmp(nombre, "EDX") == 0)
-    {
-        *es8bits = 0;
-        return &r->edx;
-    }
+    // 8 bits
+    if (strcmp(nombre, "AX") == 0) { if (es8bits) *es8bits = 1; return &r->ax; }
+    if (strcmp(nombre, "BX") == 0) { if (es8bits) *es8bits = 1; return &r->bx; }
+    if (strcmp(nombre, "CX") == 0) { if (es8bits) *es8bits = 1; return &r->cx; }
+    if (strcmp(nombre, "DX") == 0) { if (es8bits) *es8bits = 1; return &r->dx; }
 
-    if (strcmp(nombre, "SI") == 0)
-    {
-        *es8bits = 0;
-        return &r->SI;
-    }
-    if (strcmp(nombre, "DI") == 0)
-    {
-        *es8bits = 0;
-        return &r->DI;
-    }
+    // 32 bits
+    if (strcmp(nombre, "EAX") == 0) { if (es8bits) *es8bits = 0; return &r->eax; }
+    if (strcmp(nombre, "EBX") == 0) { if (es8bits) *es8bits = 0; return &r->ebx; }
+    if (strcmp(nombre, "ECX") == 0) { if (es8bits) *es8bits = 0; return &r->ecx; }
+    if (strcmp(nombre, "EDX") == 0) { if (es8bits) *es8bits = 0; return &r->edx; }
 
-    return NULL; // registro inválido
+    if (strcmp(nombre, "SI") == 0)  { if (es8bits) *es8bits = 0; return &r->SI; }
+    if (strcmp(nombre, "DI") == 0)  { if (es8bits) *es8bits = 0; return &r->DI; }
+
+    return NULL;
 }
 
 void enviar_segfault()
