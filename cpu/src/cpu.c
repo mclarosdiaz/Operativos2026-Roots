@@ -52,18 +52,18 @@ int main(int argc, char *argv[])
     sem_wait(&sem_puertos);
     log_info(cpu_log, "pase semaforo");
     conectar_memorias(IP_MEMORY_STICKS, puertos, cantidad_puertos);
-    log_warning(cpu_log,"ESTOY ESPERANDO EL PRIMER PC");
+    log_warning(cpu_log, "ESTOY ESPERANDO EL PRIMER PC");
     sem_wait(&sem_interrupcion);
-    log_warning(cpu_log,"PASE SEMAFORO ANTES DEL CICLO DE INSTRUCCION");
+    log_warning(cpu_log, "PASE SEMAFORO ANTES DEL CICLO DE INSTRUCCION");
     while (1)
     {
         if (anteriorPid != PID)
         {
             pedir_contexto();
         }
-        if(PID==-1)
+        if (PID == -1)
         {
-            log_error(cpu_log,"SOY PID -1 QUE PASA");
+            log_error(cpu_log, "SOY PID -1 QUE PASA");
             exit(EXIT_FAILURE);
         }
         ciclo_de_instruccion();
@@ -261,8 +261,8 @@ void *atender_kernel_memory(void *arg)
             int *desplazamiento = 0;
             int *puntero_a_int = extraer_paquete(paquete, &desplazamiento, sizeof(int));
             int puertoAux = *puntero_a_int;
-            char ** puertosAux;
-            puertosAux= malloc(sizeof(char *) * 1);
+            char **puertosAux;
+            puertosAux = malloc(sizeof(char *) * 1);
             puertosAux[0] = malloc(12);
             sprintf(puertosAux[0], "%d", puertoAux);
             conectar_memorias(IP_MEMORY_STICKS, puertosAux, 1);
@@ -275,6 +275,25 @@ void *atender_kernel_memory(void *arg)
             int *puntero_a_int = extraer_paquete(paquete, &desplazamiento, sizeof(int));
             tamMaxSegmento = *puntero_a_int;
             log_warning(cpu_log, "tam max de segmento es %d", tamMaxSegmento);
+        }
+        case CONTEXTO:
+        {
+            log_info(cpu_log, "Recibi el contexto del proceso con PID: %d", PID);
+            int *desplazamiento = 0;
+            r = extraer_paquete(paquete, &desplazamiento, sizeof(t_registrosProcesos));
+            PC = 0; // esto tiene que estar dentro de r
+            sem_post(&sem_contexto);
+            break;
+        }
+        case INSTRUCCION:
+        {
+            log_info(cpu_log, "recibi instruccion");
+            int *des = 0;
+            int tam = *(int *)extraer_paquete(paquete, &des, sizeof(int));
+            instruccion_recibida = extraer_paquete(paquete, &des, tam);
+            log_info(cpu_log, "lo que recibi fue %s", instruccion_recibida);
+            sem_post(&sem_instruccion);
+            break;
         }
         case -1:
             log_error(cpu_log, "DESCONEXIÓN DE KERNEL MEMORY");
@@ -372,11 +391,11 @@ void check_interrupt()
         enviar_paquete(paquete, fd_kernel_scheduler);
         eliminar_paquete(paquete);
 
-        t_paquete* paqueteMemory=crear_paquete(ACTUALIZAR_CONTEXTO);
-        agregar_a_paquete(paqueteMemory,&PID,sizeof(int));
-        agregar_a_paquete(paqueteMemory,&PC,sizeof(int));
-        agregar_a_paquete(paqueteMemory,r,sizeof(t_registrosProcesos));
-        enviar_paquete(paqueteMemory,fd_kernel_memory);
+        t_paquete *paqueteMemory = crear_paquete(ACTUALIZAR_CONTEXTO);
+        agregar_a_paquete(paqueteMemory, &PID, sizeof(int));
+        agregar_a_paquete(paqueteMemory, &PC, sizeof(int));
+        agregar_a_paquete(paqueteMemory, r, sizeof(t_registrosProcesos));
+        enviar_paquete(paqueteMemory, fd_kernel_memory);
         eliminar_paquete(paqueteMemory);
 
         huboInterrupcion = false;
@@ -407,159 +426,159 @@ void pedir_instruccion_a_kernel_memory()
 void decode(char *instruccion)
 {
     char *token = strtok(instruccion, " ");
-    log_info(cpu_log, "## PID: <%d> - FETCH - Program Counter: <%d>", PID,PC);
+    log_info(cpu_log, "## PID: <%d> - FETCH - Program Counter: <%d>", PID, PC);
     if (token == NULL)
     {
         log_error(cpu_log, "NO se pudo separar la instruccion");
         exit(EXIT_FAILURE);
     }
-    if (token == "NOOP")
+    if (strcmp(token, "NOOP") == 0)
     {
         log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
         PC++;
     }
-    else if (token == "SET")
+    else if (strcmp(token, "SET") == 0)
     {
         char *primerOperador = strtok(NULL, " ");
         char *segundoOperador = strtok(NULL, " ");
         execute_set(primerOperador, segundoOperador);
         log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
-        free(primerOperador);
-        free(segundoOperador);
+        //free(primerOperador);
+        //free(segundoOperador);
         PC++;
     }
-    else if (token == "MOV_IN")
+    else if (strcmp(token, "MOV_IN") == 0)
     {
         char *registroDatos = strtok(NULL, " ");
-        //execute_move_in(registroDatos);
+        // execute_move_in(registroDatos);
         log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
-        free(registroDatos);
+        //free(registroDatos);
         PC++;
     }
-    else if (token == "MOV_OUT")
+    else if (strcmp(token, "MOV_OUT") == 0)
     {
         char *registroDatos = strtok(NULL, " ");
         log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
-        free(registroDatos);
+        //free(registroDatos);
         PC++;
     }
-    else if (token == "SUM")
+    else if (strcmp(token, "SUM") == 0)
     {
         char *primerOperador = strtok(NULL, " ");
         char *segundoOperador = strtok(NULL, " ");
         execute_sum(primerOperador, segundoOperador);
         log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
-        free(primerOperador);
-        free(segundoOperador);
+        //free(primerOperador);
+        //free(segundoOperador);
         PC++;
     }
-    else if (token == "SUB")
+    else if (strcmp(token, "SUB") == 0)
     {
         char *primerOperador = strtok(NULL, " ");
         char *segundoOperador = strtok(NULL, " ");
         execute_sub(primerOperador, segundoOperador);
         log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
-        free(primerOperador);
-        free(segundoOperador);
+        //free(primerOperador);
+        //free(segundoOperador);
         PC++;
     }
-    else if (token == "JNZ")
+    else if (strcmp(token, "JNZ") == 0)
     {
         char *primerOperador = strtok(NULL, " ");
         char *instruccionAEjecutar = strtok(NULL, " ");
         execute_jnz(primerOperador, instruccionAEjecutar);
         log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
-        free(primerOperador);
-        free(instruccionAEjecutar);
+        //free(primerOperador);
+        //free(instruccionAEjecutar);
     }
-    else if (token == "COPY_MEM")
+    else if (strcmp(token, "COPY_MEM") == 0)
     {
         char *registroTamanio = strtok(NULL, " ");
         log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
-        free(registroTamanio);
+        //free(registroTamanio);
         PC++;
     }
-    else if (token == "MUTEX_CREATE")
+    else if (strcmp(token, "MUTEX_CREATE") == 0)
     {
         char *nombre = strtok(NULL, " ");
         syscall_mutex_create(nombre);
         log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
-        free(nombre);
+        //free(nombre);
         PC++;
     }
-    else if (token == "MUTEX_LOCK")
+    else if (strcmp(token, "MUTEX_LOCK") == 0)
     {
         char *nombre = strtok(NULL, " ");
         syscall_mutex_lock(nombre);
         log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
-        free(nombre);
+        //free(nombre);
         PC++;
     }
-    else if (token == "MUTEX_UNLOCK")
+    else if (strcmp(token, "MUTEX_UNLOCK") == 0)
     {
         char *nombre = strtok(NULL, " ");
         syscall_mutex_unlock(nombre);
         log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
-        free(nombre);
+        //free(nombre);
         PC++;
     }
-    else if (token == "MEM_ALLOC")
+    else if (strcmp(token, "MEM_ALLOC") == 0)
     {
         char *idSegmento = strtok(NULL, " ");
         char *tam = strtok(NULL, " ");
         syscall_mem_alloc(idSegmento, tam);
         log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
-        free(idSegmento);
-        free(tam);
+        //free(idSegmento);
+        //free(tam);
         PC++;
     }
-    else if (token == "MEM_FREE")
+    else if (strcmp(token, "MEM_FREE") == 0)
     {
         char *idSegmento = strtok(NULL, " ");
         syscall_mem_free(idSegmento);
         log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
-        free(idSegmento);
+       // free(idSegmento);
         PC++;
     }
-    else if (token == "SLEEP")
+    else if (strcmp(token, "SLEEP") == 0)
     {
         char *tiempo = strtok(NULL, " ");
         syscall_sleep(tiempo);
         log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
-        free(tiempo);
+        //free(tiempo);
         PC++;
     }
-    else if (token == "STDOUT")
+    else if (strcmp(token, "STDOUT") == 0)
     {
         char *registroDireccionLogica = strtok(NULL, " ");
         char *registroTam = strtok(NULL, " ");
         syscall_stdout(registroDireccionLogica, registroTam);
         log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
-        free(registroDireccionLogica);
-        free(registroTam);
+        //free(registroDireccionLogica);
+        //free(registroTam);
         PC++;
     }
-    else if (token == "STDIN")
+    else if (strcmp(token, "STDIN") == 0)
     {
         char *registroDireccionLogica = strtok(NULL, " ");
         char *registroTam = strtok(NULL, " ");
         syscall_stdin(registroDireccionLogica, registroTam);
         log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
-        free(registroDireccionLogica);
-        free(registroTam);
+        //free(registroDireccionLogica);
+        //free(registroTam);
         PC++;
     }
-    else if (token == "INIT_PROC")
+    else if (strcmp(token, "INIT_PROC") == 0)
     {
         char *archivoInstrucciones = strtok(NULL, " ");
         char *prioridad = strtok(NULL, " ");
         syscall_init_proc(archivoInstrucciones, prioridad);
         log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
-        free(archivoInstrucciones);
-        free(prioridad);
+        //free(archivoInstrucciones);
+        //free(prioridad);
         PC++;
     }
-    else if (token == "EXIT")
+    else if (strcmp(token, "EXIT") == 0)
     {
         t_paquete *paquete = crear_paquete(EXIT);
         int hola = 1;
@@ -567,7 +586,7 @@ void decode(char *instruccion)
         enviar_paquete(paquete, fd_kernel_scheduler);
         eliminar_paquete(paquete);
         log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
-        anteriorPid=PID;
+        anteriorPid = PID;
         sem_wait(&sem_interrupcion);
     }
     else
@@ -598,8 +617,8 @@ void execute_set(char *primeroOperador, char *segundoOperador)
 void execute_sum(char *primerOperador, char *segundoOperador)
 {
     int es8bits = 0;
-    int valor = atoi(obtener_registro(r,primerOperador,es8bits));
-    es8bits=0;
+    int valor = atoi(obtener_registro(r, primerOperador, es8bits));
+    es8bits = 0;
     void *reg = obtener_registro(r, segundoOperador, &es8bits);
 
     if (reg != NULL)
@@ -617,8 +636,8 @@ void execute_sum(char *primerOperador, char *segundoOperador)
 void execute_sub(char *primerOperador, char *segundoOperador)
 {
     int es8bits = 0;
-    int valor = atoi(obtener_registro(r,primerOperador,es8bits));
-    es8bits=0;
+    int valor = atoi(obtener_registro(r, primerOperador, es8bits));
+    es8bits = 0;
     void *reg = obtener_registro(r, segundoOperador, &es8bits);
 
     if (reg != NULL)
@@ -813,16 +832,25 @@ void enviar_segfault()
     enviar_paquete(paquete, fd_kernel_scheduler);
     eliminar_paquete(paquete);
 }
-int tamanio_registro(char* reg) {
-    if (strcmp(reg, "AX") == 0) return sizeof(uint8_t);
-    if (strcmp(reg, "BX") == 0) return sizeof(uint8_t);
-    if (strcmp(reg, "CX") == 0) return sizeof(uint8_t);
-    if (strcmp(reg, "DX") == 0) return sizeof(uint8_t);
+int tamanio_registro(char *reg)
+{
+    if (strcmp(reg, "AX") == 0)
+        return sizeof(uint8_t);
+    if (strcmp(reg, "BX") == 0)
+        return sizeof(uint8_t);
+    if (strcmp(reg, "CX") == 0)
+        return sizeof(uint8_t);
+    if (strcmp(reg, "DX") == 0)
+        return sizeof(uint8_t);
 
-    if (strcmp(reg, "EAX") == 0) return sizeof(uint32_t);
-    if (strcmp(reg, "EBX") == 0) return sizeof(uint32_t);
-    if (strcmp(reg, "ECX") == 0) return sizeof(uint32_t);
-    if (strcmp(reg, "EDX") == 0) return sizeof(uint32_t);
+    if (strcmp(reg, "EAX") == 0)
+        return sizeof(uint32_t);
+    if (strcmp(reg, "EBX") == 0)
+        return sizeof(uint32_t);
+    if (strcmp(reg, "ECX") == 0)
+        return sizeof(uint32_t);
+    if (strcmp(reg, "EDX") == 0)
+        return sizeof(uint32_t);
 
     return -1;
 }
@@ -837,7 +865,7 @@ int tamanio_registro(char* reg) {
 
     enviar_paquete(..., req_id, ...);
 
-  
+
     sem_wait(&req->sem);
 
     return req->buffer;
@@ -904,7 +932,7 @@ void execute_move_in(char *registroDatos)
         int disponible = dir.limite_segmento - dir.desplazamiento;
         int chunk = (restante < disponible) ? restante : disponible;
 
-     
+
         void *data = pedir_lectura_memoria(
             dir.memory_stick_id,
             dir.dir_fisica,

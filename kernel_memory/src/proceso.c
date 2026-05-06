@@ -1,6 +1,6 @@
 #include "proceso.h"
 
-t_proceso* crear_proceso(int pid,char* archivo){
+t_proceso* crear_proceso(int pid,char* archivo,int tam){
     t_proceso* proc = malloc(sizeof(t_proceso));
     if(!proc){
         log_error(mem_logger,"no ha memoria disponible para crear mallc proc");
@@ -8,12 +8,12 @@ t_proceso* crear_proceso(int pid,char* archivo){
     }
     proc->PID = pid;
     
-    proc->path_archivo = malloc(sizeof(char)*strlen(archivo)+1);
+    proc->path_archivo = malloc(tam);
     if(!proc->path_archivo){
         log_error(mem_logger,"no ha memoria disponible para crear mallc procpath");
         abort(); 
     }
-    strcpy(archivo,proc->path_archivo);
+    strcpy(proc->path_archivo,archivo);
 
     proc->tabla_segmento = list_create();
 

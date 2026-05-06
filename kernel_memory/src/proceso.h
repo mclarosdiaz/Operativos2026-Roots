@@ -9,7 +9,7 @@ typedef struct
 } t_proceso;
 
 //@brief crea la estructura del segmento genera un error
-t_proceso* crear_proceso(int pid,char* archivo);
+t_proceso* crear_proceso(int pid,char* archivo,int tam);
 //@brief crea la estructura del segmento genera un error
 t_registrosProcesos* crear_registroProceso();
 //@warning free el proceso borra el objeto y todas sus atributos 

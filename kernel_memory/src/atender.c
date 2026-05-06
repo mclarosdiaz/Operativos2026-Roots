@@ -12,8 +12,9 @@ pthread_mutex_t mutex_memoria_total;
 int MEMORIA_TOTAL;
 int FD_KS;
 
-bool hay_espacio_total(int tamanio_segmento){
-    return (MEMORIA_TOTAL - tamanio_segmento)>=0;
+bool hay_espacio_total(int tamanio_segmento)
+{
+    return (MEMORIA_TOTAL - tamanio_segmento) >= 0;
 }
 
 void notificar_puertos_a_cpu(int fd_cpu)
@@ -95,14 +96,18 @@ void manejar_CPU(int fd_cpu)
 
         switch (paquete_in->cod_op)
         {
-        case CONTEXTO:{
+        case CONTEXTO:
+        {
             int des = 0;
-            int pid = *(int*)extraer_paquete(paquete_in, &des, sizeof(int));
-            log_info(mem_logger, "listsize{%d}\n", list_size(lista_procesos_memoria));
-            hay un error aca
-            t_proceso* proceso = buscar_proceso(lista_procesos_memoria, pid);
-            log_info(mem_logger, "Proceso{pid:%d, path:%s}\n", 
-                proceso->path_archivo,proceso->PID); 
+            int pid = *(int *)extraer_paquete(paquete_in, &des, sizeof(int));
+            log_info(mem_logger, "listsize{%d}", list_size(lista_procesos_memoria));
+            // hay un error aca
+            t_proceso *proceso = buscar_proceso(lista_procesos_memoria, pid);
+            if (proceso == NULL)
+            {
+                log_warning(mem_logger, "Proceso es vacio");
+            }
+            log_info(mem_logger, "Proceso{pid:%d, path:%s}", proceso->PID, proceso->path_archivo);
 
             log_info(mem_logger, "Enviando contexto de pid %d a  CPU", pid);
 
@@ -112,13 +117,14 @@ void manejar_CPU(int fd_cpu)
             enviar_paquete(paquete, fd_cpu);
             eliminar_paquete(paquete);
             break;
-            }
-        case INSTRUCCION:{
+        }
+        case INSTRUCCION:
+        {
             int des = 0;
-            int pid = *(int*)extraer_paquete(paquete_in, &des, sizeof(int));
-            int pc = *(int*)extraer_paquete(paquete_in, &des, sizeof(int));
-            char* aux_buff= devolver_instruccion(pid,pc);
-            
+            int pid = *(int *)extraer_paquete(paquete_in, &des, sizeof(int));
+            int pc = *(int *)extraer_paquete(paquete_in, &des, sizeof(int));
+            char *aux_buff = devolver_instruccion(pid, pc);
+
             t_paquete *paquete = crear_paquete(INSTRUCCION);
             size_t longtud = strlen(aux_buff);
             agregar_a_paquete(paquete, &longtud, sizeof(int));
@@ -240,15 +246,17 @@ void manejar_kernel_scheduler(int fd_ks)
         {
         case NUEVO:
         {
+            log_warning(mem_logger, "ME LLEGO NUEVO PROCESO");
             int desplazamiento = 0;
             int pid = *(int *)extraer_paquete(paquete_in, &desplazamiento, sizeof(int));
             int leng = *(int *)extraer_paquete(paquete_in, &desplazamiento, sizeof(int)); // ya viene con +1
-            char *proc_path = (char *)extraer_paquete(paquete_in, &desplazamiento, sizeof(leng));
-            t_proceso *proc = crear_proceso(pid, proc_path); // if (!proc){/**/} // adentro crear proceso
+            char *proc_path = (char *)extraer_paquete(paquete_in, &desplazamiento, leng);
+            log_warning(mem_logger, "El path del proc es %s", proc_path);
+            t_proceso *proc = crear_proceso(pid, proc_path, leng); // if (!proc){/**/} // adentro crear proceso
 
-            pthread_mutex_lock(&lista_procesos_memoria);
+            pthread_mutex_lock(&mutex_lista_procesos_memoria);
             list_add(lista_procesos_memoria, proc);
-            pthread_mutex_unlock(&lista_procesos_memoria);
+            pthread_mutex_unlock(&mutex_lista_procesos_memoria);
 
             free(proc_path);
             break;
@@ -259,15 +267,19 @@ void manejar_kernel_scheduler(int fd_ks)
             int desplazamiento = 0;
             int pid = *(int *)extraer_paquete(paquete_in, &desplazamiento, sizeof(int));
             int tamanio = *(int *)extraer_paquete(paquete_in, &desplazamiento, sizeof(int));
-            t_hueco* hueco = buscar_hueco(tamanio);
-            if (!hueco) {
-                if (hay_espacio_total(tamanio)) {
-                    //solicitar_compactacion();
+            t_hueco *hueco = buscar_hueco(tamanio);
+            if (!hueco)
+            {
+                if (hay_espacio_total(tamanio))
+                {
+                    // solicitar_compactacion();
                     exit(1);
-                    //RETRY;
+                    // RETRY;
                     break;
-                }else{
-                    //return ERROR;
+                }
+                else
+                {
+                    // return ERROR;
                     exit(1);
                 }
             }
@@ -275,8 +287,8 @@ void manejar_kernel_scheduler(int fd_ks)
 
             t_segmento *segmento = crear_segmento(hueco->inicio, tamanio);
 
-            t_proceso* p = buscar_proceso(lista_procesos_memoria, pid);
-            add_segmento_a(p,segmento);
+            t_proceso *p = buscar_proceso(lista_procesos_memoria, pid);
+            add_segmento_a(p, segmento);
 
             break;
         }
@@ -323,7 +335,6 @@ void manejar_SWAP(int fd_swp)
 
     close(FD_SWAP);
 }
-
 
 void *atender_clientes(void *arg)
 {
@@ -398,39 +409,40 @@ void *aceptar_conexiones(void *arg)
     }
 }
 
+char *devolver_instruccion(int pid, int pc)
+{
 
-char* devolver_instruccion(int pid, int pc) {
-
-
-    t_proceso* proceso = buscar_proceso(lista_procesos_memoria, pid);
-    if (!proceso) {
+    t_proceso *proceso = buscar_proceso(lista_procesos_memoria, pid);
+    if (!proceso)
+    {
         log_error(mem_logger, "PID %d no encontrado", pid);
         return NULL;
     }
-
-
-    FILE* f = fopen(proceso->path_archivo, "r");
-    if (!f) {
+    char* pathDelArchivo=armar_path_completo("/home/utnso/tp-2026-1c-Roots/pruebas",proceso->path_archivo);
+    FILE *f = fopen(pathDelArchivo, "r");
+    if (!f)
+    {
         log_error(mem_logger, "Error abriendo archivo para PID %d", pid);
         return NULL;
     }
 
-
-    char* buffer = NULL;
+    char *buffer = NULL;
     size_t len = 0;
     int cont_linea = 0;
 
-    while (getline(&buffer, &len, f) != -1) {
+    while (getline(&buffer, &len, f) != -1)
+    {
 
-        if (cont_linea == pc) {
-            char* instruccion = strdup(buffer);
+        if (cont_linea == pc)
+        {
+            char *instruccion = strdup(buffer);
 
-            instruccion[strcspn(instruccion, "\n")] = '\0'; //esot lo puso gpt para sacr el salto de ln
+            instruccion[strcspn(instruccion, "\n")] = '\0'; // esot lo puso gpt para sacr el salto de ln
 
             free(buffer);
             fclose(f);
 
-            log_info(mem_logger, "## PID: %d - Obtener instrucción: %d - %s",pid, pc, instruccion);
+            log_info(mem_logger, "## PID: %d - Obtener instrucción: %d - %s", pid, pc, instruccion);
 
             return instruccion;
         }
@@ -439,13 +451,10 @@ char* devolver_instruccion(int pid, int pc) {
     }
 
     log_error(mem_logger, "PC %d fuera de rango para PID %d", pc, pid);
-    //enviar o envio null
+    // enviar o envio null
 
     free(buffer);
     fclose(f);
 
-
     return NULL;
 }
-
-

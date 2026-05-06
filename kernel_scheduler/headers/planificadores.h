@@ -8,4 +8,5 @@ void plani_corto();
 void plani_medio();
 void planificar();
 
+
 #endif
