@@ -585,7 +585,7 @@ void decode(char *instruccion)
     {
         t_paquete *paquete = crear_paquete(EXIT);
         int hola = 1;
-        agregar_a_paquete(paquete, &hola, sizeof(int));
+        agregar_a_paquete(paquete, &PID, sizeof(int));
         enviar_paquete(paquete, fd_kernel_scheduler);
         eliminar_paquete(paquete);
         log_info(cpu_log, "## PID: %d - Ejecutando: %s fd:%d", PID, token,fd_kernel_scheduler);

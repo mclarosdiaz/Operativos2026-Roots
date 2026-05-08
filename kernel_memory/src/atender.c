@@ -422,7 +422,7 @@ char *devolver_instruccion(int pid, int pc)
     FILE *f = fopen(pathDelArchivo, "r");
     if (!f)
     {
-        log_error(mem_logger, "Error abriendo archivo para PID %d", pid);
+        log_error(mem_logger, "Error abriendo archivo para PID %d con %s", pid,pathDelArchivo);
         return NULL;
     }
 
