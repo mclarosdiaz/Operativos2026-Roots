@@ -1,19 +1,22 @@
 #include "proceso.h"
 
-t_proceso* crear_proceso(int pid,char* archivo,int tam){
-    t_proceso* proc = malloc(sizeof(t_proceso));
-    if(!proc){
-        log_error(mem_logger,"no ha memoria disponible para crear mallc proc");
-        abort(); 
+t_proceso *crear_proceso(int pid, char *archivo, int tam)
+{
+    t_proceso *proc = malloc(sizeof(t_proceso));
+    if (!proc)
+    {
+        log_error(mem_logger, "no ha memoria disponible para crear mallc proc");
+        abort();
     }
     proc->PID = pid;
-    
+
     proc->path_archivo = malloc(tam);
-    if(!proc->path_archivo){
-        log_error(mem_logger,"no ha memoria disponible para crear mallc procpath");
-        abort(); 
+    if (!proc->path_archivo)
+    {
+        log_error(mem_logger, "no ha memoria disponible para crear mallc procpath");
+        abort();
     }
-    strcpy(proc->path_archivo,archivo);
+    strcpy(proc->path_archivo, archivo);
 
     proc->tabla_segmento = list_create();
 
@@ -22,49 +25,55 @@ t_proceso* crear_proceso(int pid,char* archivo,int tam){
     return proc;
 }
 
-
-t_proceso* buscar_proceso(t_list* lista_proc, int id_proc){
-    for (int i = 0; i <list_size(lista_proc); i++)
+t_proceso *buscar_proceso(t_list *lista_proc, int id_proc)
+{
+    for (int i = 0; i < list_size(lista_proc); i++)
     {
-        t_proceso* e = list_get(lista_proc,i);
-        if(e->PID == id_proc){
+        t_proceso *e = list_get(lista_proc, i);
+        if (e->PID == id_proc)
+        {
             return e;
         }
     }
     return NULL;
 }
-t_registrosProcesos* crear_registroProceso(){
-    t_registrosProcesos* regx = malloc(sizeof(t_registrosProcesos));
-    if(!regx){
-        log_error(mem_logger,"no ha memoria disponible para crear mallc regx");
-        abort(); 
-    } 
-    regx->ax  = 0;
-    regx->bx  = 0;
-    regx->cx  = 0;
-    regx->dx  = 0;
-    regx->eax  = 0;
-    regx->ebx  = 0;
-    regx->ecx  = 0;
-    regx->edx  = 0;
-    regx->SI  = 0;
-    regx->DI  = 0;
+t_registrosProcesos *crear_registroProceso()
+{
+    t_registrosProcesos *regx = malloc(sizeof(t_registrosProcesos));
+    if (!regx)
+    {
+        log_error(mem_logger, "no ha memoria disponible para crear mallc regx");
+        abort();
+    }
+    regx->ax = 0;
+    regx->bx = 0;
+    regx->cx = 0;
+    regx->dx = 0;
+    regx->eax = 0;
+    regx->ebx = 0;
+    regx->ecx = 0;
+    regx->edx = 0;
+    regx->SI = 0;
+    regx->DI = 0;
+    regx->pc = 0;
     return regx;
 }
 
-void add_segmento_a(t_proceso* proceso,t_segmento* segmento){
+void add_segmento_a(t_proceso *proceso, t_segmento *segmento)
+{
     int numero_segmento = list_size(proceso->tabla_segmento);
-    t_entrada_segmento* entrada = crear_entrada_segmento(numero_segmento,segmento);
-    list_add(proceso->tabla_segmento,entrada);
+    t_entrada_segmento *entrada = crear_entrada_segmento(numero_segmento, segmento);
+    list_add(proceso->tabla_segmento, entrada);
 }
 
-void libera_segmento(int pid, int id_seg,t_list* lista_proc) {
-    t_proceso* p = buscar_proceso(lista_proc,pid);
+void libera_segmento(int pid, int id_seg, t_list *lista_proc)
+{
+    t_proceso *p = buscar_proceso(lista_proc, pid);
 
-    t_entrada_segmento* entrada = buscar_segmento(p->tabla_segmento, id_seg);
+    t_entrada_segmento *entrada = buscar_segmento(p->tabla_segmento, id_seg);
 
     // Crear hueco nuevo
-    t_hueco* nuevo = crear_hueco(entrada->segmento->base,entrada->segmento->tamanio);
+    t_hueco *nuevo = crear_hueco(entrada->segmento->base, entrada->segmento->tamanio);
 
     pthread_mutex_lock(&mutex_lista_huecos);
     list_add(lista_huecos, nuevo);

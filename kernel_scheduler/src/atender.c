@@ -141,14 +141,17 @@ void *atender_cpu(void *arg)
         }
         case SLEEP:
         {
-            int tiempo = deserializar_int(paquete);
-
+            log_info(kernel_log,"Me llego una IO");
+            int des=0;
+            int tiempo = *(int *)extraer_paquete(paquete,&des,sizeof(int));
+            log_info(kernel_log,"tiempo es %d",tiempo);
             t_pedido *pedido2 = malloc(sizeof(t_pedido));
             pedido2->pid = conexion->procesoEjecutando;
             pedido2->tamanio = 0;
             pedido2->dir_log = 0;
 
             t_paquete *paquete_io = crear_paquete(SLEEP);
+            agregar_a_paquete(paquete_io,&pedido2->pid,sizeof(int));
             agregar_a_paquete(paquete_io, &tiempo, sizeof(int));
             pthread_mutex_lock(&mutex_lista_io);
             for (int i = 0; i < list_size(ios_conectadas); i++)
@@ -157,15 +160,19 @@ void *atender_cpu(void *arg)
                 pthread_mutex_unlock(&mutex_lista_io);
                 if (io->tipo == 1)
                 {
+                   
                     if (io->libre)
                     {
                         pthread_mutex_lock(&mutex_lista_proceso);
+                 
                         for (int j = 0; j < list_size(lista_procesos); j++)
                         {
                             t_proceso *procesoBloquear = list_get(lista_procesos, j);
+                       
                             pthread_mutex_unlock(&mutex_lista_proceso);
                             if (procesoBloquear->pid == conexion->procesoEjecutando)
                             {
+                          
                                 enviar_paquete(paquete_io, io->fd_io);
                                 eliminar_paquete(paquete_io);
 

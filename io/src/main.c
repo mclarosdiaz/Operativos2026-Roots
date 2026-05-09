@@ -112,6 +112,7 @@ void* atender_kernel(void* arg){
                 funcion_stdout(fd_kernel,paquete);
                 break;
             case SLEEP:
+                log_warning(io_log,"eh");
                 funcion_sleep(fd_kernel,paquete);
                 break;
             default:
@@ -218,7 +219,7 @@ void funcion_sleep(int fd_kernel, t_paquete* paquete){
 
     int* tiempo_ptr = extraer_paquete(paquete, &desplazamiento, sizeof(int));
     int tiempo_ms = *tiempo_ptr;
-    free(tiempo_ptr);
+    //free(tiempo_ptr);
 
     log_info(io_log, "## PID: %d - Inicio de IO", pid);
     log_info(io_log, "## PID: %d - Haciendo sleep por %d milisegundos.", pid, tiempo_ms);

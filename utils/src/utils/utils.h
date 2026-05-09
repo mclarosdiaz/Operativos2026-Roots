@@ -71,6 +71,7 @@ typedef enum
 
 typedef struct
 {
+    uint32_t pc;
     uint8_t ax;
     uint8_t bx;
     uint8_t cx;

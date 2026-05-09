@@ -21,7 +21,15 @@ int main(int argc, char* argv[]) {
     inicializar_kernel(config);
 
     t_proceso* proceso_inicial = crear_proceso(archivo_procesoInicial); // tengo q agrgear el tamaño como parametro
+    
+    pthread_mutex_lock(&mutex_cola_new);
     queue_push(cola_new, proceso_inicial);
+    pthread_mutex_unlock(&mutex_cola_new);
+    
+    pthread_mutex_lock(&mutex_lista_proceso);
+    list_add(lista_procesos,proceso_inicial);
+    pthread_mutex_unlock(&mutex_lista_proceso);
+    
     sem_post(&sem_new);
     
     fd_memoria = crear_conexion(IP_MEMORIA, PUERTO_MEMORIA);

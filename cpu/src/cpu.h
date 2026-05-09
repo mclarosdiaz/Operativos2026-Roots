@@ -82,3 +82,4 @@ void syscall_sleep(char *tiempo);
 void syscall_stdout(char *registroDirLogica, char *registroTam);
 void syscall_stdin(char * registroDirLogica,char* registroTam);
 void syscall_init_proc(char *archivo_de_intrucciones,char* prioridad);
+void RegistroEsPc(char* operador);
