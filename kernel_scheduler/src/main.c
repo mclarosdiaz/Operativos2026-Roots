@@ -20,7 +20,7 @@ int main(int argc, char* argv[]) {
 
     inicializar_kernel(config);
 
-    t_proceso* proceso_inicial = crear_proceso(archivo_procesoInicial); // tengo q agrgear el tamaño como parametro
+    t_proceso* proceso_inicial = crear_proceso(archivo_procesoInicial);
     
     pthread_mutex_lock(&mutex_cola_new);
     queue_push(cola_new, proceso_inicial);
@@ -37,6 +37,7 @@ int main(int argc, char* argv[]) {
         log_error(kernel_log, "No se pudo conectar con Kernel Memory");
         exit(EXIT_FAILURE);
     }
+    
     t_paquete *paquete = crear_paquete(KERNEL_SCHEDULER);
     int hola = 1;
     agregar_a_paquete(paquete, &hola, sizeof(int));
