@@ -66,7 +66,8 @@ typedef enum
     ACTUALIZAR_CONTEXTO,
     INSTRUCCION,
     SEG_FAULT,
-    SEGMENTO_NUEVO_REVISAR
+    SEGMENTO_NUEVO_REVISAR,
+    SIGO
 }op_code;
 
 typedef struct

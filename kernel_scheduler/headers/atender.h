@@ -84,5 +84,6 @@ void mandar_tamanio_a_io(t_proceso *, int , int, int );
 void enviar_stdin_a_memoria(t_paquete*, t_pedido*);
 void mandar_info_mem( int, int, int , int);
 void enviar_stdout_a_io(t_paquete*, t_io*);
+void enviar_sigo_a_cpu(t_cpu* conexion);
 
 #endif

@@ -20,6 +20,7 @@ sem_t sem_puertos;
 sem_t sem_interrupcion;
 sem_t sem_instruccion;
 sem_t sem_contexto;
+sem_t sem_sigo;
 
 pthread_t hilo_kernel_scheduler;
 pthread_t hilo_kernel_memory;

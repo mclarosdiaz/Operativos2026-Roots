@@ -117,6 +117,7 @@ void inicializar_cpu(char *config)
     sem_init(&sem_interrupcion, 0, 0);
     sem_init(&sem_contexto, 0, 0);
     sem_init(&sem_instruccion, 0, 0);
+    sem_init(&sem_sigo,0,0);
     log_info(cpu_log, "CPU INICIALIZADO CORRECTAMENTE");
 }
 void inicializar_config(char *config)
@@ -214,6 +215,12 @@ void *atender_kernel_scheduler(void *arg)
             sem_post(&sem_interrupcion);
             break;
         }
+        case SIGO:
+        {
+            log_info(cpu_log,"kernel me envio si sigo o no");
+            sem_post(&sem_sigo);
+            break;
+        }
         case -1:
         {
             log_error(cpu_log, "DESCONEXIÓN DE KERNEL SCHEDULER");
@@ -299,6 +306,7 @@ void *atender_kernel_memory(void *arg)
             sem_post(&sem_instruccion);
             break;
         }
+       
         case -1:
             log_error(cpu_log, "DESCONEXIÓN DE KERNEL MEMORY");
             control_key = 0;
@@ -391,12 +399,12 @@ void check_interrupt()
             log_error(cpu_log, "NO RECONOZCO EL TIPO DE INTERRUPCION");
             exit(EXIT_FAILURE);
         }
-        agregar_a_paquete(paquete, PID, sizeof(int));
+        agregar_a_paquete(paquete, &anteriorPid, sizeof(int));
         enviar_paquete(paquete, fd_kernel_scheduler);
         eliminar_paquete(paquete);
 
         t_paquete *paqueteMemory = crear_paquete(ACTUALIZAR_CONTEXTO);
-        agregar_a_paquete(paqueteMemory, &PID, sizeof(int));
+        agregar_a_paquete(paqueteMemory, &anteriorPid, sizeof(int));
         //agregar_a_paquete(paqueteMemory, &PC, sizeof(int));
         r->pc=PC;
         agregar_a_paquete(paqueteMemory, r, sizeof(t_registrosProcesos));
@@ -508,6 +516,7 @@ void decode(char *instruccion)
         log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
         // free(nombre);
         PC++;
+        
     }
     else if (strcmp(token, "MUTEX_LOCK") == 0)
     {
@@ -516,6 +525,7 @@ void decode(char *instruccion)
         log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
         // free(nombre);
         PC++;
+        sem_wait(&sem_sigo);
     }
     else if (strcmp(token, "MUTEX_UNLOCK") == 0)
     {
@@ -534,6 +544,7 @@ void decode(char *instruccion)
         // free(idSegmento);
         // free(tam);
         PC++;
+        sem_wait(&sem_sigo);
     }
     else if (strcmp(token, "MEM_FREE") == 0)
     {
@@ -571,8 +582,11 @@ void decode(char *instruccion)
     }
     else if (strcmp(token, "INIT_PROC") == 0)
     {
+        log_info(cpu_log,"soy 574");
         char *archivoInstrucciones = strtok(NULL, " ");
+        log_info(cpu_log,"soy 576");
         char *prioridad = strtok(NULL, " ");
+        log_info(cpu_log,"soy 578");
         syscall_init_proc(archivoInstrucciones, prioridad);
         log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
        

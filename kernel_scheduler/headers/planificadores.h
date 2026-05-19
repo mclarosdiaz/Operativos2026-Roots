@@ -2,11 +2,14 @@
 #define PLANIFICADORES_H
 
 #include "main.h"
+#include "../headers/atender.h"
 
 void plani_largo();
 void plani_corto();
 void plani_medio();
-void planificar();
+void planificar_largo();
+void planificar_corto();
+void planificar_medio();
 void enviar_proceso_a_memoria(t_proceso*);
 
 

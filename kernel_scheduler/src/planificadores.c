@@ -3,6 +3,7 @@
 
 void plani_largo()
 {
+    log_warning(kernel_log,"estoy esperando nuevo proceso de la cola de new");
     sem_wait(&sem_new);
     log_warning(kernel_log, "pase el sem new");
     if (!queue_is_empty(cola_new))
@@ -41,15 +42,29 @@ void plani_medio()
 {
 }
 
-void planificar()
+void planificar_largo()
 {
-    plani_largo();
     while (1)
     {
-        /*tODO CUANDO EL COLA DE NEW ESTE VACIO VA A TRABAR
-        LA EJECUCION DEL PLANIFICADOR REVISAR !!!*/
+        plani_largo();
+    }
+}
+
+// void planificar_medio()
+// {
+//     while (1)
+//     {
+//         // plani_medio();
+//     }
+// }
+
+
+void planificar_corto()
+{
+    while (1)
+    {
         plani_corto();
-        // plani_medio();
+
     }
 }
 
@@ -63,4 +78,4 @@ void enviar_proceso_a_memoria(t_proceso *proceso)
     enviar_paquete(paquete,fd_memoria);
     eliminar_paquete(paquete);
     log_info(kernel_log,"Envie paquete NUEVO a memoria");
-}//
+}

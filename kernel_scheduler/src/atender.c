@@ -211,6 +211,13 @@ void *atender_cpu(void *arg)
             t_mutex *mutex = malloc(sizeof(t_mutex));
             int desplazamiento0 = 0;
             mutex->nombre = deserializar_char(paquete, &desplazamiento0);
+            /*for(int i1=0 ; i1< list_size(mutex_creados); i1++){
+                t_mutex* pruebaMutex = list_get(mutex_creados, i1);
+                if(pruebaMutex->nombre == mutex->nombre){
+                    log_error(kernel_log, "No se puede crear un mutex ya existente");
+                    break;
+                }
+            }*/
             mutex->ocupado = false;
             mutex->pid_duenio = -1;
             mutex->cola_espera = queue_create();
@@ -239,6 +246,7 @@ void *atender_cpu(void *arg)
                             nuevoMutex->ocupado = true;
                             nuevoMutex->pid_duenio = conexion->procesoEjecutando;
                             log_info(kernel_log, "Proceso %d tomo el mutex", conexion->procesoEjecutando);
+                            enviar_sigo_a_cpu(conexion);
                         }
                         else
                         {
@@ -248,12 +256,17 @@ void *atender_cpu(void *arg)
                             {
                                 t_proceso *proceso = list_get(lista_procesos, i);
                                 pthread_mutex_unlock(&mutex_lista_proceso);
+                                log_warning(kernel_log, "estoy antes del if de comparacion");
+                                log_info(kernel_log," lista tiene %d",list_size(lista_procesos));
+                                log_info(kernel_log," proceso pid es %d vs proceso ejecutando %d",proceso->pid,conexion->procesoEjecutando);
                                 if (proceso->pid == conexion->procesoEjecutando)
                                 {
+                                    log_warning(kernel_log, "entre al if");
                                     mandar_desalojo_por_ausencia_mutex(conexion);
-
+                                    log_warning(kernel_log, "mande paquete de desalojo por mutexocupado");
+                                    enviar_sigo_a_cpu(conexion);
                                     sem_wait(&conexion->desalojo_mutex);
-
+                                    log_warning(kernel_log,"pase sem de desalojo mutex");
                                     queue_push(nuevoMutex->cola_espera, proceso);
 
                                     pthread_mutex_lock(&mutex_cola_exec);
@@ -266,6 +279,8 @@ void *atender_cpu(void *arg)
                                     pthread_mutex_unlock(&mutex_cola_block);
 
                                     log_info(kernel_log, "Pase de exec a block");
+
+                                    
                                     break;
                                 }
                             }
@@ -274,6 +289,7 @@ void *atender_cpu(void *arg)
                                 pthread_mutex_unlock(&mutex_lista_proceso);
                             }
                         }
+                        
                         break;
                     }
                 }
@@ -335,6 +351,7 @@ void *atender_cpu(void *arg)
                 log_warning(kernel_log, "Mutex %s no existe", mutexALiberar);
             }
             free(mutexALiberar);
+        
             break;
         }
         case MUTEX_OCUPADO:
@@ -393,6 +410,7 @@ void *atender_cpu(void *arg)
         }
         case INIT_PROC:
         {
+            log_info(kernel_log,"me llego init proc");
             int desplazamiento = 0;
             char *path = NULL;
             int prioridad = 0;
@@ -417,10 +435,11 @@ void *atender_cpu(void *arg)
             log_info(kernel_log, "Cree proceso %d con prioridad %d", proceso->pid, proceso->prioridad);
 
             t_paquete *paqueteMem = crear_paquete(NUEVO);
-            agregar_a_paquete(paquete, &proceso->pid, sizeof(int));
+            agregar_a_paquete(paqueteMem, &proceso->pid, sizeof(int));
             int tamanio2 = strlen(proceso->path_archivo) + 1;
-            agregar_a_paquete(paquete, &tamanio, sizeof(int)); // AVISO A MEMORIA, mando PID y PATH
-            agregar_a_paquete(paquete, proceso->path_archivo, tamanio2);
+            agregar_a_paquete(paqueteMem, &tamanio2, sizeof(int)); // AVISO A MEMORIA, mando PID y PATH
+            agregar_a_paquete(paqueteMem, proceso->path_archivo, tamanio2);
+            enviar_paquete(paqueteMem,fd_memoria);
             log_info(kernel_log, "Mande aviso de pid %d a memoria", proceso->pid);
             break;
         }
@@ -433,9 +452,18 @@ void *atender_cpu(void *arg)
             pthread_mutex_unlock(&mutex_cola_exec);
             if (procesoN == NULL)
             {
-                log_error(kernel_log, "PROCESO ES NUL");
+                log_error(kernel_log, "PROCESO ES NULL");
             }
             finalizar_proceso(procesoN, "FINALIZO PROCESO");
+
+            pthread_mutex_lock(&mutex_lista_proceso);
+            if(!list_remove_element(lista_procesos, procesoN))
+            {
+                log_error(kernel_log,"NO se pudo remover el proceso de la lista de procesos");
+            }
+            pthread_mutex_unlock(&mutex_lista_proceso);
+
+            conexion->esta_ocupada = false;
             break;
         }
         case BSOD:
@@ -934,7 +962,7 @@ t_proceso *sacar_proceso_por_pid(int pid_buscado, t_queue *cola)
         {
             procesoFinal = proceso;
             list_remove_element(cola->elements, procesoFinal);
-            log_info(kernel_log, "elimine pid %d de la cola %s", proceso->pid, cola);
+            log_info(kernel_log, "elimine pid %d de la cola %d", proceso->pid,proceso->estado);
             break;
         }
     }
@@ -951,6 +979,7 @@ void mandar_desalojo_por_ausencia_mutex(t_cpu *cpu)
     int valor = 1;
     agregar_a_paquete(paquete, &valor, sizeof(int));
     enviar_paquete(paquete, cpu->fd_cpu);
+    log_warning(kernel_log,"envie paquete de mutex ocupado");
     eliminar_paquete(paquete);
 }
 
@@ -1039,4 +1068,12 @@ void enviar_stdout_a_io(t_paquete *paquete_memoria, t_io *io)
 
     enviar_paquete(paquete_io, io->fd_io);
     eliminar_paquete(paquete_io);
+}
+
+void enviar_sigo_a_cpu(t_cpu* conexion){
+    t_paquete* paqueteMutex = crear_paquete(SIGO);
+    int uno = 1;
+    agregar_a_paquete(paqueteMutex, &uno, sizeof(int));
+    enviar_paquete(paqueteMutex, conexion->fd_cpu);
+    eliminar_paquete(paqueteMutex);
 }

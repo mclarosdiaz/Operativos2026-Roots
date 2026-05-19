@@ -69,10 +69,15 @@ int main(int argc, char* argv[]) {
     }
     pthread_detach(hilo_memoria);
 
-    pthread_t hilo_plani;
-    pthread_create(&hilo_plani, NULL, (void*) planificar, NULL);
-    pthread_join(hilo_plani,NULL);
+    pthread_t hilo_planiL;
+    pthread_create(&hilo_planiL, NULL, (void*) planificar_largo, NULL);
+    pthread_detach(hilo_planiL);
     
+    //pthread_t hilo_planiM;
+
+    pthread_t hilo_planiC;
+    pthread_create(&hilo_planiC, NULL, (void*) planificar_corto, NULL);
+    pthread_join(hilo_planiC,NULL);
     
     return 0;
 }

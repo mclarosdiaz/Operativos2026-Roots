@@ -54,6 +54,7 @@ extern sem_t sem_ready;
 
 extern pthread_t hilo_aceptador;
 extern pthread_t hilo_memoria;
-extern pthread_t hilo_plani;
+extern pthread_t hilo_planiL;
+extern pthread_t hilo_planiC;
 
 #endif 

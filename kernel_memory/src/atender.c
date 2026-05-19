@@ -102,10 +102,11 @@ void manejar_CPU(int fd_cpu)
             int pid = *(int *)extraer_paquete(paquete_in, &des, sizeof(int));
             log_info(mem_logger, "listsize{%d}", list_size(lista_procesos_memoria));
             // hay un error aca
+            
             t_proceso *proceso = buscar_proceso(lista_procesos_memoria, pid);
             if (proceso == NULL)
             {
-                log_warning(mem_logger, "Proceso es vacio");
+                log_warning(mem_logger, "Proceso no encontrado");
             }
             log_info(mem_logger, "Proceso{pid:%d, path:%s}", proceso->PID, proceso->path_archivo);
 
@@ -227,7 +228,7 @@ void manejar_memory_stick(int fd_ms)
     free(ms);
     close(fd_ms);
 }
-void manejar_kernel_scheduler(int fd_ks)
+ void manejar_kernel_scheduler(int fd_ks)
 {
     FD_KS = fd_ks;
     log_info(mem_logger, "KS conectada fd=%d", FD_KS);
@@ -292,8 +293,13 @@ void manejar_kernel_scheduler(int fd_ks)
 
             break;
         }
+        case FINALIZAR_PROCESO: //TERMINAR CASE
+        {
+            log_info(mem_logger, "##finalizo proceso %d",paquete_in->cod_op);
+            break;
+        }
         default:
-            log_warning(mem_logger, "Op desconocida de KS");
+            log_warning(mem_logger, "Op desconocida de KS %d",paquete_in->cod_op);
             break;
         }
 

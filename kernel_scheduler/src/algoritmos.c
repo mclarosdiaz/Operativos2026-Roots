@@ -8,6 +8,7 @@ void FIFO(t_cpu* cpu){
         log_warning(kernel_log,"ENTRE en el IF");
         pthread_mutex_lock(&mutex_cola_ready);
         t_proceso* proceso = queue_pop(cola_ready);
+        log_warning(kernel_log, "pid de proceso = %d", proceso->pid);
         pthread_mutex_unlock(&mutex_cola_ready);
         log_warning(kernel_log,"PASE EL MUTEX ");
 
@@ -16,6 +17,9 @@ void FIFO(t_cpu* cpu){
         pthread_mutex_lock(&mutex_cola_exec);
         queue_push(cola_exec, proceso);
         pthread_mutex_unlock(&mutex_cola_exec);
+    } else 
+    {
+        sem_post(&sem_ready);
     }
     return;
 }
@@ -46,14 +50,14 @@ void mandar_proceso_a_cpu(t_proceso* proceso, t_cpu* cpu){
     
     int pid = proceso->pid;
     agregar_a_paquete(paquete, &pid, sizeof(int));
-    enviar_paquete(paquete,cpu->fd_cpu);
-    eliminar_paquete(paquete);
-    log_info(kernel_log,"envie paquete con pid");
 
     cpu->tiempo_ejecutando = time(NULL);
     cpu->esta_ocupada = true;
     proceso->estado = EXEC;
     cpu->procesoEjecutando = proceso->pid;
+    enviar_paquete(paquete,cpu->fd_cpu);
+    eliminar_paquete(paquete);
+    log_info(kernel_log,"envie paquete con pid %d",pid);
 }
 
 void enviar_desalojo_fin_quantum(t_cpu* cpu){
