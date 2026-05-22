@@ -912,8 +912,13 @@ void actualizarTablaDeSegmenetos()
     eliminar_paquete(paquete);
     log_info(cpu_log,"LE SOLICITE A KERNEL MEMORY QUE ME ACTUALICE LA TABLA DE SEGMENTOS DEL PID %d",PID);
 }
-int mmu(int dir_logica, int tamMaxSegmento, t_tabla_segmentos *tabla, t_dir_fisica* out)
+int mmu(int dir_logica, int tamMaxSegmento, t_tabla_segmentos *tabla, t_dir_fisica* out,bool es8bits)
 {
+    int tamanio_operacion=32;// tamanio en bits
+    if(es8bits)
+    {
+        tamanio_operacion=8;
+    }
     int num_segmento = dir_logica / tamMaxSegmento;
     int desplazamiento = dir_logica % tamMaxSegmento;
 
@@ -924,7 +929,7 @@ int mmu(int dir_logica, int tamMaxSegmento, t_tabla_segmentos *tabla, t_dir_fisi
 
     t_segmento seg = tabla->segmentos[num_segmento];
 
-    if(seg.limite<desplazamiento)
+    if(seg.limite<desplazamiento+tamanio_operacion)
     {
         return -1; // SEG_FAULT (se pasa del limite)
     }
@@ -936,6 +941,7 @@ int mmu(int dir_logica, int tamMaxSegmento, t_tabla_segmentos *tabla, t_dir_fisi
 
     return 0;
 }
+execute
 /* void* pedir_lectura_memoria(...)
 {
     int req_id = generar_id();
