@@ -24,6 +24,7 @@ sem_t sem_instruccion;
 sem_t sem_contexto;
 sem_t sem_sigo;
 sem_t sem_tam_max_segmento;
+sem_t sem_pedido_lectura;
 
 pthread_t hilo_kernel_scheduler;
 pthread_t hilo_kernel_memory;
@@ -31,6 +32,7 @@ pthread_t hilo_memory_sticks;
 
 int fds_memorias[20];
 pthread_t hilos_memorias[20];
+
 typedef struct {
     sem_t sem;
     void* buffer;
@@ -38,7 +40,6 @@ typedef struct {
 
 typedef struct {
     int dir_fisica;
-    int memory_stick_id;
     int desplazamiento;
     int limite_segmento;
 } t_dir_fisica;
