@@ -16,11 +16,14 @@ int fd_kernel_memory;
 int fd_memory_sticks;
 int fd_cpu;
 
+t_list* lista_ms;
+
 sem_t sem_puertos;
 sem_t sem_interrupcion;
 sem_t sem_instruccion;
 sem_t sem_contexto;
 sem_t sem_sigo;
+sem_t sem_tam_max_segmento;
 
 pthread_t hilo_kernel_scheduler;
 pthread_t hilo_kernel_memory;
@@ -32,22 +35,31 @@ typedef struct {
     sem_t sem;
     void* buffer;
 } t_request_pendiente;
-typedef struct {
-    int base;
-    int limite;
-    int id_memory_stick;
-} t_segmento;
+
 typedef struct {
     int dir_fisica;
     int memory_stick_id;
     int desplazamiento;
     int limite_segmento;
 } t_dir_fisica;
-
+typedef struct {
+    int base;
+    int limite;
+    int id_memory_stick;
+} t_segmento;
 typedef struct {
     t_segmento* segmentos;
     int cantidad_segmentos;
 } t_tabla_segmentos;
+typedef struct
+{
+    int fd_ms;
+    int ms_id;
+    int dir_inicio;
+    int ms_puerto;
+    int tamanio;
+    int id;
+} t_ms_cliente;
 
 void inicializar_logs();
 void *atender_memory_stick(void *arg);

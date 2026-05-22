@@ -67,7 +67,8 @@ typedef enum
     INSTRUCCION,
     SEG_FAULT,
     SEGMENTO_NUEVO_REVISAR,
-    SIGO
+    SIGO,
+    TABLA_SEGMENTOS
 }op_code;
 
 typedef struct
