@@ -1,4 +1,7 @@
 #include "atender.h"
+#include <commons/collections/list.h>
+#include <commons/log.h>
+#include <stdlib.h>
 
 t_list *lista_memory_stick;
 t_list *lista_cpus;
@@ -17,14 +20,13 @@ bool hay_espacio_total(int tamanio_segmento)
     return (MEMORIA_TOTAL - tamanio_segmento) >= 0;
 }
 
-void notificar_puertos_a_cpu(int fd_cpu)
+void notificar_mss_a_cpu(int fd_cpu)
 {
     t_paquete *paquete = crear_paquete(CPU_MEMORIA_DATA);
     int cantidad = list_size(lista_memory_stick);
     log_info(mem_logger, "Ms hasta ahora = %d", cantidad);
-    agregar_a_paquete(paquete, &cantidad, sizeof(int));
-    int *puertos_ms = malloc(sizeof(int) * cantidad);
-    log_warning(mem_logger, "enviadno info de puertos a nueva cpu");
+    t_ms_cliente *ms_s = malloc(sizeof(t_ms_cliente) * cantidad);
+    log_warning(mem_logger, "enviadno info de ms_s a nueva cpu");
     for (int i = 0; i < cantidad; i++)
     {
         log_warning(mem_logger, "la cantidad de la lista es %d", cantidad);
@@ -34,20 +36,21 @@ void notificar_puertos_a_cpu(int fd_cpu)
             log_error(mem_logger, "ms_aux es NULL en i=%d", i);
             abort();
         }
-        if (ms_aux->ms_puerto == NULL)
+        else if (ms_aux->ms_puerto <= 0)
         {
             log_error(mem_logger, "puerto NULL en i=%d", i);
             continue;
         }
-        puertos_ms[i] = ms_aux->ms_puerto;
+        ms_s[i] = *ms_aux;
     }
     log_warning(mem_logger, "termine envio puertos a nueva cpu");
-    agregar_a_paquete(paquete, puertos_ms, sizeof(int) * cantidad);
+    agregar_a_paquete(paquete, &cantidad, sizeof(int));
+    agregar_a_paquete(paquete, ms_s, sizeof(t_ms_cliente) * cantidad);
     enviar_paquete(paquete, fd_cpu);
     eliminar_paquete(paquete);
-    free(puertos_ms);
+    free(ms_s);
 }
-void notificar_nueva_ms_a_cpus(int puerto_nuevo)
+void notificar_nueva_ms_a_cpus(t_ms_cliente* nueva_ms)
 {
     int cantidad = list_size(lista_cpus);
     log_warning(mem_logger, "envio nueva ms a las cpus");
@@ -60,7 +63,7 @@ void notificar_nueva_ms_a_cpus(int puerto_nuevo)
             abort();
         }
         t_paquete *paquete = crear_paquete(CPU_NUEVA_MS);
-        agregar_a_paquete(paquete, &puerto_nuevo, sizeof(int));
+        agregar_a_paquete(paquete, nueva_ms, sizeof(t_ms_cliente));
         enviar_paquete(paquete, cpu_aux->fd_cpu);
         eliminar_paquete(paquete);
     }
@@ -72,15 +75,13 @@ void manejar_CPU(int fd_cpu)
     t_cpu_cliente *cpu = malloc(sizeof(t_cpu_cliente));
     cpu->fd_cpu = fd_cpu;
 
-    cpu->cpu_id = list_size(lista_cpus); // revisar si manda cpu
+    //cpu->cpu_id = list_size(lista_cpus); // revisar si manda cpu
 
     pthread_mutex_lock(&mutex_lista_cpus);
     list_add(lista_cpus, cpu);
     pthread_mutex_unlock(&mutex_lista_cpus);
 
-    // no estoy seguro como seria con ms entrantes nuevos
-    // pero talvez se pueda reutilizar la funcion
-    notificar_puertos_a_cpu(fd_cpu);
+    notificar_mss_a_cpu(fd_cpu);
 
     log_info(mem_logger, "CPU conectada fd=%d", fd_cpu);
 
@@ -94,8 +95,8 @@ void manejar_CPU(int fd_cpu)
             break;
         }
 
-        switch (paquete_in->cod_op)
-        {
+    switch (paquete_in->cod_op)
+    {
         case CONTEXTO:
         {
             int des = 0;
@@ -136,6 +137,41 @@ void manejar_CPU(int fd_cpu)
             log_info(mem_logger, "Enviando instruccion de pid %d a  CPU", pid);
             break;
         }
+        case TABLA_SEGMENTOS:
+        {
+            int des = 0;
+            int pid = *(int *)extraer_paquete(paquete_in, &des, sizeof(int));
+
+            pthread_mutex_lock(&mutex_lista_procesos_memoria);
+            t_proceso* proc = buscar_proceso(lista_procesos_memoria, pid);
+            pthread_mutex_unlock(&mutex_lista_procesos_memoria);
+
+            if (!proc)
+            {
+                log_error(mem_logger,"ERROR PROC NO ENCONTRADO");
+                abort();
+            }
+            int cantidad_segmentos = list_size(proc->tabla_segmento);
+            t_segmento *ts_s = malloc(sizeof(t_segmento) * cantidad_segmentos);
+            log_warning(mem_logger, "empaquetando segmentos de %d",pid);
+            for (int i = 0; i < cantidad_segmentos; i++)
+            {
+                t_segmento *seg = list_get(proc->tabla_segmento, i);
+                if (seg  == NULL)
+                {
+                    log_error(mem_logger, "seg  es NULL en i=%d", i);
+                    abort();
+                }
+                ts_s[i] = *seg;
+            }
+            t_paquete *paquete = crear_paquete(TABLA_SEGMENTOS);
+            agregar_a_paquete(paquete, &cantidad_segmentos,sizeof(int));
+            agregar_a_paquete(paquete, ts_s,sizeof(t_segmento) * cantidad_segmentos);
+            enviar_paquete(paquete, fd_cpu);
+            eliminar_paquete(paquete);
+            log_info(mem_logger, "Enviando tabla segmento de pid %d a  CPU", pid);
+            break;
+        }
 
         default:
             log_warning(mem_logger, "Op desconocida de CPU");
@@ -157,7 +193,7 @@ void manejar_memory_stick(int fd_ms)
 {
     t_ms_cliente *ms = malloc(sizeof(t_ms_cliente));
     ms->fd_ms = fd_ms;
-    ms->id = list_size(lista_memory_stick);
+    //ms->id = list_size(lista_memory_stick);
 
     log_info(mem_logger, "MS conectada fd=%d", fd_ms);
 
@@ -262,7 +298,7 @@ void manejar_memory_stick(int fd_ms)
             free(proc_path);
             break;
         }
-        case SEGMENTO_NUEVO_REVISAR:
+        case SEGMENTO_NUEVO_EVISAR:
         {
             exit(1);
             int desplazamiento = 0;
