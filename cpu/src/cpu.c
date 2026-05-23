@@ -349,6 +349,7 @@ void *atender_kernel_memory(void *arg)
         eliminar_paquete(paquete);
     }
     close(fd_kernel_memory);
+    
 }
 void int_array_a_string_array(int *array, int cantidad)
 {
@@ -979,6 +980,7 @@ int buscar_fd_ms(int *dir_fisica, int tam_operacion)
             return fds_memorias[ms_aux->id];
         }
     }
+    return 0;
 }
 
 void execute_move_in(char *registroDatos)
