@@ -54,20 +54,45 @@ void inicializar_kernel(char* confg_path){
     pthread_mutex_init(&mutex_lista_proceso, NULL);
     pthread_mutex_init(&mutex_id_io, NULL);
     pthread_mutex_init(&mutex_pid, NULL);
+    pthread_mutex_init(&mutex_lista_mutex, NULL);
     pthread_mutex_init(&mutex_cola_ready, NULL);
     pthread_mutex_init(&mutex_cola_block, NULL);
     pthread_mutex_init(&mutex_cola_new, NULL);
     pthread_mutex_init(&mutex_cola_exec, NULL);
-    pthread_mutex_init(&mutex_lista_mutex, NULL);
     
     cpus_conectadas = list_create();
     ios_conectadas = list_create();
     lista_procesos = list_create();
     mutex_creados = list_create();
 
+    if(strcmp(PLANIFICATION_ALGORITHM, "CMN")==0){
+
+        lista_colasMulti = list_create();
+
+        int prioridad = 0;
+        for(int k=0; sizeof(QUEUES_ALGORITHMS); k++){
+            colas_multiNivel* colaNueva;
+            colaNueva->prioridad = prioridad;
+            pthread_mutex_init(&colaNueva->mutex, NULL);
+            strcpy(colaNueva->algoritmo,QUEUES_ALGORITHMS[prioridad]);
+            colaNueva->cola = queue_create();
+            prioridad++;
+
+            //mutex
+            list_add(pthread_mutex_init(&mutex_cola_ready, NULL);
+    pthread_mutex_init(&mutex_cola_block, NULL);
+    pthread_mutex_init(&mutex_cola_new, NULL);
+    pthread_mutex_init(&mutex_cola_exec, NULL);, colaNueva);
+        }
+    } 
     cola_new = queue_create();
+    cola_exec = queue_create();
     cola_ready = queue_create();
     cola_block = queue_create();
+
+    sem_init(&sem_new, 0, 0);
+    sem_init(&sem_ready, 0, 0);
+    
     
     log_info(kernel_log,"KERNEL INICIALIZADA CORRECTAMENTE");
     return;

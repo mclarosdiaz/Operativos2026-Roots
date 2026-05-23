@@ -7,6 +7,7 @@ extern t_list* cpus_conectadas;
 extern t_list* ios_conectadas;
 extern t_list* lista_procesos;
 extern t_list* mutex_creados;
+extern t_list* lista_colasMulti;
 
 extern t_queue* cola_new;
 extern t_queue* cola_ready;
@@ -16,6 +17,7 @@ extern t_queue* cola_block;
 extern int fd_server;
 extern int fd_memoria;
 extern int memoria_disponible;
+extern int prioridad;
 
 extern char* archivo_config; 
 //extern char* archivo_procesoInicial;
@@ -49,8 +51,12 @@ extern pthread_mutex_t mutex_cola_exec;
 
 
 //extern sem_t sem_espacio_mem;
+extern sem_t sem_new;
+extern sem_t sem_ready;
 
 extern pthread_t hilo_aceptador;
 extern pthread_t hilo_memoria;
+extern pthread_t hilo_planiL;
+extern pthread_t hilo_planiC;
 
 #endif 

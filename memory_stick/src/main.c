@@ -94,7 +94,7 @@ void* atender_cpu(void *arg){
                 break;
             }
             default:
-                log_warning(mem_stick_log, "Operación desconocida de CPU X");
+                log_warning(mem_stick_log, "Operación desconocida de CPU X %d",cod_op);
                 break;
         }
     }

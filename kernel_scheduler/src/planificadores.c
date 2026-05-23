@@ -1,28 +1,83 @@
 #include "../headers/planificadores.h"
 #include "../headers/atender.h"
 
-void plani_largo(){
-    if(!queue_is_empty(cola_new)){
-    pthread_mutex_lock(&mutex_cola_new);
-    t_proceso* proceso = queue_pop(cola_new);
-    pthread_mutex_unlock(&mutex_cola_new);
-    pthread_mutex_lock(&mutex_cola_ready);
-    queue_push(proceso, cola_ready);
-    pthread_mutex_unlock(&mutex_cola_ready);
-    proceso->estado = READY;
+
+void plani_largo()
+{
+    log_warning(kernel_log,"estoy esperando nuevo proceso de la cola de new");
+    sem_wait(&sem_new);
+    log_warning(kernel_log, "pase el sem new");
+    if (!queue_is_empty(cola_new))
+    {
+        t_proceso* proceso0 = queue_peek(cola_new);
+        if(proceso0->pid == 0 ){
+            enviar_proceso_a_memoria(proceso0);
+        }
+        pthread_mutex_lock(&mutex_cola_new);
+        log_warning(kernel_log, "voy a hacer pop");
+        t_proceso *proceso = queue_pop(cola_new);
+        pthread_mutex_unlock(&mutex_cola_new);
+        pthread_mutex_lock(&mutex_cola_ready);
+        queue_push(cola_ready, proceso);
+        pthread_mutex_unlock(&mutex_cola_ready);
+        proceso->estado = READY;
+        sem_post(&sem_ready);
+        log_warning(kernel_log, "NUEVO PROCESO EN READY");
     }
 }
 
-void plani_corto(){
-    for(int i = 0 ; i < list_size(cpus_conectadas); i++){
-        t_cpu* cpu = list_get(cpus_conectadas, i);
-        if(strcmp(PLANIFICATION_ALGORITHM, "FIFO")) FIFO(cpu);
-        if(strcmp(PLANIFICATION_ALGORITHM, "RR")) RR(cpu);
-        //if(strcmp(PLANIFICATION_ALGORITHM, "CMP")) CMP(cpu);
+void plani_corto()
+{
+    for (int i = 0; i < list_size(cpus_conectadas); i++)
+    {
+        t_cpu *cpu = list_get(cpus_conectadas, i);
+        if (strcmp(PLANIFICATION_ALGORITHM, "FIFO") == 0)
+            FIFO(cpu);
+        if (strcmp(PLANIFICATION_ALGORITHM, "RR") == 0)
+            RR(cpu);
+        if(strcmp(PLANIFICATION_ALGORITHM, "CMP")==0) 
+            CMP(cpu);
     }
 }
 
-void plani_medio(){
-
+void plani_medio()
+{
 }
 
+void planificar_largo()
+{
+    while (1)
+    {
+        plani_largo();
+    }
+}
+
+// void planificar_medio()
+// {
+//     while (1)
+//     {
+//         // plani_medio();
+//     }
+// }
+
+
+void planificar_corto()
+{
+    while (1)
+    {
+        plani_corto();
+
+    }
+}
+
+void enviar_proceso_a_memoria(t_proceso *proceso)
+{
+    t_paquete *paquete = crear_paquete(NUEVO);
+    agregar_a_paquete(paquete, &proceso->pid, sizeof(int));
+    int tam = strlen(proceso->path_archivo);
+    agregar_a_paquete(paquete, &tam, sizeof(int));
+    agregar_a_paquete(paquete, proceso->path_archivo, tam);
+    enviar_paquete(paquete,fd_memoria);
+    eliminar_paquete(paquete);
+    log_info(kernel_log,"Envie paquete NUEVO a memoria");
+}

@@ -1,4 +1,6 @@
 #include "main.h"
+#include "proceso.h"
+
 
 typedef struct
 {
@@ -17,13 +19,23 @@ typedef struct
 {
     int fd_ms;
     int ms_id;
+    int dir_inicio;
     int ms_puerto;
     int tamanio;
+    int id;
     
 } t_ms_cliente;
 
-void notificar_cpu_memoria(int fd_cpu);
+//aux 
+
+
+void notificar_puertos_a_cpu(int fd_cpu);
+void notificar_nueva_ms_a_cpus(int puerto_nuevo);
 void manejar_CPU(int fd_cpu);
 void manejar_memory_stick(int fd_ms);
+void manejar_kernel_scheduler(int fd_ks);
 void *atender_clientes(void *arg);
 void *aceptar_conexiones(void *arg);
+
+
+char* devolver_instruccion(int pid, int pc);

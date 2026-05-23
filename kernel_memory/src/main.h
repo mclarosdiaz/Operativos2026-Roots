@@ -1,4 +1,4 @@
-#include <utils/utils.h>
+#include "utils/utils.h"
 
 extern int fd_server;
 
@@ -12,6 +12,12 @@ extern char *SCRIPTS_BASEPATH;
 extern t_log *mem_logger;
 extern t_log *logex;
 extern t_config *mem_config;
+
+extern int MEMORIA_TOTAL;
+extern pthread_mutex_t mutex_memoria_total; 
+
+extern int FD_KS;
+extern int FD_SWAP;
 
 extern t_list* lista_procesos_memoria;
 extern t_list* lista_huecos;

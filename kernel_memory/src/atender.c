@@ -1,82 +1,148 @@
 #include "atender.h"
 
-t_list* lista_memory_stick;
-t_list* lista_cpus;
+t_list *lista_memory_stick;
+t_list *lista_cpus;
 
 pthread_mutex_t mutex_lista_procesos_memoria;
 pthread_mutex_t mutex_lista_huecos;
 pthread_mutex_t mutex_lista_cpus;
-pthread_mutex_t mutex_lista_ms; 
+pthread_mutex_t mutex_lista_ms;
 
-void notificar_cpu_memoria(int fd_cpu)
+pthread_mutex_t mutex_memoria_total;
+int MEMORIA_TOTAL;
+int FD_KS;
+
+bool hay_espacio_total(int tamanio_segmento)
 {
-    t_paquete* paquete = crear_paquete(CPU_MEMORIA_DATA);
+    return (MEMORIA_TOTAL - tamanio_segmento) >= 0;
+}
+
+void notificar_puertos_a_cpu(int fd_cpu)
+{
+    t_paquete *paquete = crear_paquete(CPU_MEMORIA_DATA);
     int cantidad = list_size(lista_memory_stick);
-    log_info(mem_logger,"Ms hasta ahora = %d",cantidad);
-    agregar_a_paquete(paquete,&cantidad,sizeof(int));
-    int* puertos_ms = malloc(sizeof(int)*cantidad);
-    log_warning(mem_logger,"estoy antes del for");
+    log_info(mem_logger, "Ms hasta ahora = %d", cantidad);
+    agregar_a_paquete(paquete, &cantidad, sizeof(int));
+    int *puertos_ms = malloc(sizeof(int) * cantidad);
+    log_warning(mem_logger, "enviadno info de puertos a nueva cpu");
     for (int i = 0; i < cantidad; i++)
     {
-        log_warning(mem_logger,"la cantidad de la lista es %d", cantidad);
-        t_ms_cliente* ms_aux = list_get(lista_memory_stick,i);
-        if (ms_aux == NULL) {
+        log_warning(mem_logger, "la cantidad de la lista es %d", cantidad);
+        t_ms_cliente *ms_aux = list_get(lista_memory_stick, i);
+        if (ms_aux == NULL)
+        {
             log_error(mem_logger, "ms_aux es NULL en i=%d", i);
             abort();
         }
-        if (ms_aux->ms_puerto == NULL) {
+        if (ms_aux->ms_puerto == NULL)
+        {
             log_error(mem_logger, "puerto NULL en i=%d", i);
             continue;
-        }   
+        }
         puertos_ms[i] = ms_aux->ms_puerto;
     }
-    log_warning(mem_logger,"estoy despues del for");
-    agregar_a_paquete(paquete,puertos_ms,sizeof(int)*cantidad);
-    enviar_paquete(paquete,fd_cpu);
+    log_warning(mem_logger, "termine envio puertos a nueva cpu");
+    agregar_a_paquete(paquete, puertos_ms, sizeof(int) * cantidad);
+    enviar_paquete(paquete, fd_cpu);
     eliminar_paquete(paquete);
     free(puertos_ms);
+}
+void notificar_nueva_ms_a_cpus(int puerto_nuevo)
+{
+    int cantidad = list_size(lista_cpus);
+    log_warning(mem_logger, "envio nueva ms a las cpus");
+    for (int i = 0; i < cantidad; i++)
+    {
+        t_cpu_cliente *cpu_aux = list_get(lista_cpus, i);
+        if (cpu_aux == NULL)
+        {
+            log_error(mem_logger, "cpu_aux es NULL en i=%d", i);
+            abort();
+        }
+        t_paquete *paquete = crear_paquete(CPU_NUEVA_MS);
+        agregar_a_paquete(paquete, &puerto_nuevo, sizeof(int));
+        enviar_paquete(paquete, cpu_aux->fd_cpu);
+        eliminar_paquete(paquete);
+    }
+    log_warning(mem_logger, "termino envio puertos a las cpus");
 }
 
 void manejar_CPU(int fd_cpu)
 {
-    t_cpu_cliente* cpu = malloc(sizeof(t_cpu_cliente));
+    t_cpu_cliente *cpu = malloc(sizeof(t_cpu_cliente));
     cpu->fd_cpu = fd_cpu;
 
-    cpu->cpu_id = -1; //revisar si manda cpu
+    cpu->cpu_id = list_size(lista_cpus); // revisar si manda cpu
 
     pthread_mutex_lock(&mutex_lista_cpus);
     list_add(lista_cpus, cpu);
     pthread_mutex_unlock(&mutex_lista_cpus);
 
-    //no estoy seguro como seria con ms entrantes nuevos
-    //pero talvez se pueda reutilizar la funcion
-    notificar_cpu_memoria(fd_cpu);
+    // no estoy seguro como seria con ms entrantes nuevos
+    // pero talvez se pueda reutilizar la funcion
+    notificar_puertos_a_cpu(fd_cpu);
 
     log_info(mem_logger, "CPU conectada fd=%d", fd_cpu);
 
     while (1)
     {
-        t_paquete* paquete = recibir_paquete(fd_cpu);
+        t_paquete *paquete_in = recibir_paquete(fd_cpu);
 
-        if (!paquete)
+        if (!paquete_in)
         {
             log_info(mem_logger, "CPU desconectada fd=%d", fd_cpu);
             break;
         }
 
-        switch (paquete->cod_op)
+        switch (paquete_in->cod_op)
         {
-            case MENSAJE:
-                log_info(mem_logger, "Mensaje de CPU");
-                break;
-
+        case CONTEXTO:
+        {
+            int des = 0;
+            int pid = *(int *)extraer_paquete(paquete_in, &des, sizeof(int));
+            log_info(mem_logger, "listsize{%d}", list_size(lista_procesos_memoria));
+            // hay un error aca
             
-            default:
-                log_warning(mem_logger, "Op desconocida de CPU");
-                break;
+            t_proceso *proceso = buscar_proceso(lista_procesos_memoria, pid);
+            if (proceso == NULL)
+            {
+                log_warning(mem_logger, "Proceso no encontrado");
+            }
+            log_info(mem_logger, "Proceso{pid:%d, path:%s}", proceso->PID, proceso->path_archivo);
+
+            log_info(mem_logger, "Enviando contexto de pid %d a  CPU", pid);
+
+            t_paquete *paquete = crear_paquete(CONTEXTO);
+            agregar_a_paquete(paquete, proceso->registros, sizeof(t_registrosProcesos));
+
+            enviar_paquete(paquete, fd_cpu);
+            eliminar_paquete(paquete);
+            break;
+        }
+        case INSTRUCCION:
+        {
+            int des = 0;
+            int pid = *(int *)extraer_paquete(paquete_in, &des, sizeof(int));
+            int pc = *(int *)extraer_paquete(paquete_in, &des, sizeof(int));
+            char *aux_buff = devolver_instruccion(pid, pc);
+
+            t_paquete *paquete = crear_paquete(INSTRUCCION);
+            int longtud = strlen(aux_buff)+1;
+            agregar_a_paquete(paquete, &longtud, sizeof(int));
+            agregar_a_paquete(paquete, aux_buff, longtud);
+
+            enviar_paquete(paquete, fd_cpu);
+            eliminar_paquete(paquete);
+            log_info(mem_logger, "Enviando instruccion de pid %d a  CPU", pid);
+            break;
         }
 
-        eliminar_paquete(paquete);
+        default:
+            log_warning(mem_logger, "Op desconocida de CPU");
+            break;
+        }
+
+        eliminar_paquete(paquete_in);
     }
 
     pthread_mutex_lock(&mutex_lista_cpus);
@@ -89,57 +155,191 @@ void manejar_CPU(int fd_cpu)
 
 void manejar_memory_stick(int fd_ms)
 {
-    t_ms_cliente* ms = malloc(sizeof(t_ms_cliente));
+    t_ms_cliente *ms = malloc(sizeof(t_ms_cliente));
     ms->fd_ms = fd_ms;
-    ms->ms_id = -1;
-
+    ms->id = list_size(lista_memory_stick);
 
     log_info(mem_logger, "MS conectada fd=%d", fd_ms);
 
     while (1)
     {
-        t_paquete* paquete = recibir_paquete(fd_ms);
+        t_paquete *paquete_in = recibir_paquete(fd_ms);
 
-        if (!paquete)
+        if (!paquete_in)
         {
             log_info(mem_logger, "MS desconectada fd=%d", fd_ms);
             break;
         }
 
-        switch (paquete->cod_op)
+        switch (paquete_in->cod_op)
         {
-            case MEMORY_STICK_DATA:
-            {
-                log_info(mem_logger, "DATA INICIAL MS RECIBIDA");
-                int desplazamiento = 0;
-                int tam_mem =*(int*)extraer_paquete(paquete,&desplazamiento,sizeof(int));
-                int puerto_ms =*(int*)extraer_paquete(paquete,&desplazamiento,sizeof(int));
+        case MEMORY_STICK_DATA:
+        {
+            log_info(mem_logger, "DATA INICIAL MS RECIBIDA");
+            int desplazamiento = 0;
+            int tam_mem = *(int *)extraer_paquete(paquete_in, &desplazamiento, sizeof(int));
+            int puerto_ms = *(int *)extraer_paquete(paquete_in, &desplazamiento, sizeof(int));
 
-                ms->ms_puerto = puerto_ms;
-                ms->tamanio = tam_mem;
-                pthread_mutex_lock(&mutex_lista_ms);
-                list_add(lista_memory_stick, ms);
-                pthread_mutex_unlock(&mutex_lista_ms);
-                break;
-            }
-            default:
-                log_warning(mem_logger, "Op desconocida de MS");
-                break;
+            ms->ms_puerto = puerto_ms;
+            ms->tamanio = tam_mem;
+
+            pthread_mutex_lock(&mutex_memoria_total);
+            MEMORIA_TOTAL += ms->tamanio;
+            pthread_mutex_unlock(&mutex_memoria_total);
+
+            pthread_mutex_lock(&mutex_lista_ms);
+            list_add(lista_memory_stick, ms);
+            pthread_mutex_unlock(&mutex_lista_ms);
+
+            add_nuevo_hueco(ms->dir_inicio, ms->tamanio);
+
+            notificar_nueva_ms_a_cpus(puerto_ms);
+
+            // notificar nueva memoria total a
+            t_paquete *paquete = crear_paquete(AMPLIACION_MEMORIA);
+
+            pthread_mutex_lock(&mutex_memoria_total);
+            agregar_a_paquete(paquete, &MEMORIA_TOTAL, sizeof(int));
+            pthread_mutex_unlock(&mutex_memoria_total);
+
+            enviar_paquete(paquete, FD_KS);
+            eliminar_paquete(paquete);
+
+            mergear_huecos();
+            break;
+        }
+        default:
+            log_warning(mem_logger, "Op desconocida de MS");
+            break;
         }
 
-        eliminar_paquete(paquete);
+        eliminar_paquete(paquete_in);
     }
 
     pthread_mutex_lock(&mutex_lista_ms);
     bool efectivo = list_remove_element(lista_memory_stick, ms);
     pthread_mutex_unlock(&mutex_lista_ms);
-    
-    if(!efectivo){
-        log_warning(mem_logger, "MS fd:%d removido no encontrado",fd_ms);
+
+    if (!efectivo)
+    {
+        log_warning(mem_logger, "MS fd:%d removido no encontrado", fd_ms);
     }
 
     free(ms);
     close(fd_ms);
+}
+ void manejar_kernel_scheduler(int fd_ks)
+{
+    FD_KS = fd_ks;
+    log_info(mem_logger, "KS conectada fd=%d", FD_KS);
+
+    while (1)
+    {
+        t_paquete *paquete_in = recibir_paquete(FD_KS);
+
+        if (!paquete_in)
+        {
+            log_info(mem_logger, "KS desconectada fd=%d", FD_KS);
+            break;
+        }
+
+        switch (paquete_in->cod_op)
+        {
+        case NUEVO:
+        {
+            log_warning(mem_logger, "ME LLEGO NUEVO PROCESO");
+            int desplazamiento = 0;
+            int pid = *(int *)extraer_paquete(paquete_in, &desplazamiento, sizeof(int));
+            int leng = *(int *)extraer_paquete(paquete_in, &desplazamiento, sizeof(int)); // ya viene con +1
+            char *proc_path = (char *)extraer_paquete(paquete_in, &desplazamiento, leng);
+            log_warning(mem_logger, "El path del proc es %s", proc_path);
+            t_proceso *proc = crear_proceso(pid, proc_path, leng); // if (!proc){/**/} // adentro crear proceso
+
+            pthread_mutex_lock(&mutex_lista_procesos_memoria);
+            list_add(lista_procesos_memoria, proc);
+            pthread_mutex_unlock(&mutex_lista_procesos_memoria);
+
+            free(proc_path);
+            break;
+        }
+        case SEGMENTO_NUEVO_REVISAR:
+        {
+            exit(1);
+            int desplazamiento = 0;
+            int pid = *(int *)extraer_paquete(paquete_in, &desplazamiento, sizeof(int));
+            int tamanio = *(int *)extraer_paquete(paquete_in, &desplazamiento, sizeof(int));
+            t_hueco *hueco = buscar_hueco(tamanio);
+            if (!hueco)
+            {
+                if (hay_espacio_total(tamanio))
+                {
+                    // solicitar_compactacion();
+                    exit(1);
+                    // RETRY;
+                    break;
+                }
+                else
+                {
+                    // return ERROR;
+                    exit(1);
+                }
+            }
+            ajustar_hueco(hueco, tamanio);
+
+            t_segmento *segmento = crear_segmento(hueco->inicio, tamanio);
+
+            t_proceso *p = buscar_proceso(lista_procesos_memoria, pid);
+            add_segmento_a(p, segmento);
+
+            break;
+        }
+        case FINALIZAR_PROCESO: //TERMINAR CASE
+        {
+            log_info(mem_logger, "##finalizo proceso %d",paquete_in->cod_op);
+            break;
+        }
+        default:
+            log_warning(mem_logger, "Op desconocida de KS %d",paquete_in->cod_op);
+            break;
+        }
+
+        eliminar_paquete(paquete_in);
+    }
+
+    close(FD_KS);
+}
+
+void manejar_SWAP(int fd_swp)
+{
+    int FD_SWAP = fd_swp;
+    log_info(mem_logger, "SWAP conectada fd=%d", FD_SWAP);
+
+    while (1)
+    {
+        t_paquete *paquete_in = recibir_paquete(FD_SWAP);
+
+        if (!paquete_in)
+        {
+            log_info(mem_logger, "SWAP desconectada fd=%d", FD_SWAP);
+            break;
+        }
+
+        switch (paquete_in->cod_op)
+        {
+        case MEMORY_STICK_DATA:
+        {
+
+            break;
+        }
+        default:
+            log_warning(mem_logger, "Op desconocida de SWAP");
+            break;
+        }
+
+        eliminar_paquete(paquete_in);
+    }
+
+    close(FD_SWAP);
 }
 
 void *atender_clientes(void *arg)
@@ -147,51 +347,38 @@ void *atender_clientes(void *arg)
     t_cliente_args *c_args = (t_cliente_args *)arg;
     int fd_cliente = c_args->fd_cliente;
     op_code tipo_cliente = c_args->tipo;
-    log_warning(mem_logger,"soy cod op %d",tipo_cliente);
+    log_warning(mem_logger, "soy cod op %d", tipo_cliente);
     free(arg);
     switch (tipo_cliente)
     {
-        case CPU:
-        {
-            //TODO
-            manejar_CPU(fd_cliente);
-            break;
-        }
-        case MEMORY_STICK:
-        {
-            //TODO
-            manejar_memory_stick(fd_cliente);
-            break;
-        }
-        case KERNEL_SCHEDULER:
-        {
-            log_info(mem_logger,"conecte kernel");
-            while (1)
-            {
-                usleep(1000);
-            }
-            
-            //TODO
-            //manejar_KERNEL_SCHEDULER(fd_cliente);
-            break;
-        }
-        case SWAP:
-        {
-            log_info(mem_logger,"CONECTE SWAP");
-            while (1)
-            {
-                usleep(1000);
-            }
-            //TODO
-            //manejar_SWAP(fd_cliente);
-            break;
-        }
-        default:
-        {
-            log_error(mem_logger, "tipo de cliente desconocido %d",tipo_cliente);
-            close(fd_cliente);
-            return NULL;
-        }
+    case CPU:
+    {
+        // TODO
+        manejar_CPU(fd_cliente);
+        break;
+    }
+    case MEMORY_STICK:
+    {
+        // TODO
+        manejar_memory_stick(fd_cliente);
+        break;
+    }
+    case KERNEL_SCHEDULER:
+    {
+        manejar_kernel_scheduler(fd_cliente);
+        break;
+    }
+    case SWAP:
+    {
+        manejar_SWAP(fd_cliente);
+        break;
+    }
+    default:
+    {
+        log_error(mem_logger, "tipo de cliente desconocido %d", tipo_cliente);
+        close(fd_cliente);
+        return NULL;
+    }
     }
     return NULL;
 }
@@ -204,6 +391,7 @@ void *aceptar_conexiones(void *arg)
     while (1)
     {
         int fd_cliente = accept(fd_servidor, NULL, NULL);
+        log_info(mem_logger, "Cliente detectado con fd: %d", fd_cliente);
         if (fd_cliente == -1)
         {
             log_error(mem_logger, "Error en accept()");
@@ -225,4 +413,54 @@ void *aceptar_conexiones(void *arg)
         pthread_create(&hilo_atendedor, NULL, atender_clientes, c_args_aux);
         pthread_detach(hilo_atendedor);
     }
+}
+
+char *devolver_instruccion(int pid, int pc)
+{
+
+    t_proceso *proceso = buscar_proceso(lista_procesos_memoria, pid);
+    if (!proceso)
+    {
+        log_error(mem_logger, "PID %d no encontrado", pid);
+        return NULL;
+    }
+    char* pathDelArchivo=armar_path_completo("/home/utnso/tp-2026-1c-Roots/pruebas",proceso->path_archivo);
+    FILE *f = fopen(pathDelArchivo, "r");
+    if (!f)
+    {
+        log_error(mem_logger, "Error abriendo archivo para PID %d con %s", pid,pathDelArchivo);
+        return NULL;
+    }
+
+    char *buffer = NULL;
+    size_t len = 0;
+    int cont_linea = 0;
+
+    while (getline(&buffer, &len, f) != -1)
+    {
+
+        if (cont_linea == pc)
+        {
+            char *instruccion = strdup(buffer);
+
+            instruccion[strcspn(instruccion, "\n")] = '\0'; // esot lo puso gpt para sacr el salto de ln
+
+            free(buffer);
+            fclose(f);
+
+            log_info(mem_logger, "## PID: %d - Obtener instrucción: %d - %s", pid, pc, instruccion);
+
+            return instruccion;
+        }
+
+        cont_linea++;
+    }
+
+    log_error(mem_logger, "PC %d fuera de rango para PID %d", pc, pid);
+    // enviar o envio null
+
+    free(buffer);
+    fclose(f);
+
+    return NULL;
 }

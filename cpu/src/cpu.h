@@ -1,37 +1,86 @@
 #include <utils/utils.h>
 
+t_log *cpu_log;
+t_config *cpu_config;
 
-t_log* cpu_log;
-t_config* cpu_config;
-
-char* IP_KERNEL_SCHEDULER;
-char* PUERTO_KERNEL_SCHEDULER;
-char* IP_KERNEL_MEMORY;
-char* PUERTO_KERNEL_MEMORY;
-char* IP_MEMORY_STICKS;
-char* PUERTO_MEMORY_STICKS;
-char* LOG_LEVEL;
+char *IP_KERNEL_SCHEDULER;
+char *PUERTO_KERNEL_SCHEDULER;
+char *IP_KERNEL_MEMORY;
+char *PUERTO_KERNEL_MEMORY;
+char *IP_MEMORY_STICKS;
+char *PUERTO_MEMORY_STICKS;
+char *LOG_LEVEL;
 
 int fd_kernel_scheduler;
 int fd_kernel_memory;
 int fd_memory_sticks;
 int fd_cpu;
 
+sem_t sem_puertos;
+sem_t sem_interrupcion;
+sem_t sem_instruccion;
+sem_t sem_contexto;
+sem_t sem_sigo;
+
 pthread_t hilo_kernel_scheduler;
 pthread_t hilo_kernel_memory;
 pthread_t hilo_memory_sticks;
 
-
 int fds_memorias[20];
 pthread_t hilos_memorias[20];
+typedef struct {
+    sem_t sem;
+    void* buffer;
+} t_request_pendiente;
+typedef struct {
+    int base;
+    int limite;
+    int id_memory_stick;
+} t_segmento;
+typedef struct {
+    int dir_fisica;
+    int memory_stick_id;
+    int desplazamiento;
+    int limite_segmento;
+} t_dir_fisica;
+
+typedef struct {
+    t_segmento* segmentos;
+    int cantidad_segmentos;
+} t_tabla_segmentos;
 
 void inicializar_logs();
-void* atender_memory_stick(void* arg);
-void* atender_kernel_memory(void* arg);
-void* atender_kernel_scheduler(void* arg);
-void inicializar_config(char* config);
-void inicializar_cpu(char* config);
-void conectar_memorias(char* ip, char** puertos, int cantidad);
+void *atender_memory_stick(void *arg);
+void *atender_kernel_memory(void *arg);
+void *atender_kernel_scheduler(void *arg);
+void inicializar_config(char *config);
+void inicializar_cpu(char *config);
+void conectar_memorias(char *ip, char **puertos, int cantidad);
 void enviar_id();
-void int_array_a_string_array(int* array, int cantidad);
-
+void int_array_a_string_array(int *array, int cantidad);
+void ciclo_de_instruccion();
+void check_interrupt();
+char *fetch();
+void pedir_instruccion_a_kernel_memory();
+void decode(char *instruccion);
+void ciclo_de_instruccion();
+void check_interrupt();
+char *fetch();
+void decode(char *instruccion);
+void execute_set(char *primeroOperador, char *segundoOperador);
+void execute_sum(char *primerOperador, char *segundoOperador);
+void execute_sub(char *primerOperador, char *segundoOperador);
+void execute_jnz(char *primerOperador, char *instruccionAEjecutar);
+void *obtener_registro(t_registrosProcesos *r, char *nombre, int *es8bits);
+void pedir_contexto();
+void execute_move_in(char *registroDatos);
+void syscall_mutex_create(char *nombre);
+void syscall_mutex_lock(char *nombre);
+void syscall_mutex_unlock(char *nombre);
+void syscall_mem_alloc(char *idSegemento, char *tam);
+void syscall_mem_free(char *idSegmento);
+void syscall_sleep(char *tiempo);
+void syscall_stdout(char *registroDirLogica, char *registroTam);
+void syscall_stdin(char * registroDirLogica,char* registroTam);
+void syscall_init_proc(char *archivo_de_intrucciones,char* prioridad);
+void RegistroEsPc(char* operador);

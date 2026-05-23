@@ -85,39 +85,44 @@ void iniciar_io(char* config_path){
 
 void* atender_kernel(void* arg){
     t_kernel* conexion = (t_kernel*)arg;
-
+    
     int fd_kernel= conexion->fd_kernel;
     log_warning(io_log, "fd_kernel es %d", fd_kernel);
 
     bool control_key = 1;
     while (control_key){
-        t_paquete* paquete = recibir_paquete(fd_kernel); //CUANDO ESTE EN UTILS FUNCIONARA
+        t_paquete* paquete = recibir_paquete(fd_kernel); 
 
         if (paquete == NULL){
             log_warning(io_log, "recibir_paquete devolvio NULL");
             break;
         }
         if (paquete->cod_op == 0){
-            log_warning(io_log, "paquete con cod_op==0 (posiblemente paquete vacio)");
+            log_warning(io_log, "paquete con cod_op == 0 (posiblemente paquete vacio)");
             eliminar_paquete(paquete);
             continue;
         }
 
         int cod_op = paquete->cod_op;
         switch (cod_op){
-            case STDIN:  //AGREGAR AL ENUM
+            case STDIN: 
+                funcion_stdin(fd_kernel,paquete); 
                 break;
             case STDOUT:
+                funcion_stdout(fd_kernel,paquete);
                 break;
             case SLEEP:
+                log_warning(io_log,"eh");
+                funcion_sleep(fd_kernel,paquete);
                 break;
             default:
             log_error(io_log, "RECIBI ALGO DESCONOCIDO DE KERNEL");
             break;
         }
         eliminar_paquete(paquete);
-        return;
+        
     }
+    return NULL;
 }
 
 
@@ -129,8 +134,104 @@ t_tipo convertir_char_a_tipo (char* tipo){
 }
 
 
+void funcion_stdin (int fd_kernel, t_paquete* paquete){
+    int desplazamiento = 0;
+    int* pid_ptr = extraer_paquete(paquete, &desplazamiento, sizeof(int));
+    int pid = *pid_ptr;
+    free(pid_ptr);
+
+    int* size_ptr = extraer_paquete(paquete, &desplazamiento, sizeof(int));
+    int size = *size_ptr;
+    free(size_ptr);
+
+    log_info(io_log, "## PID: %d - Inicio de IO", pid);
+    log_info(io_log, "## PID: %d - Ingrese %d caracteres:", pid, size);
+
+    char* input = malloc(size + 2); // +1 '\n' +1 '\0'
+    fgets(input, size + 2, stdin);
+
+    int len = strlen(input);
+
+    if (len > 0 && input[len-1] == '\n'){ // sacar '\n'
+        input[len-1] = '\0';
+        len--;
+    }
+
+    char* buffer = malloc(size);
+
+    for (int i = 0; i < size; i++){
+        if (i < len){
+            buffer[i] = input[i];
+        } else {
+            buffer[i] = '\0';
+        }
+    }
+
+    t_paquete* respuesta = crear_paquete(FIN_STDIN);
+
+    agregar_a_paquete(respuesta, &pid, sizeof(int));
+    agregar_a_paquete(respuesta, buffer, size);
+
+    enviar_paquete(respuesta, fd_kernel);
+
+    eliminar_paquete(respuesta);
+    free(buffer);
+    free(input);
+    log_info(io_log, "## PID: %d - Fin de IO", pid);
+
+}
+
+void funcion_stdout(int fd_kernel, t_paquete* paquete){
+    int desplazamiento = 0;
+    int* pid_ptr = extraer_paquete(paquete, &desplazamiento, sizeof(int));
+    int pid = *pid_ptr;
+    free(pid_ptr);
+
+    int* size_ptr = extraer_paquete(paquete, &desplazamiento, sizeof(int));
+    int size = *size_ptr;
+    free(size_ptr);
+
+    char* mensaje = malloc(size + 1);
+    memcpy(mensaje, extraer_paquete(paquete, &desplazamiento, size), size);
+    mensaje[size] = '\0';
+
+    log_info(io_log, "## PID: %d - Inicio de IO", pid);
+
+    log_info(io_log, "## PID: %d - %s", pid, mensaje);
+
+    t_paquete* respuesta = crear_paquete(FIN_STDOUT);
+    agregar_a_paquete(respuesta, &pid, sizeof(int));
+
+    enviar_paquete(respuesta, fd_kernel);
+
+    eliminar_paquete(respuesta);
+    free(mensaje);
+
+    log_info(io_log, "## PID: %d - Fin de IO", pid);
+}
 
 
+void funcion_sleep(int fd_kernel, t_paquete* paquete){
+    int desplazamiento = 0;
+    int* pid_ptr = extraer_paquete(paquete, &desplazamiento, sizeof(int));
+    int pid = *pid_ptr;
+    free(pid_ptr);
 
+    int* tiempo_ptr = extraer_paquete(paquete, &desplazamiento, sizeof(int));
+    int tiempo_ms = *tiempo_ptr;
+    //free(tiempo_ptr);
 
+    log_info(io_log, "## PID: %d - Inicio de IO", pid);
+    log_info(io_log, "## PID: %d - Haciendo sleep por %d milisegundos.", pid, tiempo_ms);
 
+    usleep(tiempo_ms * 1000);
+
+    t_paquete* respuesta = crear_paquete(FIN_SLEEP);
+    agregar_a_paquete(respuesta, &pid, sizeof(int));
+
+    enviar_paquete(respuesta, fd_kernel);
+
+    eliminar_paquete(respuesta);
+
+    log_info(io_log, "## PID: %d - Fin de IO", pid);
+}
