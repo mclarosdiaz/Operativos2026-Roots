@@ -13,7 +13,6 @@ int tamMaxSegmento;
 int valorLeidoEnMoveIn;
 int tipoInterrupcion; // BSOD =1, FIN_QUANTUM=2, MUTEX_OCUPADO=3
 
-
 int main(int argc, char *argv[])
 {
     inicializar_logs();
@@ -94,7 +93,7 @@ void enviar_id()
 void inicializar_cpu(char *config)
 {
     inicializar_config(config);
-    lista_ms=list_create();
+    lista_ms = list_create();
     cantidad_puertos = 0;
     huboInterrupcion = false;
     cantidad_memorias = 0;
@@ -104,7 +103,7 @@ void inicializar_cpu(char *config)
     tamMaxSegmento = -1;
     tipoInterrupcion = -1;
     r = malloc(sizeof(t_registrosProcesos));
-    r->pc=0;
+    r->pc = 0;
     r->ax = 0;
     r->bx = 0;
     r->cx = 0;
@@ -120,9 +119,9 @@ void inicializar_cpu(char *config)
     sem_init(&sem_interrupcion, 0, 0);
     sem_init(&sem_contexto, 0, 0);
     sem_init(&sem_instruccion, 0, 0);
-    sem_init(&sem_sigo,0,0);
-    sem_init(&sem_tam_max_segmento,0,0);
-    sem_init(&sem_pedido_lectura,0,0);
+    sem_init(&sem_sigo, 0, 0);
+    sem_init(&sem_tam_max_segmento, 0, 0);
+    sem_init(&sem_pedido_lectura, 0, 0);
     log_info(cpu_log, "CPU INICIALIZADO CORRECTAMENTE");
 }
 void inicializar_config(char *config)
@@ -165,7 +164,7 @@ void conectar_memorias(char *ip, char **puertos, int cantidad)
         }
 
         fds_memorias[cantidad_memorias] = fd;
-        //fds_memorias[cantidad_memorias].id = cantidad_memorias;
+        // fds_memorias[cantidad_memorias].id = cantidad_memorias;
         int *fd_ptr = malloc(sizeof(int));
         *fd_ptr = fd;
 
@@ -223,7 +222,7 @@ void *atender_kernel_scheduler(void *arg)
         }
         case SIGO:
         {
-            log_info(cpu_log,"kernel me envio si sigo o no");
+            log_info(cpu_log, "kernel me envio si sigo o no");
             sem_post(&sem_sigo);
             break;
         }
@@ -259,19 +258,29 @@ void *atender_kernel_memory(void *arg)
         {
         case CPU_MEMORIA_DATA:
         {
-            int *desplazamiento = 0;
+            int desplazamiento = 0;
+
             int *puntero_a_int = extraer_paquete(paquete, &desplazamiento, sizeof(int));
             cantidad_puertos = *puntero_a_int;
 
-            int puertoAux[cantidad_puertos];
-            t_ms_cliente* ms_aux = extraer_paquete(paquete, &desplazamiento, sizeof(t_ms_cliente)* cantidad_puertos);
+            t_ms_cliente *ms_aux = extraer_paquete(paquete, &desplazamiento, sizeof(t_ms_cliente) * cantidad_puertos);
+
+            int *puertoAux = malloc(sizeof(int) * cantidad_puertos);
+
             for (int i = 0; i < cantidad_puertos; i++)
-            {   
-                ms_aux[i].id=i;
-                list_add(lista_ms,ms_aux[i]);
-                puertoAux[i] = ms_aux[i]->ms_puerto;
+            {
+                t_ms_cliente *nuevo = malloc(sizeof(t_ms_cliente));
+                *nuevo = ms_aux[i];
+
+                nuevo->id = i;
+                list_add(lista_ms, nuevo);
+
+                puertoAux[i] = nuevo->ms_puerto;
             }
+
             int_array_a_string_array(puertoAux, cantidad_puertos);
+
+            free(puertoAux);
 
             sem_post(&sem_puertos);
             break;
@@ -279,14 +288,25 @@ void *atender_kernel_memory(void *arg)
         case CPU_NUEVA_MS:
         {
             log_info(cpu_log, "recibi nueva memory stick");
-            int *desplazamiento = 0;
-            int *puntero_a_int = extraer_paquete(paquete, &desplazamiento, sizeof(int));
-            int puertoAux = *puntero_a_int;
-            char **puertosAux;
-            puertosAux = malloc(sizeof(char *) * 1);
+
+            int desplazamiento = 0;
+
+            t_ms_cliente *ms = extraer_paquete(paquete, &desplazamiento, sizeof(t_ms_cliente));
+
+            t_ms_cliente *nueva = malloc(sizeof(t_ms_cliente));
+            *nueva = *ms;
+
+    
+            list_add(lista_ms, nueva);
+
+         
+            char **puertosAux = malloc(sizeof(char *));
             puertosAux[0] = malloc(12);
-            sprintf(puertosAux[0], "%d", puertoAux);
+
+            sprintf(puertosAux[0], "%d", nueva->ms_puerto);
+
             conectar_memorias(IP_MEMORY_STICKS, puertosAux, 1);
+            //posible memory leak
         }
         case TAM_MAX_SEG:
         {
@@ -317,7 +337,7 @@ void *atender_kernel_memory(void *arg)
             sem_post(&sem_instruccion);
             break;
         }
-       
+
         case -1:
             log_error(cpu_log, "DESCONEXIÓN DE KERNEL MEMORY");
             control_key = 0;
@@ -365,9 +385,9 @@ void *atender_memory_stick(void *arg)
         {
         case MOVE_IN:
         {
-            log_info(cpu_log,"ME LLEGO EL VALOR LEIDO DE MOVE IN");
-            int des=0;
-            valorLeidoEnMoveIn=*(uint32_t *)extraer_paquete(paquete,&des,sizeof(uint32_t));
+            log_info(cpu_log, "ME LLEGO EL VALOR LEIDO DE MOVE IN");
+            int des = 0;
+            valorLeidoEnMoveIn = *(uint32_t *)extraer_paquete(paquete, &des, sizeof(uint32_t));
             sem_post(&sem_pedido_lectura);
             break;
         }
@@ -421,8 +441,8 @@ void check_interrupt()
 
         t_paquete *paqueteMemory = crear_paquete(ACTUALIZAR_CONTEXTO);
         agregar_a_paquete(paqueteMemory, &anteriorPid, sizeof(int));
-        //agregar_a_paquete(paqueteMemory, &PC, sizeof(int));
-        r->pc=PC;
+        // agregar_a_paquete(paqueteMemory, &PC, sizeof(int));
+        r->pc = PC;
         agregar_a_paquete(paqueteMemory, r, sizeof(t_registrosProcesos));
         enviar_paquete(paqueteMemory, fd_kernel_memory);
         eliminar_paquete(paqueteMemory);
@@ -433,8 +453,8 @@ void check_interrupt()
     }
 }
 char *fetch()
-{   
-    
+{
+
     pedir_instruccion_a_kernel_memory();
     sem_wait(&sem_instruccion);
     if (instruccion_recibida == NULL)
@@ -445,8 +465,8 @@ char *fetch()
     return instruccion_recibida;
 }
 void pedir_instruccion_a_kernel_memory()
-{   
-    log_warning(cpu_log,"soy pc %d",PC);
+{
+    log_warning(cpu_log, "soy pc %d", PC);
     t_paquete *paquete = crear_paquete(INSTRUCCION);
     agregar_a_paquete(paquete, &PID, sizeof(int));
     agregar_a_paquete(paquete, &PC, sizeof(int));
@@ -481,14 +501,14 @@ void decode(char *instruccion)
         char *registroDatos = strtok(NULL, " ");
         // execute_move_in(registroDatos);
         log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
-        
+
         RegistroEsPc(registroDatos);
     }
     else if (strcmp(token, "MOV_OUT") == 0)
     {
         char *registroDatos = strtok(NULL, " ");
         log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
-        
+
         RegistroEsPc(registroDatos);
     }
     else if (strcmp(token, "SUM") == 0)
@@ -497,7 +517,7 @@ void decode(char *instruccion)
         char *segundoOperador = strtok(NULL, " ");
         execute_sum(primerOperador, segundoOperador);
         log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
-       
+
         RegistroEsPc(primerOperador);
     }
     else if (strcmp(token, "SUB") == 0)
@@ -506,7 +526,7 @@ void decode(char *instruccion)
         char *segundoOperador = strtok(NULL, " ");
         execute_sub(primerOperador, segundoOperador);
         log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
-        
+
         RegistroEsPc(primerOperador);
     }
     else if (strcmp(token, "JNZ") == 0)
@@ -532,7 +552,6 @@ void decode(char *instruccion)
         log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
         // free(nombre);
         PC++;
-        
     }
     else if (strcmp(token, "MUTEX_LOCK") == 0)
     {
@@ -584,7 +603,7 @@ void decode(char *instruccion)
         char *registroTam = strtok(NULL, " ");
         syscall_stdout(registroDireccionLogica, registroTam);
         log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
-      
+
         PC++;
     }
     else if (strcmp(token, "STDIN") == 0)
@@ -593,19 +612,19 @@ void decode(char *instruccion)
         char *registroTam = strtok(NULL, " ");
         syscall_stdin(registroDireccionLogica, registroTam);
         log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
-       
+
         PC++;
     }
     else if (strcmp(token, "INIT_PROC") == 0)
     {
-        log_info(cpu_log,"soy 574");
+        log_info(cpu_log, "soy 574");
         char *archivoInstrucciones = strtok(NULL, " ");
-        log_info(cpu_log,"soy 576");
+        log_info(cpu_log, "soy 576");
         char *prioridad = strtok(NULL, " ");
-        log_info(cpu_log,"soy 578");
+        log_info(cpu_log, "soy 578");
         syscall_init_proc(archivoInstrucciones, prioridad);
         log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
-       
+
         PC++;
     }
     else if (strcmp(token, "EXIT") == 0)
@@ -914,93 +933,143 @@ int tamanio_registro(char *reg)
 }
 void actualizarTablaDeSegmenetos()
 {
-    t_paquete* paquete= crear_paquete(TABLA_SEGMENTOS);
-    agregar_a_paquete(paquete,&PID,sizeof(int));
-    enviar_paquete(paquete,fd_kernel_memory);
+    t_paquete *paquete = crear_paquete(TABLA_SEGMENTOS);
+    agregar_a_paquete(paquete, &PID, sizeof(int));
+    enviar_paquete(paquete, fd_kernel_memory);
     eliminar_paquete(paquete);
-    log_info(cpu_log,"LE SOLICITE A KERNEL MEMORY QUE ME ACTUALICE LA TABLA DE SEGMENTOS DEL PID %d",PID);
+    log_info(cpu_log, "LE SOLICITE A KERNEL MEMORY QUE ME ACTUALICE LA TABLA DE SEGMENTOS DEL PID %d", PID);
 }
-int mmu(int dir_logica, int tamMaxSegmento, t_tabla_segmentos *tabla,bool es8bits)
+int mmu(int dir_logica, int tamMaxSegmento, t_tabla_segmentos *tabla, bool es8bits)
 {
-    int tamanio_operacion=32;// tamanio en bits
-    if(es8bits)
+    int tamanio_operacion = 32; // tamanio en bits
+    if (es8bits)
     {
-        tamanio_operacion=8;
+        tamanio_operacion = 8;
     }
     int num_segmento = dir_logica / tamMaxSegmento;
     int desplazamiento = dir_logica % tamMaxSegmento;
 
     // Validar segmento existente
-    if (num_segmento >= tabla->cantidad_segmentos) {
+    if (num_segmento >= tabla->cantidad_segmentos)
+    {
         return -1; // SEG_FAULT (segmento inválido)
     }
 
     t_segmento seg = tabla->segmentos[num_segmento];
 
-    if(seg.limite<desplazamiento+tamanio_operacion)
+    if (seg.limite < desplazamiento + tamanio_operacion)
     {
         return -2; // SEG_FAULT (se pasa del limite)
     }
 
-    int dir_fisica = seg.base+desplazamiento;
-    
+    int dir_fisica = seg.base + desplazamiento;
+
     return dir_fisica;
 }
-int buscar_fd_ms(int* dir_fisica,int tam_operacion)
+int buscar_fd_ms(int *dir_fisica, int tam_operacion)
 {
     for (int i = 0; i < cantidad_puertos; i++)
     {
-        t_ms_cliente* ms_aux=list_get(lista_ms,i);
-        int base=ms_aux->dir_inicio;
-        if( base<=dir_fisica && 
-        tam_operacion+dir_fisica - base <= ms_aux->tamanio)
+        t_ms_cliente *ms_aux = list_get(lista_ms, i);
+        int base = ms_aux->dir_inicio;
+        if (base <= dir_fisica &&
+            tam_operacion + dir_fisica - base <= ms_aux->tamanio)
         {
-            dir_fisica-=mx_aux.base;
+            dir_fisica -= base;
             return fds_memorias[ms_aux->id];
         }
     }
-    
 }
 
 void execute_move_in(char *registroDatos)
 {
-    int dir_logica=r->SI;
-    bool es8bits=false;
-    int tam=32;
-    void* reg =obtener_registro(r,registroDatos,es8bits);
-    if(es8bits)
+    int dir_logica = r->SI;
+    bool es8bits = false;
+    int tam = 32;
+    void *reg = obtener_registro(r, registroDatos, &es8bits);
+    if (es8bits)
     {
-        tam=8;
+        tam = 8;
     }
-    int dir_fisica=mmu(dir_logica,tamMaxSegmento,tabla_de_segmentos,es8bits);
-    if(dir_fisica == -1)
+    int dir_fisica = mmu(dir_logica, tamMaxSegmento, tabla_de_segmentos, es8bits);
+    if (dir_fisica == -1)
     {
-        log_error(cpu_log,"SEGMENTATION FAULT. SEGMENETO INVALIDO");
+        log_error(cpu_log, "SEGMENTATION FAULT. SEGMENETO INVALIDO");
         return;
     }
-    if(dir_fisica == -2)
+    if (dir_fisica == -2)
     {
-        log_error(cpu_log,"SEGMENTATION FAULT. EXCEDE DEL LIMITE DEL SEGMENTO");
+        log_error(cpu_log, "SEGMENTATION FAULT. EXCEDE DEL LIMITE DEL SEGMENTO");
     }
-    int fd_ms=buscar_fd_ms(&dir_fisica,tam);
+    int fd_ms = buscar_fd_ms(&dir_fisica, tam);
 
-    enviar_solicitud_de_lectura(dir_fisica,fd_ms,tam);
+    enviar_solicitud_de_lectura(dir_fisica, fd_ms, tam);
     sem_wait(&sem_pedido_lectura);
-   
-    if (es8bits)
-        *(uint8_t *)reg += (uint8_t)valorLeidoEnMoveIn;
-    else
-        *(uint32_t *)reg += valorLeidoEnMoveIn;
 
+    if (es8bits)
+        *(uint8_t *)reg = (uint8_t)valorLeidoEnMoveIn;
+    else
+        *(uint32_t *)reg = valorLeidoEnMoveIn;
 }
-void enviar_solicitud_de_lectura(int dir_fisica,int fd_ms,int tamanio)
+void execute_move_out(char *registroDatos)
 {
-    t_paquete* paquete=crear_paquete(MOVE_IN);
-    agregar_a_paquete(paquete,&dir_fisica,sizeof(int));
-    agregar_a_paquete(paquete,&tamanio,sizeof(int));
-    enviar_paquete(paquete,fd_ms);
+    int dir_logica = r->DI;
+    bool es8bits = false;
+    int tam = 32;
+    uint32_t valor = 0;
+    void *reg = obtener_registro(r, registroDatos, &es8bits);
+    if (es8bits)
+    {
+        tam = 8;
+    }
+    int dir_fisica = mmu(dir_logica, tamMaxSegmento, tabla_de_segmentos, es8bits);
+    if (dir_fisica == -1)
+    {
+        log_error(cpu_log, "SEGMENTATION FAULT. SEGMENETO INVALIDO");
+        return;
+    }
+    if (dir_fisica == -2)
+    {
+        log_error(cpu_log, "SEGMENTATION FAULT. EXCEDE DEL LIMITE DEL SEGMENTO");
+    }
+    int fd_ms = buscar_fd_ms(&dir_fisica, tam);
+    if (es8bits)
+    {
+        valor = *(uint8_t *)reg;
+    }
+    else
+    {
+        valor = *(uint32_t *)reg;
+    }
+    enviar_solicitud_de_escritura(dir_fisica, fd_ms, valor, es8bits, tam);
+    sem_wait(&sem_pedido_lectura);
+}
+void enviar_solicitud_de_lectura(int dir_fisica, int fd_ms,int tamanio)
+{
+    t_paquete *paquete = crear_paquete(MOVE_IN);
+    agregar_a_paquete(paquete, &dir_fisica, sizeof(int));
+    agregar_a_paquete(paquete, &tamanio, sizeof(int));
+    enviar_paquete(paquete, fd_ms);
     eliminar_paquete(paquete);
-    log_info(cpu_log,"ENVIE PAQUETE CON MOVE IN");
+    log_info(cpu_log, "ENVIE PAQUETE CON MOVE IN");
+}
+void enviar_solicitud_de_escritura(int dir_fisica, int fd, uint32_t valor, bool es8bits, int tam)
+{
+    t_paquete *paquete = crear_paquete(MOVE_OUT);
+    agregar_a_paquete(paquete, &dir_fisica, sizeof(int));
+    agregar_a_paquete(paquete, &tam, sizeof(int));
+    if (es8bits)
+    {
+        uint8_t tmp = (uint8_t)valor;
+        agregar_a_paquete(paquete, &tmp ,sizeof(uint8_t));
+    }
+    else
+    {
+        agregar_a_paquete(paquete, &valor, sizeof(uint32_t));
+    }
+    enviar_paquete(paquete, fd);
+    log_info(cpu_log, "ENVIE PAQUETE CON SOLICITUD DE ESCRITURA");
+    eliminar_paquete(paquete);
 }
 /* void* pedir_lectura_memoria(...)
 {
@@ -1100,15 +1169,8 @@ void execute_move_in(char *registroDatos)
         }
     }
 } */
-t_ms_cliente deserializar_ms_cliente(t_paquete* paquete)
-{
-    int des=0;
-    int cantidad=*(int *)extraer_paquete(paquete,&des,sizeof(int));
-    t_ms_cliente ms_aux[cantidad];
-    ms_aux=extraer_paquete(paquete,&des,sizeof(t_ms_cliente)*cantidad);
-    return ms_aux;
-}
-void RegistroEsPc(char* operador)
+
+void RegistroEsPc(char *operador)
 {
     if (strcmp(operador, "pc") != 0)
     {

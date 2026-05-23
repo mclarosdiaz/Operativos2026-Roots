@@ -97,3 +97,11 @@ void syscall_stdout(char *registroDirLogica, char *registroTam);
 void syscall_stdin(char * registroDirLogica,char* registroTam);
 void syscall_init_proc(char *archivo_de_intrucciones,char* prioridad);
 void RegistroEsPc(char* operador);
+void actualizarTablaDeSegmenetos();
+int mmu(int dir_logica, int tamMaxSegmento, t_tabla_segmentos *tabla,bool es8bits);
+int buscar_fd_ms(int* dir_fisica,int tam_operacion);
+void execute_move_in(char *registroDatos);
+void execute_move_out(char *registroDatos);
+void enviar_solicitud_de_lectura(int dir_fisica,int fd_ms,int tamanio);
+void enviar_solicitud_de_escritura(int dir_fisica,int fd,uint32_t valor,bool es8bits,int tam);
+
