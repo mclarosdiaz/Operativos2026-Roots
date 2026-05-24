@@ -218,8 +218,8 @@ void manejar_memory_stick(int fd_ms)
 
             ms->ms_puerto = puerto_ms;
             ms->tamanio = tam_mem;
-
             pthread_mutex_lock(&mutex_memoria_total);
+            ms->dir_inicio = MEMORIA_TOTAL;
             MEMORIA_TOTAL += ms->tamanio;
             pthread_mutex_unlock(&mutex_memoria_total);
 
@@ -229,7 +229,7 @@ void manejar_memory_stick(int fd_ms)
 
             add_nuevo_hueco(ms->dir_inicio, ms->tamanio);
 
-            notificar_nueva_ms_a_cpus(puerto_ms);
+            notificar_nueva_ms_a_cpus(ms);
 
             // notificar nueva memoria total a
             t_paquete *paquete = crear_paquete(AMPLIACION_MEMORIA);
