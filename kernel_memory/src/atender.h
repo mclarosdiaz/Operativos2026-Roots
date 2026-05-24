@@ -11,6 +11,7 @@ typedef struct
 typedef struct
 {
     int fd_cpu;
+    
 } t_cpu_cliente;
 
 typedef struct
