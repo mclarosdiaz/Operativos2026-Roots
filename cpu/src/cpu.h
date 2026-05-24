@@ -30,8 +30,14 @@ pthread_t hilo_kernel_scheduler;
 pthread_t hilo_kernel_memory;
 pthread_t hilo_memory_sticks;
 
+
 int fds_memorias[20];
 pthread_t hilos_memorias[20];
+t_list* requests_en_curso;
+pthread_mutex_t mutex_requests;
+pthread_mutex_t mutex_id;
+
+t_tabla_segmentos* tablaDeSegmentos;
 
 typedef struct {
     sem_t sem;
@@ -61,6 +67,18 @@ typedef struct
     int tamanio;
     int id;
 } t_ms_cliente;
+typedef struct {
+    int fd;
+    int offset;     // dentro de esa memory stick
+    int size;       // cuánto leer/escribir ahí
+} t_acceso_ms;
+typedef struct {
+    int id;
+    int pendientes;
+    void* buffer;
+    sem_t sem_fin;
+    pthread_mutex_t lock;
+} t_request;
 
 void inicializar_logs();
 void *atender_memory_stick(void *arg);
@@ -99,9 +117,13 @@ void syscall_init_proc(char *archivo_de_intrucciones,char* prioridad);
 void RegistroEsPc(char* operador);
 void actualizarTablaDeSegmenetos();
 int mmu(int dir_logica, int tamMaxSegmento, t_tabla_segmentos *tabla,bool es8bits);
-int buscar_fd_ms(int* dir_fisica,int tam_operacion);
+t_list *buscar_fds_ms(int dir_fisica, int tam_operacion);
 void execute_move_in(char *registroDatos);
 void execute_move_out(char *registroDatos);
-void enviar_solicitud_de_lectura(int dir_fisica,int fd_ms,int tamanio);
-void enviar_solicitud_de_escritura(int dir_fisica,int fd,uint32_t valor,bool es8bits,int tam);
+void enviar_solicitud_de_lectura(int fd, int id_req, int offset_logico, int offset_ms, int size);
+void enviar_solicitud_de_escritura(int fd, int id_req, int offset_logico, int offset_ms, int size, void *buffer);
+void eliminar_request(int id);
+t_request *buscar_request(int id);
+void registrar_request(t_request *req);
+int generar_id_request();
 

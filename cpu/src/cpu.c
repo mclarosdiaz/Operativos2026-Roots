@@ -12,6 +12,8 @@ int anteriorPid;
 int tamMaxSegmento;
 int valorLeidoEnMoveIn;
 int tipoInterrupcion; // BSOD =1, FIN_QUANTUM=2, MUTEX_OCUPADO=3
+int next_request_id = 1;
+
 
 int main(int argc, char *argv[])
 {
@@ -94,6 +96,8 @@ void inicializar_cpu(char *config)
 {
     inicializar_config(config);
     lista_ms = list_create();
+    requests_en_curso=list_create();
+    tablaDeSegmentos = malloc(sizeof(t_tabla_segmentos));
     cantidad_puertos = 0;
     huboInterrupcion = false;
     cantidad_memorias = 0;
@@ -122,6 +126,8 @@ void inicializar_cpu(char *config)
     sem_init(&sem_sigo, 0, 0);
     sem_init(&sem_tam_max_segmento, 0, 0);
     sem_init(&sem_pedido_lectura, 0, 0);
+    pthread_mutex_init(&mutex_requests,NULL);
+    pthread_mutex_init(&mutex_id,NULL);
     log_info(cpu_log, "CPU INICIALIZADO CORRECTAMENTE");
 }
 void inicializar_config(char *config)
@@ -296,17 +302,16 @@ void *atender_kernel_memory(void *arg)
             t_ms_cliente *nueva = malloc(sizeof(t_ms_cliente));
             *nueva = *ms;
 
-    
+            nueva->id = cantidad_memorias;
             list_add(lista_ms, nueva);
 
-         
             char **puertosAux = malloc(sizeof(char *));
             puertosAux[0] = malloc(12);
 
             sprintf(puertosAux[0], "%d", nueva->ms_puerto);
 
             conectar_memorias(IP_MEMORY_STICKS, puertosAux, 1);
-            //posible memory leak
+            // posible memory leak
         }
         case TAM_MAX_SEG:
         {
@@ -349,7 +354,6 @@ void *atender_kernel_memory(void *arg)
         eliminar_paquete(paquete);
     }
     close(fd_kernel_memory);
-    
 }
 void int_array_a_string_array(int *array, int cantidad)
 {
@@ -386,10 +390,47 @@ void *atender_memory_stick(void *arg)
         {
         case MOVE_IN:
         {
-            log_info(cpu_log, "ME LLEGO EL VALOR LEIDO DE MOVE IN");
             int des = 0;
-            valorLeidoEnMoveIn = *(uint32_t *)extraer_paquete(paquete, &des, sizeof(uint32_t));
-            sem_post(&sem_pedido_lectura);
+
+            int id_req = *(int *)extraer_paquete(paquete, &des, sizeof(int));
+            int offset = *(int *)extraer_paquete(paquete, &des, sizeof(int));
+            int size = *(int *)extraer_paquete(paquete, &des, sizeof(int));
+
+            void *data = extraer_paquete(paquete, &des, size);
+
+            t_request *req = buscar_request(id_req);
+
+            pthread_mutex_lock(&req->lock);
+
+            memcpy(req->buffer + offset, data, size);
+
+            req->pendientes--;
+
+            if (req->pendientes == 0)
+            {
+                sem_post(&req->sem_fin);
+            }
+            pthread_mutex_unlock(&req->lock);
+
+            break;
+        }
+        case MOVE_OUT:
+        {
+            int des = 0;
+
+            int id_req = *(int *)extraer_paquete(paquete, &des, sizeof(int));
+
+            t_request *req = buscar_request(id_req);
+
+            pthread_mutex_lock(&req->lock);
+
+            req->pendientes--;
+
+            if (req->pendientes == 0)
+                sem_post(&req->sem_fin);
+
+            pthread_mutex_unlock(&req->lock);
+
             break;
         }
         case -1:
@@ -967,7 +1008,7 @@ int mmu(int dir_logica, int tamMaxSegmento, t_tabla_segmentos *tabla, bool es8bi
 
     return dir_fisica;
 }
-int buscar_fd_ms(int *dir_fisica, int tam_operacion)
+/* int buscar_fd_ms(int *dir_fisica, int tam_operacion)
 {
     for (int i = 0; i < cantidad_puertos; i++)
     {
@@ -981,9 +1022,46 @@ int buscar_fd_ms(int *dir_fisica, int tam_operacion)
         }
     }
     return 0;
+} */
+t_list *buscar_fds_ms(int dir_fisica, int tam_operacion)
+{
+    t_list *accesos = list_create();
+
+    int restante = tam_operacion;
+    int actual = dir_fisica;
+
+    for (int i = 0; i < cantidad_memorias && restante > 0; i++)
+    {
+        t_ms_cliente *ms = list_get(lista_ms, i);
+
+        int base = ms->dir_inicio;
+        int limite = base + ms->tamanio;
+
+        // ¿interseca con el rango que necesito?
+        if (actual < limite && (actual + restante) > base)
+        {
+            int inicio = (actual > base) ? actual : base;
+            int offset = inicio - base;
+
+            int disponible = limite - inicio;
+            int a_usar = (disponible < restante) ? disponible : restante;
+
+            t_acceso_ms *acceso = malloc(sizeof(t_acceso_ms));
+            acceso->fd = fds_memorias[ms->id];
+            acceso->offset = offset;
+            acceso->size = a_usar;
+
+            list_add(accesos, acceso);
+
+            restante -= a_usar;
+            actual += a_usar;
+        }
+    }
+
+    return accesos;
 }
 
-void execute_move_in(char *registroDatos)
+/* void execute_move_in(char *registroDatos)
 {
     int dir_logica = r->SI;
     bool es8bits = false;
@@ -1003,174 +1081,260 @@ void execute_move_in(char *registroDatos)
     {
         log_error(cpu_log, "SEGMENTATION FAULT. EXCEDE DEL LIMITE DEL SEGMENTO");
     }
-    int fd_ms = buscar_fd_ms(&dir_fisica, tam);
-
-    enviar_solicitud_de_lectura(dir_fisica, fd_ms, tam);
+    t_list* fd_ms = buscar_fd_ms(dir_fisica, tam);
+    for(int i=0;i < list_size(fd_ms),i++){
+        t_acceso_ms* acceso_aux=list_get(fd_ms,i);
+        enviar_solicitud_de_lectura(acceso_aux->offset, acceso_aux->fd, acceso_aux->size);
+    }
     sem_wait(&sem_pedido_lectura);
 
     if (es8bits)
         *(uint8_t *)reg = (uint8_t)valorLeidoEnMoveIn;
     else
         *(uint32_t *)reg = valorLeidoEnMoveIn;
+} */
+void execute_move_in(char *registroDatos)
+{
+    int dir_logica = r->SI;
+    bool es8bits = false;
+    int tam_bits = 32;
+
+    void *reg = obtener_registro(r, registroDatos, &es8bits);
+    if (es8bits)
+        tam_bits = 8;
+
+    int dir_fisica = mmu(dir_logica, tamMaxSegmento, tablaDeSegmentos, es8bits);
+
+    if (dir_fisica == -1)
+    {
+        log_error(cpu_log, "SEGMENTATION FAULT. SEGMENTO INVALIDO");
+        return;
+    }
+    if (dir_fisica == -2)
+    {
+        log_error(cpu_log, "SEGMENTATION FAULT. EXCEDE LIMITE");
+        return;
+    }
+
+    t_list *accesos = buscar_fds_ms(dir_fisica, tam_bits);
+
+    if (list_is_empty(accesos))
+    {
+        log_error(cpu_log, "No se encontraron memory sticks para la direccion");
+        return;
+    }
+
+    // 🔴 crear request
+    t_request *req = malloc(sizeof(t_request));
+    req->id = generar_id_request(); // tenés que implementarlo
+    req->pendientes = list_size(accesos);
+    req->buffer = malloc(tam_bits * 8);
+
+    sem_init(&req->sem_fin, 0, 0);
+    pthread_mutex_init(&req->lock, NULL);
+
+    registrar_request(req); // 🔴 tabla global de requests
+
+    // 🔴 enviar pedidos
+    int offset_logico = 0;
+
+    for (int i = 0; i < list_size(accesos); i++)
+    {
+        t_acceso_ms *acc = list_get(accesos, i);
+
+        enviar_solicitud_de_lectura(
+            acc->fd,
+            req->id,
+            offset_logico,
+            acc->offset,
+            acc->size);
+
+        offset_logico += acc->size;
+    }
+
+    // esperar a que lleguen TODOS
+    sem_wait(&req->sem_fin);
+
+    // copiar al registro
+    if (es8bits)
+        *(uint8_t *)reg = *(uint8_t *)req->buffer;
+    else
+        *(uint32_t *)reg = *(uint32_t *)req->buffer;
+
+    eliminar_request(req->id);
+    free(req->buffer);
+    pthread_mutex_destroy(&req->lock);
+    sem_destroy(&req->sem_fin);
+    free(req);
+
+    list_destroy_and_destroy_elements(accesos, free);
+}
+void enviar_solicitud_de_lectura(int fd, int id_req, int offset_logico, int offset_ms, int size)
+{
+    t_paquete *paquete = crear_paquete(MOVE_IN);
+
+    agregar_a_paquete(paquete, &id_req, sizeof(int));
+    agregar_a_paquete(paquete, &offset_logico, sizeof(int)); // 🔴 clave
+    agregar_a_paquete(paquete, &offset_ms, sizeof(int));
+    agregar_a_paquete(paquete, &size, sizeof(int));
+
+    enviar_paquete(paquete, fd);
+    eliminar_paquete(paquete);
 }
 void execute_move_out(char *registroDatos)
 {
     int dir_logica = r->DI;
     bool es8bits = false;
-    int tam = 32;
-    uint32_t valor = 0;
+    int tam_bits = 32;
+
     void *reg = obtener_registro(r, registroDatos, &es8bits);
     if (es8bits)
-    {
-        tam = 8;
-    }
-    int dir_fisica = mmu(dir_logica, tamMaxSegmento, tabla_de_segmentos, es8bits);
+        tam_bits = 8;
+
+    int tam_bytes = tam_bits;
+
+    int dir_fisica = mmu(dir_logica, tamMaxSegmento, tablaDeSegmentos, es8bits);
+
     if (dir_fisica == -1)
     {
-        log_error(cpu_log, "SEGMENTATION FAULT. SEGMENETO INVALIDO");
+        log_error(cpu_log, "SEGMENTATION FAULT. SEGMENTO INVALIDO");
         return;
     }
     if (dir_fisica == -2)
     {
-        log_error(cpu_log, "SEGMENTATION FAULT. EXCEDE DEL LIMITE DEL SEGMENTO");
+        log_error(cpu_log, "SEGMENTATION FAULT. EXCEDE LIMITE");
+        return;
     }
-    int fd_ms = buscar_fd_ms(&dir_fisica, tam);
+
+    // 🔴 dividir en accesos
+    t_list *accesos = buscar_fds_ms(dir_fisica, tam_bytes);
+
+    if (list_is_empty(accesos))
+    {
+        log_error(cpu_log, "No se encontraron memory sticks");
+        return;
+    }
+
+    // 🔴 armar buffer fuente
+    void *buffer = malloc(tam_bytes);
+
     if (es8bits)
-    {
-        valor = *(uint8_t *)reg;
-    }
+        *(uint8_t *)buffer = *(uint8_t *)reg;
     else
+        *(uint32_t *)buffer = *(uint32_t *)reg;
+
+    // 🔴 crear request
+    t_request *req = malloc(sizeof(t_request));
+    req->id = generar_id_request();
+    req->pendientes = list_size(accesos);
+
+    sem_init(&req->sem_fin, 0, 0);
+    pthread_mutex_init(&req->lock, NULL);
+
+    registrar_request(req);
+
+    // 🔴 enviar escrituras
+    int offset_logico = 0;
+
+    for (int i = 0; i < list_size(accesos); i++)
     {
-        valor = *(uint32_t *)reg;
+        t_acceso_ms *acc = list_get(accesos, i);
+
+        enviar_solicitud_de_escritura(
+            acc->fd,
+            req->id,
+            offset_logico,
+            acc->offset,
+            acc->size,
+            buffer);
+
+        offset_logico += acc->size;
     }
-    enviar_solicitud_de_escritura(dir_fisica, fd_ms, valor, es8bits, tam);
-    sem_wait(&sem_pedido_lectura);
+
+    // esperar a que TODAS terminen
+    sem_wait(&req->sem_fin);
+
+    
+    eliminar_request(req->id);
+    pthread_mutex_destroy(&req->lock);
+    sem_destroy(&req->sem_fin);
+    free(req);
+    free(buffer);
+
+    list_destroy_and_destroy_elements(accesos, free);
 }
-void enviar_solicitud_de_lectura(int dir_fisica, int fd_ms,int tamanio)
-{
-    t_paquete *paquete = crear_paquete(MOVE_IN);
-    agregar_a_paquete(paquete, &dir_fisica, sizeof(int));
-    agregar_a_paquete(paquete, &tamanio, sizeof(int));
-    enviar_paquete(paquete, fd_ms);
-    eliminar_paquete(paquete);
-    log_info(cpu_log, "ENVIE PAQUETE CON MOVE IN");
-}
-void enviar_solicitud_de_escritura(int dir_fisica, int fd, uint32_t valor, bool es8bits, int tam)
+
+void enviar_solicitud_de_escritura(int fd, int id_req, int offset_logico, int offset_ms, int size, void *buffer)
 {
     t_paquete *paquete = crear_paquete(MOVE_OUT);
-    agregar_a_paquete(paquete, &dir_fisica, sizeof(int));
-    agregar_a_paquete(paquete, &tam, sizeof(int));
-    if (es8bits)
-    {
-        uint8_t tmp = (uint8_t)valor;
-        agregar_a_paquete(paquete, &tmp ,sizeof(uint8_t));
-    }
-    else
-    {
-        agregar_a_paquete(paquete, &valor, sizeof(uint32_t));
-    }
+
+    agregar_a_paquete(paquete, &id_req, sizeof(int));
+    agregar_a_paquete(paquete, &offset_ms, sizeof(int));
+    agregar_a_paquete(paquete, &size, sizeof(int));
+
+    
+    agregar_a_paquete(paquete, buffer + offset_logico, size);
+
     enviar_paquete(paquete, fd);
-    log_info(cpu_log, "ENVIE PAQUETE CON SOLICITUD DE ESCRITURA");
+
+    log_info(cpu_log, "ENVIE WRITE A MS (id_req=%d)", id_req);
+
     eliminar_paquete(paquete);
 }
-/* void* pedir_lectura_memoria(...)
+int generar_id_request()
 {
-    int req_id = generar_id();
+    pthread_mutex_lock(&mutex_id);
 
-    t_request_pendiente* req = malloc(sizeof(t_request_pendiente));
-    sem_init(&req->sem, 0, 0);
+    int id = next_request_id;
+    next_request_id++;
 
-    dictionary_put(requests, id_str, req);
+    pthread_mutex_unlock(&mutex_id);
 
-    enviar_paquete(..., req_id, ...);
-
-
-    sem_wait(&req->sem);
-
-    return req->buffer;
+    return id;
 }
-
-void execute_move_out(char *registroDatos)
+void registrar_request(t_request *req)
 {
-    int dir_logica = r->DI;
-    t_tabla_segmentos *tabla = obtener_tabla(PID);
-    int dir_fisica = mmu(dir_logica, tabla);
-    if (dir_fisica == -1)
-    {
-        enviar_segfault();
-    }
-    int es8bits = 0;
-    void *reg = obtener_registro(r, registroDatos, &es8bits);
-    int valor = *reg;
-    escribir_en_memoria(dir_fisica, valor);
+    pthread_mutex_lock(&mutex_requests);
+
+    list_add(requests_en_curso, req);
+
+    pthread_mutex_unlock(&mutex_requests);
 }
-void execute_move_in(char *registroDatos)
+t_request *buscar_request(int id)
 {
-    int dir_logica = r->SI;
-    t_tabla_segmentos *tabla = obtener_tabla(PID);
+    pthread_mutex_lock(&mutex_requests);
 
-    int es8bits = 0;
-    void *reg = obtener_registro(r, registroDatos, &es8bits);
-
-    int size = es8bits ? sizeof(uint8_t) : sizeof(uint32_t);
-
-    void *buffer = malloc(size);
-    int restante = size;
-    int offset = 0;
-
-    while (restante > 0)
+    for (int i = 0; i < list_size(requests_en_curso); i++)
     {
-        t_dir_fisica dir;
+        t_request *req = list_get(requests_en_curso, i);
 
-        if (mmu(dir_logica + offset, tamMaxSegmento, tabla, &dir) == -1)
+        if (req->id == id)
         {
-            enviar_segfault();
-            free(buffer);
-            return;
-        }
-
-        int disponible = dir.limite_segmento - dir.desplazamiento;
-        int chunk = (restante < disponible) ? restante : disponible;
-
-
-        void *data = pedir_lectura_memoria(
-            dir.memory_stick_id,
-            dir.dir_fisica,
-            chunk
-        );
-
-        memcpy((char*)buffer + offset, data, chunk);
-
-        offset += chunk;
-        restante -= chunk;
-    }
-
-    memcpy(reg, buffer, size);
-
-    free(buffer);
-}
-void execute_move_in(char *registroDatos)
-{
-    int es8bits = 0;
-    void *reg = obtener_registro(r, registroDatos, &es8bits);
-    if (reg != NULL)
-    {
-        if (es8bits)
-        {
-            if (*(uint8_t *)reg != 0)
-            {
-                *reg = (uint8_t)r->SI;
-            }
-        }
-        else
-        {
-            if (*(uint32_t *)reg != 0)
-            {
-                *reg = (uint32_t)r->SI;
-            }
+            pthread_mutex_unlock(&mutex_requests);
+            return req;
         }
     }
-} */
+
+    pthread_mutex_unlock(&mutex_requests);
+    return NULL;
+}
+void eliminar_request(int id)
+{
+    pthread_mutex_lock(&mutex_requests);
+
+    for (int i = 0; i < list_size(requests_en_curso); i++)
+    {
+        t_request *req = list_get(requests_en_curso, i);
+
+        if (req->id == id)
+        {
+            list_remove(requests_en_curso, i);
+            break;
+        }
+    }
+
+    pthread_mutex_unlock(&mutex_requests);
+}
 
 void RegistroEsPc(char *operador)
 {
