@@ -318,14 +318,14 @@ void manejar_memory_stick(int fd_ms)
                 if (hay_espacio_total(tamanio))
                 {
                     // solicitar_compactacion();
-                    exit(1);
+                    abort();
                     // RETRY;
                     break;
                 }
                 else
                 {
                     // return ERROR;
-                    exit(1);
+                    abort();
                 }
             }
             ajustar_hueco(hueco, tamanio);
