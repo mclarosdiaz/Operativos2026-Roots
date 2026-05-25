@@ -25,6 +25,7 @@ typedef struct
 //aux 
 void notificar_mss_a_cpu(int fd_cpu);
 void notificar_nueva_ms_a_cpus(int puerto_nuevo);
+void notificar_segmentomax_a_cpu(int fd_cpu);
 void manejar_CPU(int fd_cpu);
 void manejar_memory_stick(int fd_ms);
 void manejar_kernel_scheduler(int fd_ks);

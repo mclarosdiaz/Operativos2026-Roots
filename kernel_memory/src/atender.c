@@ -50,6 +50,13 @@ void notificar_mss_a_cpu(int fd_cpu)
     eliminar_paquete(paquete);
     free(ms_s);
 }
+void notificar_segmentomax_a_cpu(int fd_cpu){
+    t_paquete *paquete = crear_paquete(TAM_MAX_SEG);
+    log_warning(mem_logger, "envio Max SEG a nueva cpu %d",fd_cpu);
+    agregar_a_paquete(paquete, &SEGMENT_MAX_SIZE, sizeof(int));
+    enviar_paquete(paquete, fd_cpu);
+    eliminar_paquete(paquete);
+}
 void notificar_nueva_ms_a_cpus(t_ms_cliente* nueva_ms)
 {
     int cantidad = list_size(lista_cpus);
@@ -82,6 +89,7 @@ void manejar_CPU(int fd_cpu)
     pthread_mutex_unlock(&mutex_lista_cpus);
 
     notificar_mss_a_cpu(fd_cpu);
+    notificar_segmentomax_a_cpu(fd_cpu);
 
     log_info(mem_logger, "CPU conectada fd=%d", fd_cpu);
 
@@ -95,90 +103,90 @@ void manejar_CPU(int fd_cpu)
             break;
         }
 
-    switch (paquete_in->cod_op)
-    {
-        case CONTEXTO:
+        switch (paquete_in->cod_op)
         {
-            int des = 0;
-            int pid = *(int *)extraer_paquete(paquete_in, &des, sizeof(int));
-            log_info(mem_logger, "listsize{%d}", list_size(lista_procesos_memoria));
-            // hay un error aca
-            
-            t_proceso *proceso = buscar_proceso(lista_procesos_memoria, pid);
-            if (proceso == NULL)
+            case CONTEXTO:
             {
-                log_warning(mem_logger, "Proceso no encontrado");
-            }
-            log_info(mem_logger, "Proceso{pid:%d, path:%s}", proceso->PID, proceso->path_archivo);
-
-            log_info(mem_logger, "Enviando contexto de pid %d a  CPU", pid);
-
-            t_paquete *paquete = crear_paquete(CONTEXTO);
-            agregar_a_paquete(paquete, proceso->registros, sizeof(t_registrosProcesos));
-
-            enviar_paquete(paquete, fd_cpu);
-            eliminar_paquete(paquete);
-            break;
-        }
-        case INSTRUCCION:
-        {
-            int des = 0;
-            int pid = *(int *)extraer_paquete(paquete_in, &des, sizeof(int));
-            int pc = *(int *)extraer_paquete(paquete_in, &des, sizeof(int));
-            char *aux_buff = devolver_instruccion(pid, pc);
-
-            t_paquete *paquete = crear_paquete(INSTRUCCION);
-            int longtud = strlen(aux_buff)+1;
-            agregar_a_paquete(paquete, &longtud, sizeof(int));
-            agregar_a_paquete(paquete, aux_buff, longtud);
-
-            enviar_paquete(paquete, fd_cpu);
-            eliminar_paquete(paquete);
-            log_info(mem_logger, "Enviando instruccion de pid %d a  CPU", pid);
-            break;
-        }
-        case TABLA_SEGMENTOS:
-        {
-            int des = 0;
-            int pid = *(int *)extraer_paquete(paquete_in, &des, sizeof(int));
-
-            pthread_mutex_lock(&mutex_lista_procesos_memoria);
-            t_proceso* proc = buscar_proceso(lista_procesos_memoria, pid);
-            pthread_mutex_unlock(&mutex_lista_procesos_memoria);
-
-            if (!proc)
-            {
-                log_error(mem_logger,"ERROR PROC NO ENCONTRADO");
-                abort();
-            }
-            int cantidad_segmentos = list_size(proc->tabla_segmento);
-            t_segmento *ts_s = malloc(sizeof(t_segmento) * cantidad_segmentos);
-            log_warning(mem_logger, "empaquetando segmentos de %d",pid);
-            for (int i = 0; i < cantidad_segmentos; i++)
-            {
-                t_segmento *seg = list_get(proc->tabla_segmento, i);
-                if (seg  == NULL)
+                int des = 0;
+                int pid = *(int *)extraer_paquete(paquete_in, &des, sizeof(int));
+                log_info(mem_logger, "listsize{%d}", list_size(lista_procesos_memoria));
+                // hay un error aca
+                
+                t_proceso *proceso = buscar_proceso(lista_procesos_memoria, pid);
+                if (proceso == NULL)
                 {
-                    log_error(mem_logger, "seg  es NULL en i=%d", i);
+                    log_warning(mem_logger, "Proceso no encontrado");
+                }
+                log_info(mem_logger, "Proceso{pid:%d, path:%s}", proceso->PID, proceso->path_archivo);
+
+                log_info(mem_logger, "Enviando contexto de pid %d a  CPU", pid);
+
+                t_paquete *paquete = crear_paquete(CONTEXTO);
+                agregar_a_paquete(paquete, proceso->registros, sizeof(t_registrosProcesos));
+
+                enviar_paquete(paquete, fd_cpu);
+                eliminar_paquete(paquete);
+                break;
+            }
+            case INSTRUCCION:
+            {
+                int des = 0;
+                int pid = *(int *)extraer_paquete(paquete_in, &des, sizeof(int));
+                int pc = *(int *)extraer_paquete(paquete_in, &des, sizeof(int));
+                char *aux_buff = devolver_instruccion(pid, pc);
+
+                t_paquete *paquete = crear_paquete(INSTRUCCION);
+                int longtud = strlen(aux_buff)+1;
+                agregar_a_paquete(paquete, &longtud, sizeof(int));
+                agregar_a_paquete(paquete, aux_buff, longtud);
+
+                enviar_paquete(paquete, fd_cpu);
+                eliminar_paquete(paquete);
+                log_info(mem_logger, "Enviando instruccion de pid %d a  CPU", pid);
+                break;
+            }
+            case TABLA_SEGMENTOS:
+            {
+                int des = 0;
+                int pid = *(int *)extraer_paquete(paquete_in, &des, sizeof(int));
+
+                pthread_mutex_lock(&mutex_lista_procesos_memoria);
+                t_proceso* proc = buscar_proceso(lista_procesos_memoria, pid);
+                pthread_mutex_unlock(&mutex_lista_procesos_memoria);
+
+                if (!proc)
+                {
+                    log_error(mem_logger,"ERROR PROC NO ENCONTRADO");
                     abort();
                 }
-                ts_s[i] = *seg;
+                int cantidad_segmentos = list_size(proc->tabla_segmento);
+                t_segmento *ts_s = malloc(sizeof(t_segmento) * cantidad_segmentos);
+                log_warning(mem_logger, "empaquetando segmentos de %d",pid);
+                for (int i = 0; i < cantidad_segmentos; i++)
+                {
+                    t_segmento *seg = list_get(proc->tabla_segmento, i);
+                    if (seg  == NULL)
+                    {
+                        log_error(mem_logger, "seg  es NULL en i=%d", i);
+                        abort();
+                    }
+                    ts_s[i] = *seg;
+                }
+                t_paquete *paquete = crear_paquete(TABLA_SEGMENTOS);
+                agregar_a_paquete(paquete, &cantidad_segmentos,sizeof(int));
+                agregar_a_paquete(paquete, ts_s,sizeof(t_segmento) * cantidad_segmentos);
+                enviar_paquete(paquete, fd_cpu);
+                eliminar_paquete(paquete);
+                log_info(mem_logger, "Enviando tabla segmento de pid %d a  CPU", pid);
+                break;
             }
-            t_paquete *paquete = crear_paquete(TABLA_SEGMENTOS);
-            agregar_a_paquete(paquete, &cantidad_segmentos,sizeof(int));
-            agregar_a_paquete(paquete, ts_s,sizeof(t_segmento) * cantidad_segmentos);
-            enviar_paquete(paquete, fd_cpu);
-            eliminar_paquete(paquete);
-            log_info(mem_logger, "Enviando tabla segmento de pid %d a  CPU", pid);
-            break;
-        }
 
-        default:
-            log_warning(mem_logger, "Op desconocida de CPU");
-            break;
-        }
+            default:
+                log_warning(mem_logger, "Op desconocida de CPU");
+                break;
+            }
 
-        eliminar_paquete(paquete_in);
+            eliminar_paquete(paquete_in);
     }
 
     pthread_mutex_lock(&mutex_lista_cpus);
