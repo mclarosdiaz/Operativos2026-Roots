@@ -67,7 +67,12 @@ typedef enum
     INSTRUCCION,
     SEG_FAULT,
     SEGMENTO_NUEVO_REVISAR,
-    SIGO
+    SIGO,
+    MS_READ,
+    MY_WRITE,
+    MS_OK,
+    MS_ERROR,
+    MS_READ_RESPONSE
 }op_code;
 
 typedef struct

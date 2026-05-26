@@ -13,11 +13,22 @@ char* LOG_LEVEL;
 pthread_t hilo_kernel_memory;
 pthread_t hilo_conectar_cpu;
 
+void* memoria_usuario;
+uint32_t tamanio_memoria_usuario;
+
+pthread_mutex_t mutex_memoria_usuario =
+    PTHREAD_MUTEX_INITIALIZER;
+
 void inicializar_configs();
 void inicializar_logs();
 void inicializar_memory_stick();
 void* atender_kernel_memory();
 void* atender_cpu(void *arg);
+bool rango_valido_memory_stick(int offset_ms, int size);
+bool escribir_memory_stick(int offset_ms, void* datos, int size);
+void* leer_memory_stick(int offset_ms, int size);
+void procesar_my_write(t_paquete* paquete, int fd_cpu);
+void procesar_ms_read(t_paquete* paquete, int fd_cpu);
 
 int main(int argc, char* argv[]) {
     if (argc != 3) {
@@ -28,8 +39,18 @@ int main(int argc, char* argv[]) {
     char *archivo_config = argv[1];
     char *config = armar_path_completo("/home/utnso/tp-2026-1c-Roots/memory_stick/config", archivo_config);
     int tam_memoria = atoi(argv[2]);
+    
+inicializar_memory_stick(config);
 
-    inicializar_memory_stick(config);
+tamanio_memoria_usuario = (uint32_t) tam_memoria;
+
+memoria_usuario = malloc(tamanio_memoria_usuario);
+
+if (memoria_usuario == NULL) {
+    log_error(mem_stick_log, "No se pudo reservar memoria del Memory Stick");
+    exit(EXIT_FAILURE);
+}
+memset(memoria_usuario, 0, tamanio_memoria_usuario);
 
     fd_kernel_memory = crear_conexion(IP_KERNEL_MEMORY,PUERTO_MEMORY);
     t_paquete* paquete= crear_paquete(MEMORY_STICK); 
@@ -72,6 +93,7 @@ int main(int argc, char* argv[]) {
     return 0;
     
 }
+
 void* atender_cpu(void *arg){
     int fd_cpu = *(int *)arg;
     free(arg);
@@ -87,16 +109,23 @@ void* atender_cpu(void *arg){
             abort();
         }
         int cod_op = paquete->cod_op;
-        switch (cod_op)
-        {
-            case PAQUETE:
-            { 
-                break;
-            }
-            default:
-                log_warning(mem_stick_log, "Operación desconocida de CPU X %d",cod_op);
-                break;
-        }
+       switch (cod_op)
+  {
+    case MY_WRITE:
+        procesar_ms_write(paquete, fd_cpu);
+        break;
+
+    case MS_READ:
+        procesar_ms_read(paquete, fd_cpu);
+        break;
+
+    default:
+        log_warning(mem_stick_log, "Operación desconocida de CPU X %d", cod_op);
+        enviar_ms_error(fd_cpu, -1);
+        break;
+   }
+
+eliminar_paquete(paquete);
     }
     close(fd_cpu);
 }
@@ -151,5 +180,121 @@ void inicializar_logs(){
     if (mem_stick_log  == NULL){
         printf("ERROR con el memory.log");
         abort();
+    }
+}
+bool rango_valido_memory_stick(int offset_ms, int size)
+{
+    if (offset_ms < 0 || size <= 0) {
+        return false;
+    }
+
+    return (uint32_t)(offset_ms + size) <= tamanio_memoria_usuario;
+} 
+bool escribir_memory_stick(int offset_ms, void* datos, int size)
+{
+    if (!rango_valido_memory_stick(offset_ms, size)) {
+        log_error(mem_stick_log, "Escritura fuera de rango. Offset: %d Size: %d", offset_ms, size);
+        return false;
+    }
+
+    usleep(MEMORY_DELAY * 1000);
+
+    pthread_mutex_lock(&mutex_memoria_usuario);
+
+    memcpy(
+        (char*) memoria_usuario + offset_ms,
+        datos,
+        size
+    );
+
+    pthread_mutex_unlock(&mutex_memoria_usuario);
+
+    log_info(mem_stick_log, "## Escritura de %d bytes", size);
+
+    return true;
+} 
+void* leer_memory_stick(int offset_ms, int size)
+{
+    if (!rango_valido_memory_stick(offset_ms, size)) {
+        log_error(mem_stick_log, "Lectura fuera de rango. Offset: %d Size: %d", offset_ms, size);
+        return NULL;
+    }
+
+    usleep(MEMORY_DELAY * 1000);
+
+    void* datos_leidos = malloc(size);
+
+    if (datos_leidos == NULL) {
+        log_error(mem_stick_log, "No se pudo reservar buffer de lectura");
+        return NULL;
+    }
+
+    pthread_mutex_lock(&mutex_memoria_usuario);
+
+    memcpy(
+        datos_leidos,
+        (char*) memoria_usuario + offset_ms,
+        size
+    );
+
+    pthread_mutex_unlock(&mutex_memoria_usuario);
+
+    log_info(mem_stick_log, "## Lectura de %d bytes", size);
+
+    return datos_leidos;
+}
+void procesar_my_write(t_paquete* paquete, int fd_cpu)
+{
+    int desplazamiento = 0;
+
+    int* id_req_ptr = extraer_paquete(paquete, &desplazamiento, sizeof(int));
+    int id_req = *id_req_ptr;
+    free(id_req_ptr);
+
+    int* offset_ms_ptr = extraer_paquete(paquete, &desplazamiento, sizeof(int));
+    int offset_ms = *offset_ms_ptr;
+    free(offset_ms_ptr);
+
+    int* size_ptr = extraer_paquete(paquete, &desplazamiento, sizeof(int));
+    int size = *size_ptr;
+    free(size_ptr);
+
+    void* datos = paquete->buffer->stream + desplazamiento;
+
+    bool ok = escribir_memory_stick(offset_ms, datos, size);
+
+    if (ok) {
+        enviar_ms_ok(fd_cpu, id_req);
+    } else {
+        enviar_ms_error(fd_cpu, id_req);
+    }
+}
+void procesar_ms_read(t_paquete* paquete, int fd_cpu)
+{
+    int desplazamiento = 0;
+
+    int* id_req_ptr = extraer_paquete(paquete, &desplazamiento, sizeof(int));
+    int id_req = *id_req_ptr;
+    free(id_req_ptr);
+
+    int* offset_logico_ptr = extraer_paquete(paquete, &desplazamiento, sizeof(int));
+    int offset_logico = *offset_logico_ptr;
+    free(offset_logico_ptr);
+
+    int* offset_ms_ptr = extraer_paquete(paquete, &desplazamiento, sizeof(int));
+    int offset_ms = *offset_ms_ptr;
+    free(offset_ms_ptr);
+
+    int* size_ptr = extraer_paquete(paquete, &desplazamiento, sizeof(int));
+    int size = *size_ptr;
+    free(size_ptr);
+
+    void* datos = leer_memory_stick(offset_ms, size);
+
+    if (datos == NULL) {
+        enviar_ms_error(fd_cpu, id_req);
+    } else {
+        enviar_ms_read_response(fd_cpu, id_req, offset_logico, datos, size);
+        free(datos);
     }
 }

@@ -185,4 +185,93 @@ uint32_t leer_uint32t(t_buffer* buffer){
     int offset=0;
 	leer_buffer(buffer, &data, sizeof(uint32_t),&offset);
 	return data;
+} 
+ 
+static inline void enviar_ms_ok(
+    int socket_cliente,
+    int id_req
+)
+{
+    t_paquete* paquete =
+        crear_paquete(MS_OK);
+
+    agregar_a_paquete(
+        paquete,
+        &id_req,
+        sizeof(int)
+    );
+
+    enviar_paquete(
+        paquete,
+        socket_cliente
+    );
+
+    eliminar_paquete(paquete);
+}
+
+static inline void enviar_ms_error(
+    int socket_cliente,
+    int id_req
+)
+{
+    t_paquete* paquete =
+        crear_paquete(MS_ERROR);
+
+    agregar_a_paquete(
+        paquete,
+        &id_req,
+        sizeof(int)
+    );
+
+    enviar_paquete(
+        paquete,
+        socket_cliente
+    );
+
+    eliminar_paquete(paquete);
+}
+
+static inline void enviar_ms_read_response(
+    int socket_cliente,
+    int id_req,
+    int offset_logico,
+    void* datos,
+    int size
+)
+{
+    t_paquete* paquete =
+        crear_paquete(
+            MS_READ_RESPONSE
+        );
+
+    agregar_a_paquete(
+        paquete,
+        &id_req,
+        sizeof(int)
+    );
+
+    agregar_a_paquete(
+        paquete,
+        &offset_logico,
+        sizeof(int)
+    );
+
+    agregar_a_paquete(
+        paquete,
+        &size,
+        sizeof(int)
+    );
+
+    agregar_a_paquete(
+        paquete,
+        datos,
+        size
+    );
+
+    enviar_paquete(
+        paquete,
+        socket_cliente
+    );
+
+    eliminar_paquete(paquete);
 }
