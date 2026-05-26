@@ -63,6 +63,8 @@ int main(int argc, char *argv[])
         if (anteriorPid != PID)
         {
             pedir_contexto();
+            actualizarTablaDeSegmentos();
+            
         }
         if (PID == -1)
         {
@@ -340,6 +342,14 @@ void *atender_kernel_memory(void *arg)
             instruccion_recibida = extraer_paquete(paquete, &des, tam);
             log_info(cpu_log, "lo que recibi fue %s", instruccion_recibida);
             sem_post(&sem_instruccion);
+            break;
+        }
+        case TABLA_SEGMENTOS:
+        {
+            log_info(cpu_log,"recibi la tabla");
+            int des=0;
+            tablaDeSegmentos=extraer_paquete(paquete,&des,sizeof(t_tabla_segmentos));
+            sem_post(&sem_tabla);
             break;
         }
 
@@ -624,14 +634,17 @@ void decode(char *instruccion)
         // free(tam);
         PC++;
         sem_wait(&sem_sigo);
+        actualizarTablaDeSegmentos();
     }
     else if (strcmp(token, "MEM_FREE") == 0)
     {
         char *idSegmento = strtok(NULL, " ");
         syscall_mem_free(idSegmento);
         log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
+        
         // free(idSegmento);
         PC++;
+        actualizarTablaDeSegmentos();
     }
     else if (strcmp(token, "SLEEP") == 0)
     {
@@ -975,13 +988,14 @@ int tamanio_registro(char *reg)
 
     return -1;
 }
-void actualizarTablaDeSegmenetos()
+void actualizarTablaDeSegmentos()
 {
     t_paquete *paquete = crear_paquete(TABLA_SEGMENTOS);
     agregar_a_paquete(paquete, &PID, sizeof(int));
     enviar_paquete(paquete, fd_kernel_memory);
     eliminar_paquete(paquete);
     log_info(cpu_log, "LE SOLICITE A KERNEL MEMORY QUE ME ACTUALICE LA TABLA DE SEGMENTOS DEL PID %d", PID);
+    sem_wait(&sem_tabla);
 }
 int mmu(int dir_logica, int tamMaxSegmento, t_tabla_segmentos *tabla, bool es8bits)
 {

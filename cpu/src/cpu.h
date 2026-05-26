@@ -25,6 +25,7 @@ sem_t sem_contexto;
 sem_t sem_sigo;
 sem_t sem_tam_max_segmento;
 sem_t sem_pedido_lectura;
+sem_t sem_tabla;
 
 pthread_t hilo_kernel_scheduler;
 pthread_t hilo_kernel_memory;
@@ -115,7 +116,7 @@ void syscall_stdout(char *registroDirLogica, char *registroTam);
 void syscall_stdin(char * registroDirLogica,char* registroTam);
 void syscall_init_proc(char *archivo_de_intrucciones,char* prioridad);
 void RegistroEsPc(char* operador);
-void actualizarTablaDeSegmenetos();
+void actualizarTablaDeSegmentos();
 int mmu(int dir_logica, int tamMaxSegmento, t_tabla_segmentos *tabla,bool es8bits);
 t_list *buscar_fds_ms(int dir_fisica, int tam_operacion);
 void execute_move_in(char *registroDatos);
