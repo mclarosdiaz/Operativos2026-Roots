@@ -308,24 +308,32 @@ void manejar_memory_stick(int fd_ms)
         }
         case SEGMENTO_NUEVO_EVISAR:
         {
-            exit(1);
+            exit(1;
             int desplazamiento = 0;
             int pid = *(int *)extraer_paquete(paquete_in, &desplazamiento, sizeof(int));
             int tamanio = *(int *)extraer_paquete(paquete_in, &desplazamiento, sizeof(int));
+            //mutex hueco ?
             t_hueco *hueco = buscar_hueco(tamanio);
+            log_warning(mem_logger, "ME LLEGO NUEVO Segmento para p:%d",pid);
             if (!hueco)
             {
                 if (hay_espacio_total(tamanio))
                 {
+                    //mutex hueco ?
                     // solicitar_compactacion();
+                    log_warning(mem_logger, "Segunda asignacion Segmento para p:%d",pid);
                     abort();
-                    // RETRY;
-                    break;
+                    //mutex hueco ?
+                    hueco = buscar_hueco(tamanio);
+                    if (!hueco){
+                        // return ERROR;
+                        exit(1);
+                    }
                 }
                 else
                 {
                     // return ERROR;
-                    abort();
+                    exit(1);
                 }
             }
             ajustar_hueco(hueco, tamanio);
