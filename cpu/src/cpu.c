@@ -13,7 +13,7 @@ int tamMaxSegmento;
 int valorLeidoEnMoveIn;
 int tipoInterrupcion; // BSOD =1, FIN_QUANTUM=2, MUTEX_OCUPADO=3
 int next_request_id = 1;
-
+t_tabla_segmentos* tablaDeSegmentos;
 
 int main(int argc, char *argv[])
 {
@@ -549,7 +549,7 @@ void decode(char *instruccion)
     else if (strcmp(token, "MOV_OUT") == 0)
     {
         char *registroDatos = strtok(NULL, " ");
-        execute_move_out(registroDatos)
+        execute_move_out(registroDatos);
         log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
 
         RegistroEsPc(registroDatos);
@@ -1163,6 +1163,9 @@ void execute_move_in(char *registroDatos)
     else
         *(uint32_t *)reg = *(uint32_t *)req->buffer;
 
+    
+    log_info(cpu_log,"PID: %d - Acción: LEER - Dirección Física: %d - Valor: %d",PID,dir_fisica,reg);
+
     eliminar_request(req->id);
     free(req->buffer);
     pthread_mutex_destroy(&req->lock);
@@ -1176,7 +1179,7 @@ void enviar_solicitud_de_lectura(int fd, int id_req, int offset_logico, int offs
     t_paquete *paquete = crear_paquete(MOVE_IN);
 
     agregar_a_paquete(paquete, &id_req, sizeof(int));
-    agregar_a_paquete(paquete, &offset_logico, sizeof(int)); // 🔴 clave
+    agregar_a_paquete(paquete, &offset_logico, sizeof(int)); 
     agregar_a_paquete(paquete, &offset_ms, sizeof(int));
     agregar_a_paquete(paquete, &size, sizeof(int));
 
@@ -1252,6 +1255,7 @@ void execute_move_out(char *registroDatos)
 
         offset_logico += acc->size;
     }
+    log_info(cpu_log,"PID: %d - Acción: ESCRIBIR - Dirección Física: %d - Valor: %d",PID,dir_fisica,buffer);
 
     // esperar a que TODAS terminen
     sem_wait(&req->sem_fin);
@@ -1281,8 +1285,66 @@ void execute_copy_mem(char* registroDatos)
     {
         *(uint32_t *)tamanio = *(uint32_t *)reg;
     }
-    
+    int dir_fisica_si=mmu(dir_si,tamMaxSegmento,tablaDeSegmentos,false);
 
+    t_acceso_ms* accesos=buscar_fds_ms(dir_fisica_si,tamanio);
+    int offset_logico = 0;
+    t_request *req = malloc(sizeof(t_request));
+    req->id = generar_id_request();
+    req->pendientes = list_size(accesos);
+
+    sem_init(&req->sem_fin, 0, 0);
+    pthread_mutex_init(&req->lock, NULL);
+    for (int i = 0; i < list_size(accesos); i++)
+    {
+        t_acceso_ms *acc = list_get(accesos, i);
+
+        enviar_solicitud_de_lectura(
+            acc->fd,
+            req->id,
+            offset_logico,
+            acc->offset,
+            acc->size);
+
+        offset_logico += acc->size;
+    }
+
+    sem_wait(&req->sem_fin);
+
+    int dir_fisica_di=mmu(dir_di,tamMaxSegmento,tablaDeSegmentos,false);
+    t_acceso_ms* accesosEscritura = buscar_fds_ms(dir_fisica_di,tamanio);
+    offset_logico = 0;
+    t_request *req2 = malloc(sizeof(t_request));
+    req2->id = generar_id_request();
+    req2->pendientes = list_size(accesosEscritura);
+    sem_init(&req2->sem_fin, 0, 0);
+    pthread_mutex_init(&req2->lock, NULL);
+    for (int i = 0; i < list_size(accesosEscritura); i++)
+    {
+        t_acceso_ms* acc=list_get(accesosEscritura,i);
+        enviar_solicitud_de_escritura_copy_mem(
+            acc->fd,
+            req2->id,
+            offset_logico,
+            acc->offset,
+            acc->size,
+            req->buffer);
+        offset_logico+=acc->size;
+    }
+    sem_wait(&req2->sem_fin);
+    
+    eliminar_request(req->id);
+    pthread_mutex_destroy(&req->lock);
+    sem_destroy(&req->sem_fin);
+    free(req);
+    eliminar_request(req2->id);
+    pthread_mutex_destroy(&req2->lock);
+    sem_destroy(&req->sem_fin);
+    free(req2);
+    list_destroy_and_destroy_elements(accesosEscritura,free);
+    list_destroy_and_destroy_elements(accesos, free);
+
+    
 }
 void enviar_solicitud_de_escritura(int fd, int id_req, int offset_logico, int offset_ms, int size, void *buffer)
 {
@@ -1298,6 +1360,23 @@ void enviar_solicitud_de_escritura(int fd, int id_req, int offset_logico, int of
     enviar_paquete(paquete, fd);
 
     log_info(cpu_log, "ENVIE WRITE A MS (id_req=%d)", id_req);
+
+    eliminar_paquete(paquete);
+}
+void enviar_solicitud_de_escritura_copy_mem(int fd, int id_req, int offset_logico, int offset_ms, int size, void *buffer)
+{
+    t_paquete *paquete = crear_paquete(MY_WRITE);
+
+    agregar_a_paquete(paquete, &id_req, sizeof(int));
+    agregar_a_paquete(paquete, &offset_logico, sizeof(int)); 
+    agregar_a_paquete(paquete, &offset_ms, sizeof(int));
+    agregar_a_paquete(paquete, &size, sizeof(int));
+
+    agregar_a_paquete(paquete, buffer + offset_logico, size);
+
+    enviar_paquete(paquete, fd);
+
+    log_info(cpu_log, "WRITE id=%d offset_logico=%d size=%d", id_req, offset_logico, size);
 
     eliminar_paquete(paquete);
 }

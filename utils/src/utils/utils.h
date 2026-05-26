@@ -70,7 +70,8 @@ typedef enum
     SIGO,
     TABLA_SEGMENTOS,
     MOVE_IN,
-    MOVE_OUT
+    MOVE_OUT,
+    MY_WRITE
 }op_code;
 
 typedef struct
