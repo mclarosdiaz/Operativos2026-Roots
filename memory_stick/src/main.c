@@ -112,7 +112,7 @@ void* atender_cpu(void *arg){
        switch (cod_op)
   {
     case MY_WRITE:
-        procesar_ms_write(paquete, fd_cpu);
+        procesar_my_write(paquete, fd_cpu);
         break;
 
     case MS_READ:
@@ -128,6 +128,7 @@ void* atender_cpu(void *arg){
 eliminar_paquete(paquete);
     }
     close(fd_cpu);
+    return NULL;
 }
 void* atender_kernel_memory(){
     log_info(mem_stick_log,"## Conexión al Kernel Memory exitosa. IP: %d, Puerto: %d",atoi(IP_KERNEL_MEMORY),atoi(PUERTO_MEMORY));
@@ -153,6 +154,7 @@ void* atender_kernel_memory(){
         }
     }
     close(fd_kernel_memory);
+    return NULL; 
 }
 
 void inicializar_memory_stick(char* confg_path){
