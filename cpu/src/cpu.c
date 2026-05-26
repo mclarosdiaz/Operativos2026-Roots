@@ -541,7 +541,7 @@ void decode(char *instruccion)
     else if (strcmp(token, "MOV_IN") == 0)
     {
         char *registroDatos = strtok(NULL, " ");
-        // execute_move_in(registroDatos);
+        execute_move_in(registroDatos);
         log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
 
         RegistroEsPc(registroDatos);
@@ -549,6 +549,7 @@ void decode(char *instruccion)
     else if (strcmp(token, "MOV_OUT") == 0)
     {
         char *registroDatos = strtok(NULL, " ");
+        execute_move_out(registroDatos)
         log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
 
         RegistroEsPc(registroDatos);
@@ -560,7 +561,7 @@ void decode(char *instruccion)
         execute_sum(primerOperador, segundoOperador);
         log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
 
-        RegistroEsPc(primerOperador);
+        PC++;
     }
     else if (strcmp(token, "SUB") == 0)
     {
@@ -583,6 +584,7 @@ void decode(char *instruccion)
     else if (strcmp(token, "COPY_MEM") == 0)
     {
         char *registroTamanio = strtok(NULL, " ");
+        execute_copy_mem(registroTamanio);
         log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
         // free(registroTamanio);
         PC++;
@@ -1263,7 +1265,25 @@ void execute_move_out(char *registroDatos)
 
     list_destroy_and_destroy_elements(accesos, free);
 }
+void execute_copy_mem(char* registroDatos)
+{
+    bool es8bits = false;
+    uint32_t tamanio=0;
+    uint32_t dir_si=r->SI;
+    uint32_t dir_di=r->DI;
 
+   
+    void *reg = obtener_registro(r, registroDatos, &es8bits);
+     if (es8bits){
+        *(uint8_t *)tamanio = *(uint8_t *)reg;
+     }
+    else
+    {
+        *(uint32_t *)tamanio = *(uint32_t *)reg;
+    }
+    
+
+}
 void enviar_solicitud_de_escritura(int fd, int id_req, int offset_logico, int offset_ms, int size, void *buffer)
 {
     t_paquete *paquete = crear_paquete(MOVE_OUT);
