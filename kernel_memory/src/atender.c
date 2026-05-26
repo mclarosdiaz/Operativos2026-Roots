@@ -145,6 +145,18 @@ void manejar_CPU(int fd_cpu)
                 log_info(mem_logger, "Enviando instruccion de pid %d a  CPU", pid);
                 break;
             }
+            case ACTUALIZAR_CONTEXTO:
+            {
+                int des = 0;
+                int pid = *(int *)extraer_paquete(paquete_in, &des, sizeof(int));
+                t_registrosProcesos* regx  = (t_registrosProcesos*)extraer_paquete(paquete_in, &des, sizeof(t_registrosProcesos));
+                pthread_mutex_lock(&mutex_lista_procesos_memoria);
+                t_proceso* proc = buscar_proceso(lista_procesos_memoria, pid);
+                pthread_mutex_unlock(&mutex_lista_procesos_memoria);
+                free(proc->registros);
+                proc->registros  = regx;
+                break;
+            }
             case TABLA_SEGMENTOS:
             {
                 int des = 0;
