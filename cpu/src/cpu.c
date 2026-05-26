@@ -1367,8 +1367,7 @@ void enviar_solicitud_de_escritura_copy_mem(int fd, int id_req, int offset_logic
 {
     t_paquete *paquete = crear_paquete(MY_WRITE);
 
-    agregar_a_paquete(paquete, &id_req, sizeof(int));
-    agregar_a_paquete(paquete, &offset_logico, sizeof(int)); 
+    agregar_a_paquete(paquete, &id_req, sizeof(int)); 
     agregar_a_paquete(paquete, &offset_ms, sizeof(int));
     agregar_a_paquete(paquete, &size, sizeof(int));
 
