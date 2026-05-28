@@ -247,7 +247,9 @@ void manejar_memory_stick(int fd_ms)
             list_add(lista_memory_stick, ms);
             pthread_mutex_unlock(&mutex_lista_ms);
 
+            pthread_mutex_lock(&mutex_lista_huecos);
             add_nuevo_hueco(ms->dir_inicio, ms->tamanio);
+            pthread_mutex_unlock(&mutex_lista_huecos);
 
             notificar_nueva_ms_a_cpus(ms);
 
@@ -261,7 +263,10 @@ void manejar_memory_stick(int fd_ms)
             enviar_paquete(paquete, FD_KS);
             eliminar_paquete(paquete);
 
+            pthread_mutex_lock(&mutex_lista_huecos);
             mergear_huecos();
+            pthread_mutex_unlock(&mutex_lista_huecos);
+
             break;
         }
         default:
@@ -286,6 +291,7 @@ void manejar_memory_stick(int fd_ms)
 }
 void solicitar_compactacion(){
     //1 enviar inicio de compactacion a KS
+    //1.2 esperar ok d KS?
 
     //2 listar todos los segmentos
     
@@ -338,17 +344,22 @@ void solicitar_compactacion(){
             int tamanio = *(int *)extraer_paquete(paquete_in, &desplazamiento, sizeof(int));
             
             //mutex hueco ?
+            pthread_mutex_lock(&mutex_lista_huecos);
             t_hueco *hueco = buscar_hueco(tamanio);
+            pthread_mutex_unlock(&mutex_lista_huecos);
+
             log_warning(mem_logger, "ME LLEGO NUEVO Segmento para p:%d",pid);
                         
             if (!hueco)
             {
                 if (hay_espacio_total(tamanio))
                 {
-                    //mutex hueco ?
                     // solicitar_compactacion();
                     log_warning(mem_logger, "Segunda asignacion Segmento para p:%d",pid);
+                    pthread_mutex_lock(&mutex_lista_huecos);  
                     hueco = buscar_hueco(tamanio);
+                    pthread_mutex_unlock(&mutex_lista_huecos);
+                    
                     if (!hueco){
                         t_paquete* paquete = crear_paquete(ERROR_SEGMENTO);
                         int a = 1;
@@ -368,7 +379,10 @@ void solicitar_compactacion(){
                     break;
                 }
             }
+            pthread_mutex_lock(&mutex_lista_huecos);
             ajustar_hueco(hueco, tamanio);
+            pthread_mutex_unlock(&mutex_lista_huecos);
+
 
             t_segmento *segmento = crear_segmento(hueco->inicio, tamanio);
 
