@@ -284,6 +284,19 @@ void manejar_memory_stick(int fd_ms)
     free(ms);
     close(fd_ms);
 }
+void solicitar_compactacion(){
+    //1 enviar inicio de compactacion a KS
+
+    //2 listar todos los segmentos
+    
+    //2.1 ordenarlos ? 
+    
+    // leer todos los segmentos 
+    // modificar todos los segmentos o  modificar todos los huecos 
+    // escribir todos los segmentos 
+
+}
+
  void manejar_kernel_scheduler(int fd_ks)
 {
     FD_KS = fd_ks;
@@ -320,13 +333,14 @@ void manejar_memory_stick(int fd_ms)
         }
         case SEGMENTO_NUEVO_EVISAR:
         {
-            exit(1;
             int desplazamiento = 0;
             int pid = *(int *)extraer_paquete(paquete_in, &desplazamiento, sizeof(int));
             int tamanio = *(int *)extraer_paquete(paquete_in, &desplazamiento, sizeof(int));
+            
             //mutex hueco ?
             t_hueco *hueco = buscar_hueco(tamanio);
             log_warning(mem_logger, "ME LLEGO NUEVO Segmento para p:%d",pid);
+                        
             if (!hueco)
             {
                 if (hay_espacio_total(tamanio))
@@ -334,18 +348,24 @@ void manejar_memory_stick(int fd_ms)
                     //mutex hueco ?
                     // solicitar_compactacion();
                     log_warning(mem_logger, "Segunda asignacion Segmento para p:%d",pid);
-                    abort();
-                    //mutex hueco ?
                     hueco = buscar_hueco(tamanio);
                     if (!hueco){
-                        // return ERROR;
-                        exit(1);
+                        t_paquete* paquete = crear_paquete(ERROR_SEGMENTO);
+                        int a = 1;
+                        agregar_a_paquete(paquete,&a, sizeof(int));
+                        enviar_paquete(paquete, fd_ks);
+                        eliminar_paquete(paquete);
+                        break;
                     }
                 }
                 else
                 {
-                    // return ERROR;
-                    exit(1);
+                    int a = 1 ;
+                    t_paquete* paquete = crear_paquete(ERROR_SEGMENTO);
+                    agregar_a_paquete(paquete,&a, sizeof(int));
+                    enviar_paquete(paquete, fd_ks);
+                    eliminar_paquete(paquete);
+                    break;
                 }
             }
             ajustar_hueco(hueco, tamanio);
