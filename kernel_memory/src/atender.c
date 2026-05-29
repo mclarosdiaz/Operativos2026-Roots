@@ -15,9 +15,23 @@ pthread_mutex_t mutex_memoria_total;
 int MEMORIA_TOTAL;
 int FD_KS;
 
+
+//@brief tiene el mutex de la lista de huecos
+int espacio_huecos(){
+    int acum = 0;
+    pthread_mutex_lock(&mutex_lista_huecos);
+    for (int i = 0; i < list_size(lista_huecos); ++i)
+    {
+        t_hueco* h = list_get(lista_huecos,i);
+        acum += h->tamanio;
+    }
+    pthread_mutex_unlock(&mutex_lista_huecos);
+    return acum;
+}
+
 bool hay_espacio_total(int tamanio_segmento)
 {
-    return (MEMORIA_TOTAL - tamanio_segmento) >= 0;
+    return (espacio_huecos() - tamanio_segmento) >= 0;
 }
 
 void notificar_mss_a_cpu(int fd_cpu)
@@ -354,6 +368,7 @@ void solicitar_compactacion(){
             {
                 if (hay_espacio_total(tamanio))
                 {
+                    pthread_mutex_unlock(&mutex_lista_huecos);
                     // solicitar_compactacion();
                     log_warning(mem_logger, "Segunda asignacion Segmento para p:%d",pid);
                     pthread_mutex_lock(&mutex_lista_huecos);  

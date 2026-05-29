@@ -41,6 +41,17 @@ void mergear_huecos(t_list* lista_huecos){
     }
 }
 
+
+void* sum_huecos(void* element,void* acum) {
+    int* total = (int*) acum;
+    t_hueco* hueco = (t_hueco*) element;
+    *total += hueco->tamanio;
+}
+int espacio_huecos(t_list* lista_huecos){
+    int a =0;
+    return *(int*)list_fold(lista_huecos, &a, sum_huecos);
+}
+
 void ajustar_hueco(t_list* lista_huecos,t_hueco* hueco, int tamanio){
     hueco->inicio += tamanio;
     hueco->tamanio -= tamanio;
@@ -89,7 +100,15 @@ char* mostrar_lista(char* init, t_list* lista, char*(*elemento_printer)(void*)) 
 	}
     return result;
 }
-
+int espacio_huecos_clasico(t_list* lista_huecos){
+    int acum = 0;
+    for (int i = 0; i < list_size(lista_huecos); ++i)
+    {
+        t_hueco* h = list_get(lista_huecos,i);
+        acum += h->tamanio;
+    }
+    return acum;
+}
 int main(int argc, char const *argv[])
 {
     fptr = fopen("example.txt", "w");
@@ -116,7 +135,10 @@ int main(int argc, char const *argv[])
     ajustar_hueco(lista_huecos,list_get(lista_huecos, 1),5);
     ajustar_hueco(lista_huecos,list_get(lista_huecos, 2),10);
     printf("%s",mostrar_lista("Lista ajustada",lista_huecos, mostrar_hueco));
+    printf("espacio total: %d",espacio_huecos(lista_huecos));
+    printf("espacio total clasic : %d",espacio_huecos_clasico(lista_huecos));
 
+    list_destroy_and_destroy_elements(lista_huecos,free);
     fclose(fptr);
 
 	return 0;
