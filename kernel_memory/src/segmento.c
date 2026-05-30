@@ -23,7 +23,7 @@ t_hueco* crear_hueco(int dir_inicio,int tamanio){
     }
     nuevo->inicio = dir_inicio;
     nuevo->tamanio =tamanio;
-    nuevo->limite = nuevo->inicio + nuevo->tamanio;
+    nuevo->limite = nuevo->inicio + nuevo->tamanio -1;
     return nuevo;
 }
 t_entrada_segmento* crear_entrada_segmento(int numero,t_segmento* segmento){

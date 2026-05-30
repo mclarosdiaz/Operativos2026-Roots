@@ -1,7 +1,7 @@
 #include "main.h"
-#include <cstddef>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 FILE *fptr;
 void* pedir_read(ms_mock* ms,int direccion,int tamanio){
@@ -24,6 +24,15 @@ ms_mock* buscar_ms(int dir_fisica_global) {
     }
     return NULL;
 }
+
+void _call_crear_segmento(t_proceso* proc,int tamanio,char* data){
+    t_hueco* h = hueco_tiene_espacio(lista_huecos,tamanio);
+    add_segmento_a(proc,crear_segmento(h->inicio, tamanio));
+    ms_mock* ms = buscar_ms(h->inicio);
+    enviar_write(ms, h->inicio,data,tamanio);
+    ajustar_hueco(h,tamanio);
+}
+
 
 int min(int a, int b) {
     return (a < b) ? a : b;     
@@ -266,6 +275,20 @@ int espacio_huecos_clasico(t_list* lista_huecos){
     return acum;
 }
 
+void inicializar_kernel_memory(){
+    inicializar_logs();
+    
+    lista_memory_stick= list_create();
+    lista_procesos_memoria = list_create();
+    lista_huecos = list_create();
+    
+
+    add_nuevo_hueco(0,100);
+
+    MEMORIA_TOTAL = 0;
+
+    log_info(mem_logger,"KERNEL MEMORY ON");
+}
 int main(int argc, char const *argv[])
 {
     inicializar_kernel_memory()

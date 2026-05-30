@@ -18,49 +18,31 @@ typedef struct
     int tamanio;
     void* data;    
 } ms_mock;
-bool _hueco_tiene_espacio(void*tam,void *elem){
-        return ((t_hueco*)elem)->tamanio>=*(int*)tam;
-}
-inline void kernel_call_crear_segmento(t_proceso* proc,int tamanio){
-    list_find(lista_huecos,_hueco_tiene_espacio(tamanio))
+
+inline t_hueco* hueco_tiene_espacio(t_list* lista_huecos,int tamanio){
+    for (int i = 0; i < list_size(lista_huecos); ++i)
+    {
+        t_hueco* h = (t_hueco*)list_get(lista_huecos,i);
+        if (h->tamanio>=tamanio) return h;
+    }
+    abort();
+    return NULL;
 }
 
-
-inline ms_mock* crear_ms_mocks(int dir_inicio,int tamanio){
+inline void _crear_ms_mocks(int tamanio){
     ms_mock* ret = (ms_mock*)malloc(sizeof(ms_mock));
-    ret->dir_inicio = dir_inicio;
+    ret->dir_inicio = MEMORIA_TOTAL;
+    MEMORIA_TOTAL+=tamanio;
     ret->tamanio = tamanio;
     ret->data = malloc(sizeof(tamanio));
-    return ret;
+    list_add(lista_memory_stick,ret);
 }
-
-
 
 inline void inicializar_logs(){
     mem_logger = log_create("mem.log", "Memory_LOG", 1, LOG_LEVEL_INFO);
-
-
-
     if (mem_logger == NULL){
         printf("ERROR CON EL LOG DE memory");
-        abort();
+ 
     }
 }
 
-inline void inicializar_kernel_memory(){
-    inicializar_logs();
-    
-    lista_memory_stick= list_create();
-    lista_procesos_memoria = list_create();
-    lista_huecos = list_create();
-
-    list_add(lista_huecos, crear_hueco(1, 9));
-    list_add(lista_huecos, crear_hueco(10, 10));
-    list_add(lista_huecos, crear_hueco(100, 10));
-    list_add(lista_huecos, crear_hueco(60, 10));
-    list_add(lista_huecos, crear_hueco(20, 10));
-
-    MEMORIA_TOTAL = 0;
-
-    log_info(mem_logger,"KERNEL MEMORY ON");
-}
