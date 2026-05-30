@@ -14,7 +14,8 @@ t_segmento* crear_segmento(int inicio,int tamanio){
     }
     segmento->base = inicio;
     segmento->tamanio = tamanio;
-    segmento->limite = segmento->base + tamanio -1;
+    segmento->limite = segmento->base + tamanio -1; 
+    
     return segmento;
 }
 t_hueco* crear_hueco(int dir_inicio,int tamanio){
