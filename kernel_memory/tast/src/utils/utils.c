@@ -1,0 +1,216 @@
+#include <utils/utils.h>
+
+t_paquete* crear_paquete(op_code codigo_op)
+{
+    t_paquete* paquete = malloc(sizeof(t_paquete));
+    paquete->cod_op = codigo_op;
+    crear_buffer(paquete);
+    return paquete;
+}
+void crear_buffer(t_paquete* paquete)
+{
+	paquete->buffer = malloc(sizeof(t_buffer));
+	paquete->buffer->size = 0;
+	paquete->buffer->stream = NULL;
+}
+
+
+int recibir_operacion(int socket_cliente)
+{
+	int cod_op;
+	int err = recv(socket_cliente, &cod_op, sizeof(int), MSG_WAITALL);
+	if( err > 0)
+		return cod_op;
+	else
+	{
+		printf("%d",err);
+		close(socket_cliente);
+		return -1;
+	}
+}
+
+void* recibir_buffer(int* size, int socket_cliente)
+{
+	void * buffer;
+
+	recv(socket_cliente, size, sizeof(int), MSG_WAITALL);
+	buffer = malloc(*size);
+	recv(socket_cliente, buffer, *size, MSG_WAITALL);
+
+	return buffer;
+}
+
+void agregar_a_paquete(t_paquete* paquete, void* valor, int tamanio)
+{
+	paquete->buffer->stream = realloc(paquete->buffer->stream, paquete->buffer->size + tamanio);
+
+	memcpy(paquete->buffer->stream + paquete->buffer->size, valor, tamanio);
+
+	paquete->buffer->size += tamanio;
+}
+int enviar_paquete(t_paquete* paquete, int socket_cliente)
+{
+	int bytes = paquete->buffer->size + 2*sizeof(int);
+	void* a_enviar = serializar_paquete(paquete, bytes);
+
+	int rta = send(socket_cliente, a_enviar, bytes, 0);
+
+	free(a_enviar);
+    return rta;
+}
+void* serializar_paquete(t_paquete* paquete, int bytes)
+{
+	void * magic = malloc(bytes);
+	int desplazamiento = 0;
+
+	memcpy(magic + desplazamiento, &(paquete->cod_op), sizeof(int));
+	desplazamiento+= sizeof(int);
+	memcpy(magic + desplazamiento, &(paquete->buffer->size), sizeof(int));
+	desplazamiento+= sizeof(int);
+	memcpy(magic + desplazamiento, paquete->buffer->stream, paquete->buffer->size);
+	desplazamiento+= paquete->buffer->size;
+
+	return magic;
+}
+
+t_paquete* recibir_paquete(int socket_cliente)
+{
+	t_paquete *paquete = malloc(sizeof(t_paquete));
+    if (paquete == NULL) {
+        printf("Error al asignar memoria para el paquete\n");
+        return NULL;
+    }
+
+	paquete->cod_op = recibir_operacion(socket_cliente);
+	if (paquete->cod_op == -1)	{
+		free(paquete);
+		return NULL;
+	}
+
+	int buffer_size;
+	void* buffer_stream = recibir_buffer(&buffer_size, socket_cliente);
+
+	// Crear y asignar el buffer
+	paquete->buffer = malloc(sizeof(t_buffer));
+	paquete->buffer->size = buffer_size;
+	paquete->buffer->stream = buffer_stream;
+
+
+	return paquete;
+}
+void eliminar_paquete(t_paquete* paquete)
+{
+	free(paquete->buffer->stream);
+	free(paquete->buffer);
+	free(paquete);
+}
+
+int crear_conexion(char *ip, char *puerto)
+{
+	struct addrinfo hints;
+	struct addrinfo *server_info;
+
+	memset(&hints, 0, sizeof(hints));
+	hints.ai_family = AF_INET;
+	hints.ai_socktype = SOCK_STREAM;
+	hints.ai_flags = AI_PASSIVE;
+
+	int resultado = getaddrinfo(ip, puerto, &hints, &server_info);
+	if (resultado != 0)
+	{
+		printf("Error en gvoid enviar_io(int socket_io, int pid, int milisegundos,char* nombre_io)etaddrinfo: %s", gai_strerror(resultado));
+		exit(-1);
+	}
+
+	// Ahora vamos a crear el socket.
+	int socket_cliente = socket(server_info->ai_family,
+								server_info->ai_socktype,
+								server_info->ai_protocol);
+
+	// Ahora que tenemos el socket, vamos a conectarlo
+	connect(socket_cliente, server_info->ai_addr, server_info->ai_addrlen);
+
+	freeaddrinfo(server_info);
+
+	return socket_cliente;
+}
+char* armar_path_completo(const char* path_scripts,const char* filename)
+{
+    
+    size_t len = strlen(path_scripts) + 1 + strlen(filename) + 1;
+    char* path_completo = malloc(len);
+
+    strcpy(path_completo, path_scripts);
+    strcat(path_completo, "/");
+    strcat(path_completo, filename);
+
+    return path_completo;
+}
+int deserializar_int(t_paquete* paquete)
+{
+    int entero = 0;
+    int desplazamiento = 0;
+    memcpy(&entero, paquete->buffer->stream + desplazamiento, sizeof(int));
+    return entero;
+}
+int iniciar_servidor(char *puerto, t_log *un_log, char *msj_server)
+{
+
+	int socket_servidor;
+
+	struct addrinfo hints, *servinfo;
+
+	memset(&hints, 0, sizeof(hints));
+	hints.ai_family = AF_INET;
+	hints.ai_socktype = SOCK_STREAM;
+	hints.ai_flags = AI_PASSIVE;
+
+	int resultado = getaddrinfo(NULL, puerto, &hints, &servinfo);
+	if (resultado != 0)
+	{
+		log_error(un_log, "Error en getaddrinfo: %s.\n", gai_strerror(resultado));
+		exit(-1);
+	}
+
+	// Creamos el socket de escucha del servidor
+	socket_servidor = socket(servinfo->ai_family,
+							 servinfo->ai_socktype,
+							 servinfo->ai_protocol);
+
+	// Asociamos el socket a un puerto
+	int bind_resultado = bind(socket_servidor, servinfo->ai_addr, servinfo->ai_addrlen);
+	if (bind_resultado != 0)
+	{
+		herror("Fallo el bind\n");
+		
+		exit(-3);
+	}
+
+	// Escuchamos las conexiones entrantes
+	listen(socket_servidor, SOMAXCONN);
+
+	freeaddrinfo(servinfo);
+	log_info(un_log, "Server: %s:", msj_server);
+
+	return socket_servidor;
+}
+int esperar_cliente(int socket_servidor, t_log *un_log, char *msj)
+{
+	int socket_cliente;
+	socket_cliente = accept(socket_servidor, NULL, NULL);
+	log_info(un_log, "Se conecto el cliente: %s", msj);
+
+	return socket_cliente;
+}
+void serializar_int(t_paquete* paquete, int valor)
+{
+    paquete->buffer->size = sizeof(int);
+    paquete->buffer->stream = malloc(paquete->buffer->size);
+    memcpy(paquete->buffer->stream, &valor, sizeof(int));
+}
+void* extraer_paquete(t_paquete* paquete, int* desplazamiento, int tamanio) {
+    void* destino = malloc(tamanio);
+    memcpy(destino, paquete->buffer->stream + *desplazamiento, tamanio);
+    *desplazamiento += tamanio;
+    return destino;
+}
