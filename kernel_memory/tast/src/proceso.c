@@ -1,8 +1,10 @@
 #include "proceso.h"
 #include <commons/log.h>
 
-t_list* lista_huecos;
-t_log* mem_logger;
+extern t_log* mem_logger;
+extern t_list* lista_memory_stick;
+extern t_list* lista_huecos;
+extern t_list* lista_procesos_memoria;
 
 t_proceso *crear_proceso(int pid, char *archivo, int tam)
 {
@@ -14,7 +16,7 @@ t_proceso *crear_proceso(int pid, char *archivo, int tam)
     }
     proc->PID = pid;
 
-    proc->path_archivo = malloc(tam);
+    proc->path_archivo = malloc(tam + 1);  // +1 para el '\0'
     if (!proc->path_archivo)
     {
         log_error(mem_logger, "no ha memoria disponible para crear mallc procpath");

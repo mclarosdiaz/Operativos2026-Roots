@@ -3,8 +3,10 @@
 #include <pthread.h>
 #include <stdlib.h>
 
-t_list* lista_huecos;
-char* ALLOCATION_STRATEGY;
+extern t_log* mem_logger;
+extern t_list* lista_memory_stick;
+extern t_list* lista_huecos;
+extern char* ALLOCATION_STRATEGY;
 
 t_segmento* crear_segmento(int inicio,int tamanio){
     t_segmento* segmento = malloc(sizeof(t_segmento));
