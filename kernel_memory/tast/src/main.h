@@ -21,7 +21,7 @@ typedef struct
     int id;
     int dir_inicio;
     int tamanio;
-    void* data;    
+    //void* data;    
 } ms_mock;
 t_hueco* hueco_tiene_espacio(t_list* lista_huecos,int tamanio);
 inline t_hueco* hueco_tiene_espacio(t_list* lista_huecos,int tamanio){
@@ -39,8 +39,9 @@ inline void _crear_ms_mocks(int tamanio){
     ret->dir_inicio = MEMORIA_TOTAL;
     MEMORIA_TOTAL+=tamanio;
     ret->tamanio = tamanio;
-    ret->data = malloc(tamanio);
-    memset(ret->data, 0, tamanio);
+    //ret->data = calloc(tamanio, 1);
+  //  ret->data = malloc(tamanio);
+//    memset(ret->data, 0, tamanio);
     ret->id = list_size(lista_memory_stick);
     list_add(lista_memory_stick,ret);
 }

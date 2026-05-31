@@ -303,18 +303,13 @@ void manejar_memory_stick(int fd_ms)
     free(ms);
     close(fd_ms);
 }
-void solicitar_compactacion(){
-    //1 enviar inicio de compactacion a KS
-    //1.2 esperar ok d KS?
 
-    //2 listar todos los segmentos
-    
-    //2.1 ordenarlos ? 
-    
-    // leer todos los segmentos 
-    // modificar todos los segmentos o  modificar todos los huecos 
-    // escribir todos los segmentos 
+bool ordenar_por_base(void* a, void* b)
+{
+    t_segmento* sa = (t_segmento*) a;
+    t_segmento* sb = (t_segmento*) b;
 
+    return sa->base < sb->base;
 }
 void solicitar_compactacion()
 {
@@ -323,38 +318,29 @@ void solicitar_compactacion()
     //--------------------------------------------------------
     // 1) AVISAR KS
     //--------------------------------------------------------
-
-    t_paquete* paquete = crear_paquete(INICIAR_COMPACTACION);
-
-    enviar_paquete(paquete, FD_KS);
-
-    eliminar_paquete(paquete);
-
+    // t_paquete* paquete = crear_paquete(INICIAR_COMPACTACION);
+    // enviar_paquete(paquete, FD_KS);
+    // eliminar_paquete(paquete);
     //--------------------------------------------------------
     // 2) ESPERAR OK DEL KS
     //--------------------------------------------------------
+    // t_paquete* respuesta = recibir_paquete(FD_KS);
+    // if (!respuesta || respuesta->cod_op != COMPACTACION_OK)
+    // {
+    //     log_error(mem_logger, "Error esperando OK compactacion");
 
-    t_paquete* respuesta = recibir_paquete(FD_KS);
+    //     if (respuesta)
+    //         eliminar_paquete(respuesta);
 
-    if (!respuesta || respuesta->cod_op != COMPACTACION_OK)
-    {
-        log_error(mem_logger, "Error esperando OK compactacion");
-
-        if (respuesta)
-            eliminar_paquete(respuesta);
-
-        return;
-    }
-
-    eliminar_paquete(respuesta);
-
+    //     return;
+    // }
+    // eliminar_paquete(respuesta);
     //--------------------------------------------------------
     // 3) LOCKS
     //--------------------------------------------------------
-
-    pthread_mutex_lock(&mutex_lista_procesos_memoria);
-    pthread_mutex_lock(&mutex_lista_huecos);
-    pthread_mutex_lock(&mutex_lista_ms);
+    // pthread_mutex_lock(&mutex_lista_procesos_memoria);
+    // pthread_mutex_lock(&mutex_lista_huecos);
+    // pthread_mutex_lock(&mutex_lista_ms);
 
     //--------------------------------------------------------
     // 4) LISTA AUXILIAR DE SEGMENTOS
@@ -371,12 +357,12 @@ void solicitar_compactacion()
 
         for (int j = 0; j < list_size(proc->tabla_segmento); j++)
         {
-            t_segmento* seg = list_get(proc->tabla_segmento, j);
+            t_entrada_proc* entrada_seg = list_get(proc->tabla_segmento, j);
 
-            if (!seg)
+            if (!entrada_seg)
                 continue;
 
-            list_add(lista_segmentos, seg);
+            list_add(lista_segmentos, entrada_seg->seg);
         }
     }
 
@@ -384,13 +370,6 @@ void solicitar_compactacion()
     // 5) ORDENAR POR BASE
     //--------------------------------------------------------
 
-    bool ordenar_por_base(void* a, void* b)
-    {
-        t_segmento* sa = (t_segmento*) a;
-        t_segmento* sb = (t_segmento*) b;
-
-        return sa->base < sb->base;
-    }
 
     list_sort(lista_segmentos, ordenar_por_base);
 
@@ -407,90 +386,56 @@ void solicitar_compactacion()
         if (!seg)
             continue;
 
-        //----------------------------------------------------
         // SI YA ESTA BIEN UBICADO
-        //----------------------------------------------------
-
         if (seg->base == proxima_base_libre)
         {
             proxima_base_libre += seg->tamanio;
             continue;
         }
+        // sino mover
 
-        //----------------------------------------------------
-        // MOVER DATOS
-        //----------------------------------------------------
-
-        mover_datos(
-            seg->base,
-            proxima_base_libre,
-            seg->tamanio
-        );
-
-        //----------------------------------------------------
-        // ACTUALIZAR BASE
-        //----------------------------------------------------
+        mover_datos(seg->base,proxima_base_libre,seg->tamanio);
 
         seg->base = proxima_base_libre;
 
         seg->limite =
-            seg->base + seg->tamanio - 1;
-
-        //----------------------------------------------------
-        // AVANZAR
-        //----------------------------------------------------
+        seg->base + seg->tamanio - 1;
 
         proxima_base_libre += seg->tamanio;
     }
 
-    //--------------------------------------------------------
     // 7) RECONSTRUIR HUECOS
-    //--------------------------------------------------------
 
-    list_clean_and_destroy_elements(
-        lista_huecos,
-        free
-    );
+    list_clean_and_destroy_elements(lista_huecos,free);
 
-    int espacio_libre =
-        MEMORIA_TOTAL - proxima_base_libre;
+    int espacio_libre = MEMORIA_TOTAL - proxima_base_libre;
 
     if (espacio_libre > 0)
     {
-        add_nuevo_hueco(
-            proxima_base_libre,
-            espacio_libre
-        );
+        add_nuevo_hueco(proxima_base_libre,espacio_libre);
     }
 
     //--------------------------------------------------------
     // 8) DELAY
     //--------------------------------------------------------
-
-    usleep((*COMPACTION_DELAY) * 1000);
-
-    //--------------------------------------------------------
-    // 9) UNLOCKS
-    //--------------------------------------------------------
-
-    pthread_mutex_unlock(&mutex_lista_ms);
-    pthread_mutex_unlock(&mutex_lista_huecos);
-    pthread_mutex_unlock(&mutex_lista_procesos_memoria);
-
+    // usleep((*COMPACTION_DELAY) * 1000);
+    // //--------------------------------------------------------
+    // // 9) UNLOCKS
+    // //--------------------------------------------------------
+    // pthread_mutex_unlock(&mutex_lista_ms);
+    // pthread_mutex_unlock(&mutex_lista_huecos);
+    // pthread_mutex_unlock(&mutex_lista_procesos_memoria);
     //--------------------------------------------------------
     // 10) AVISAR FIN
     //--------------------------------------------------------
-
-    t_paquete* fin = crear_paquete(FIN_COMPACTACION);
-
-    enviar_paquete(fin, FD_KS);
-
-    eliminar_paquete(fin);
+    // t_paquete* fin = crear_paquete(FIN_COMPACTACION);
+    // enviar_paquete(fin, FD_KS);
+    // eliminar_paquete(fin);
 
     log_info(mem_logger, "## Fin de compactacion");
-
     list_destroy(lista_segmentos);
 }
+
  void manejar_kernel_scheduler(int fd_ks)
 {
     FD_KS = fd_ks;
