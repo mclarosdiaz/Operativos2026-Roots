@@ -10,11 +10,15 @@ pthread_mutex_t mutex_cola_block;
 pthread_mutex_t mutex_cola_new;
 pthread_mutex_t mutex_lista_mutex;
 pthread_mutex_t mutex_cola_exec;
+pthread_mutex_t mutex_procesos_exec;
+pthread_mutex_t mutex_lista_colasMulti;
 
 t_list *cpus_conectadas;
 t_list *ios_conectadas;
 t_list *lista_procesos;
 t_list *mutex_creados;
+t_list* lista_colasMulti;
+t_list* procesos_exec;
 
 t_queue *cola_new;
 t_queue *cola_ready;
@@ -24,6 +28,8 @@ t_queue *cola_block;
 sem_t sem_espacio_mem;
 sem_t sem_new;
 sem_t sem_ready;
+sem_t espera_FQ;
+sem_t esperando_respuesta;
 
 int memoria_disponible;
 
@@ -203,7 +209,34 @@ void *atender_cpu(void *arg)
         }
         case DESALOJO:
         {
-            
+            int pid = deserializar_int(paquete);
+            pthread_mutex_lock(&mutex_lista_proceso);
+            for(int j = 0; j<list_size(lista_procesos); j++){
+                t_proceso* procesoDesalojado = list_get(lista_procesos, j);
+                pthread_mutex_unlock(&mutex_lista_proceso);
+                if(pid == procesoDesalojado->pid){
+                    pthread_mutex_lock(&mutex_cola_exec);
+                    sacar_proceso_por_pid(procesoDesalojado->pid, cola_exec);
+                    pthread_mutex_unlock(&mutex_cola_exec);
+                    pthread_mutex_lock(&mutex_cola_ready);
+                    queue_push(cola_ready, procesoDesalojado);
+                    pthread_mutex_unlock(&mutex_cola_ready); 
+                    sem_post(&sem_ready);
+                    procesoDesalojado->estado = READY;
+
+                    if(strcmp(PLANIFICATION_ALGORITHM, "CMN")== 0){
+                        for(int i=0; i<list_size(lista_colasMulti); i++){
+                            colas_multiNivel* cola = list_get(lista_colasMulti,i);
+                            if(procesoDesalojado->prioridad == cola->prioridad){
+                                pthread_mutex_lock(&cola->mutex);
+                                queue_push(cola->cola, procesoDesalojado);
+                                pthread_mutex_unlock(&cola->mutex);
+                                sem_post(&esperando_respuesta);
+                            }               
+                        }
+                    }
+                }
+            }
             break;
         }
         case MUTEX_CREATE:
@@ -382,23 +415,11 @@ void *atender_cpu(void *arg)
                     queue_push(cola_ready, proceso);
                     pthread_mutex_unlock(&mutex_cola_ready);
 
+                    sem_post(&sem_ready);
                     conexion->procesoEjecutando = -1;
-                    /* if(!queue_is_empty(cola_ready)){
-                        pthread_mutex_lock(&mutex_cola_ready);
-                        t_proceso* nuevoProceso = queue_pop(cola_ready);
-                        pthread_mutex_unlock(&mutex_cola_ready);
-
-                        mandar_proceso_a_cpu(nuevoProceso, conexion->fd_cpu);
-
-                        pthread_mutex_lock(&mutex_cola_exec);
-                        queue_push(cola_exec, nuevoProceso);
-                        pthread_mutex_unlock(&mutex_cola_exec);
-
-                        nuevoProceso->estado = EXEC;
-                    } */
-                    // YO NOC SI ACA HACE FALTA ESTO
                 }
             }
+            sem_post(&espera_FQ);
             break;
         }
         case MEM_ALLOC:

@@ -64,10 +64,13 @@ void inicializar_kernel(char* confg_path){
     ios_conectadas = list_create();
     lista_procesos = list_create();
     mutex_creados = list_create();
+    procesos_exec = list_create();
+
 
     if(strcmp(PLANIFICATION_ALGORITHM, "CMN")==0){
 
         lista_colasMulti = list_create();
+        sem_init(&esperando_respuesta, 0, 0);
 
         int prioridad = 0;
         for(int k=0; sizeof(QUEUES_ALGORITHMS); k++){
@@ -77,14 +80,16 @@ void inicializar_kernel(char* confg_path){
             strcpy(colaNueva->algoritmo,QUEUES_ALGORITHMS[prioridad]);
             colaNueva->cola = queue_create();
             prioridad++;
-
+            pthread_mutex_init(&mutex_procesos_exec, NULL);
             //mutex
-            list_add(pthread_mutex_init(&mutex_cola_ready, NULL);
-    pthread_mutex_init(&mutex_cola_block, NULL);
-    pthread_mutex_init(&mutex_cola_new, NULL);
-    pthread_mutex_init(&mutex_cola_exec, NULL);, colaNueva);
+            list_add(lista_colasMulti, colaNueva);
         }
     } 
+    pthread_mutex_init(&mutex_cola_ready, NULL);
+    pthread_mutex_init(&mutex_cola_block, NULL);
+    pthread_mutex_init(&mutex_cola_new, NULL);
+    pthread_mutex_init(&mutex_cola_exec, NULL);
+
     cola_new = queue_create();
     cola_exec = queue_create();
     cola_ready = queue_create();
@@ -92,7 +97,7 @@ void inicializar_kernel(char* confg_path){
 
     sem_init(&sem_new, 0, 0);
     sem_init(&sem_ready, 0, 0);
-    
+    sem_init(&espera_FQ, 0, 0);
     
     log_info(kernel_log,"KERNEL INICIALIZADA CORRECTAMENTE");
     return;

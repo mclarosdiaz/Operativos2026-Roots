@@ -13,6 +13,15 @@ void plani_largo()
         if(proceso0->pid == 0 ){
             enviar_proceso_a_memoria(proceso0);
         }
+        if(strcmp(PLANIFICATION_ALGORITHM, "CMN")== 0){
+            for(int i = 0; i<list_size(lista_colasMulti); i++){
+                colas_multiNivel* encolarCola = list_get(lista_colasMulti,i);
+                if(proceso0->prioridad == i){
+                    //mutex
+                    queue_push(encolarCola->cola, proceso0);
+                }
+            }
+        }
         pthread_mutex_lock(&mutex_cola_new);
         log_warning(kernel_log, "voy a hacer pop");
         t_proceso *proceso = queue_pop(cola_new);
@@ -35,8 +44,8 @@ void plani_corto()
             FIFO(cpu);
         if (strcmp(PLANIFICATION_ALGORITHM, "RR") == 0)
             RR(cpu);
-        if(strcmp(PLANIFICATION_ALGORITHM, "CMP")==0) 
-            CMP(cpu);
+        if(strcmp(PLANIFICATION_ALGORITHM, "CMN")==0) 
+            CMN(cpu);
     }
 }
 
@@ -52,13 +61,13 @@ void planificar_largo()
     }
 }
 
-// void planificar_medio()
-// {
-//     while (1)
-//     {
-//         // plani_medio();
-//     }
-// }
+void planificar_medio()
+{
+    while (1)
+    {
+        plani_medio();
+    }
+}
 
 
 void planificar_corto()
@@ -66,7 +75,6 @@ void planificar_corto()
     while (1)
     {
         plani_corto();
-
     }
 }
 

@@ -1,5 +1,6 @@
 #include "../headers/algoritmos.h"
 
+
 void FIFO(t_cpu* cpu){
     if(strcmp(PLANIFICATION_ALGORITHM, "CMN")==0){
         for(int w=0; w<list_size(lista_colasMulti); w++){
@@ -24,8 +25,9 @@ void FIFO(t_cpu* cpu){
         log_warning(kernel_log,"PASE EL MUTEX ");
         if(strcmp(PLANIFICATION_ALGORITHM, "CMN")==0){
             for(int w=0; w<list_size(lista_colasMulti); w++){
-                //mutex lista
+                pthread_mutex_lock(&mutex_lista_colasMulti);
                 colas_multiNivel* colasM = list_get(lista_colasMulti, w);
+                pthread_mutex_unlock(&mutex_lista_colasMulti);
                 if(strcmp(colasM->algoritmo, "FIFO")==0 && colasM->prioridad == proceso->prioridad){
                     pthread_mutex_lock(&colasM->mutex);
                     sacar_proceso_por_pid(proceso->pid, colasM->cola);
@@ -53,6 +55,7 @@ void RR(t_cpu* cpu){
         double tiempo = difftime(time(NULL), cpu->tiempo_ejecutando);
         if(tiempo >= RR_QUANTUM){
             enviar_desalojo_fin_quantum(cpu);
+            sem_wait(&espera_FQ);
         }
     }else if(!queue_is_empty(cola_ready)){
         pthread_mutex_lock(&mutex_cola_ready);
@@ -68,15 +71,49 @@ void RR(t_cpu* cpu){
 }
 
 void CMN(t_cpu* cpu){
-    //tomo de la lista del config de CMN el tamanio y el tipo de algortimo de cada cola
-    //le creo un struct a cada cola, cola_CMN: prioridad, algoritmo, cola de procesos, sem_colaNivel
-    //sem_wait(&sem_colaNiveñ);
-    //FALTA:
-    //recibir el desalojo de un proceso y encolarlo en la cola de ready y en la cola correspondiente a la prioridad segun CMN
-    //adminitrar algoritmo EN ESTA PARTE, tiene que desalojar los procesos si hay otra cola mas prioritaria con procesos
-    //Tiene que estar chequeando todas las colas y ver si hay procesos, dependiendo de la prioridad de la cola manda a ejecutar el que cprresponda
-    //crear Mutex delista de ColasMultinivel
-    //creo que hasta ahi, goog luck
+    sem_wait(&sem_ready);
+
+        if(!list_is_empty(procesos_exec)){
+            for(int k = 0; k< list_size(procesos_exec); k++){
+                t_proceso* procesoExec = list_get(procesos_exec, k);
+                for(int i = 0; i< list_size(lista_colasMulti); i++){
+                    pthread_mutex_lock(&mutex_lista_colasMulti);
+                    colas_multiNivel* colaExplorada = list_get(lista_colasMulti,i);
+                    pthread_mutex_unlock(&mutex_lista_colasMulti);
+                    if(procesoExec->prioridad > colaExplorada->prioridad && colaExplorada->cola != NULL){
+                            enviar_desalojo_por_prioridad(cpu);
+                            sem_wait(&esperando_respuesta);
+                            pthread_mutex_lock(&colaExplorada->mutex);
+                            t_proceso* procesoNuevo = queue_pop(colaExplorada->cola);
+                            pthread_mutex_unlock(&colaExplorada->mutex);
+                            mandar_proceso_a_cpu(procesoNuevo, cpu->fd_cpu);
+                            cpu->procesoEjecutando = procesoNuevo->pid;
+                            procesoNuevo->estado = EXEC;
+                            
+                    }
+                }
+            }
+        } else if(!cpu->esta_ocupada){
+            for(int i = 0; i< list_size(lista_colasMulti); i++){
+                pthread_mutex_lock(&mutex_lista_colasMulti);
+                colas_multiNivel* otraCola = list_get(lista_colasMulti,i);
+                pthread_mutex_unlock(&mutex_lista_colasMulti);
+                if(otraCola->cola != NULL){
+                    pthread_mutex_lock(&otraCola->mutex);
+                    t_proceso* procesoACPU = queue_pop(otraCola->cola);
+                    pthread_mutex_unlock(&otraCola->mutex);
+                    mandar_proceso_a_cpu(procesoACPU, cpu->fd_cpu);
+                    cpu->procesoEjecutando = procesoACPU->pid;
+                    procesoACPU->estado = EXEC;
+
+                    pthread_mutex_lock(&mutex_procesos_exec);
+                    list_add(procesos_exec, procesoACPU);
+                    pthread_mutex_unlock(&mutex_procesos_exec);
+                    break;
+                }else continue;
+            
+            }
+        }
 }
 
 
@@ -99,6 +136,14 @@ void mandar_proceso_a_cpu(t_proceso* proceso, t_cpu* cpu){
 void enviar_desalojo_fin_quantum(t_cpu* cpu){
     t_paquete* paquete = crear_paquete(FIN_QUANTUM);
     int valor =1;
+    agregar_a_paquete(paquete, &valor, sizeof(int));
+    enviar_paquete(paquete, cpu->fd_cpu);
+    eliminar_paquete(paquete);
+}
+
+void enviar_desalojo_por_prioridad(t_cpu* cpu){
+    t_paquete* paquete =  crear_paquete(DESALOJO);
+    int valor = 1;
     agregar_a_paquete(paquete, &valor, sizeof(int));
     enviar_paquete(paquete, cpu->fd_cpu);
     eliminar_paquete(paquete);

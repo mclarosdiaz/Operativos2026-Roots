@@ -8,6 +8,7 @@ extern t_list* ios_conectadas;
 extern t_list* lista_procesos;
 extern t_list* mutex_creados;
 extern t_list* lista_colasMulti;
+extern t_list* procesos_exec;
 
 extern t_queue* cola_new;
 extern t_queue* cola_ready;
@@ -47,16 +48,19 @@ extern pthread_mutex_t mutex_cola_block;
 extern pthread_mutex_t mutex_cola_new;
 extern pthread_mutex_t mutex_lista_mutex;
 extern pthread_mutex_t mutex_cola_exec;
-
-
+extern pthread_mutex_t mutex_lista_colasMulti;
+extern pthread_mutex_t mutex_procesos_exec;
 
 //extern sem_t sem_espacio_mem;
 extern sem_t sem_new;
 extern sem_t sem_ready;
+extern sem_t esperando_respuesta;
+extern sem_t espera_FQ;
 
 extern pthread_t hilo_aceptador;
 extern pthread_t hilo_memoria;
 extern pthread_t hilo_planiL;
+extern pthread_t hilo_planiM;
 extern pthread_t hilo_planiC;
 
 #endif 

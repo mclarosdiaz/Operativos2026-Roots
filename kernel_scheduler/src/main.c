@@ -84,7 +84,9 @@ int main(int argc, char* argv[]) {
     pthread_create(&hilo_planiL, NULL, (void*) planificar_largo, NULL);
     pthread_detach(hilo_planiL);
     
-    //pthread_t hilo_planiM;
+    pthread_t hilo_planiM;
+    pthread_create(&hilo_planiM, NULL, (void*) planificar_medio, NULL);
+    pthread_detach(hilo_planiM);
 
     pthread_t hilo_planiC;
     pthread_create(&hilo_planiC, NULL, (void*) planificar_corto, NULL);
