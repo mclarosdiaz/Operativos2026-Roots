@@ -74,15 +74,17 @@ void inicializar_kernel(char* confg_path){
 
         int prioridad = 0;
         for(int k=0; sizeof(QUEUES_ALGORITHMS); k++){
-            colas_multiNivel* colaNueva;
-            colaNueva->prioridad = prioridad;
+            colas_multiNivel* colaNueva = malloc(sizeof(colas_multiNivel));
             pthread_mutex_init(&colaNueva->mutex, NULL);
             strcpy(colaNueva->algoritmo,QUEUES_ALGORITHMS[prioridad]);
             colaNueva->cola = queue_create();
+            colaNueva->prioridad = prioridad;
             prioridad++;
             pthread_mutex_init(&mutex_procesos_exec, NULL);
-            //mutex
+            
+            pthread_mutex_lock(&mutex_procesos_exec);
             list_add(lista_colasMulti, colaNueva);
+            pthread_mutex_unlock(&mutex_procesos_exec);
         }
     } 
     pthread_mutex_init(&mutex_cola_ready, NULL);

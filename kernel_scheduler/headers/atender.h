@@ -64,7 +64,7 @@ typedef struct{
     int prioridad;
     char* algoritmo;
     t_queue* cola;
-    pthread_mutex_t* mutex;
+    pthread_mutex_t mutex;
 } colas_multiNivel;
 
 

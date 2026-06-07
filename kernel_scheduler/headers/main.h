@@ -2,6 +2,7 @@
 #define MAIN_H
 
 #include <utils/utils.h>
+#include "../headers/inicializar.h"
 
 extern t_list* cpus_conectadas;
 extern t_list* ios_conectadas;

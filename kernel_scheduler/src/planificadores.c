@@ -17,13 +17,14 @@ void plani_largo()
             for(int i = 0; i<list_size(lista_colasMulti); i++){
                 colas_multiNivel* encolarCola = list_get(lista_colasMulti,i);
                 if(proceso0->prioridad == i){
-                    //mutex
+                    pthread_mutex_lock(&encolarCola->mutex);
                     queue_push(encolarCola->cola, proceso0);
+                    pthread_mutex_unlock(&encolarCola->mutex);
                 }
             }
         }
-        pthread_mutex_lock(&mutex_cola_new);
         log_warning(kernel_log, "voy a hacer pop");
+        pthread_mutex_lock(&mutex_cola_new);
         t_proceso *proceso = queue_pop(cola_new);
         pthread_mutex_unlock(&mutex_cola_new);
         pthread_mutex_lock(&mutex_cola_ready);
