@@ -125,8 +125,8 @@ void *atender_cpu(void *arg)
             {
                 pthread_mutex_unlock(&mutex_lista_io);
             }
-        }
         break;
+        }
         case STDOUT:
         {
             int desplazamiento4 = 0;
@@ -451,7 +451,6 @@ void *atender_cpu(void *arg)
             int desplazamiento = 0;
             char *path = NULL;
             int prioridad = 0;
-            int tamanio = 0;
             deserializar_path_y_prioridad(paquete, &desplazamiento, &path, &prioridad);
 
             t_proceso *proceso = malloc(sizeof(t_proceso));
@@ -566,8 +565,8 @@ void *atender_cpu(void *arg)
             break;
         }
         }
-        eliminar_paquete(paquete);
-        // return;
+    eliminar_paquete(paquete); //esto hay q ponerlo en cada uno
+    
     }
 }
 
@@ -598,11 +597,14 @@ void *atender_io(void *arg)
         switch (cod_op)
         {
         case TIPO_IO:
+        {
             t_tipo_io tipoIO = deserializar_int(paquete);
             conexion->tipo = tipoIO;
             log_info(kernel_log, "## IO %d Conectada", conexion->tipo);
             break;
+        }
         case FIN_STDIN:
+        {
             t_pedido *pedido = conexion->pedido;
             t_paquete *paquete_io = paquete;
             enviar_stdin_a_memoria(paquete_io, pedido);
@@ -639,7 +641,11 @@ void *atender_io(void *arg)
             free(pedido);
             conexion->pedido = NULL;
             break;
+        }
         case FIN_STDOUT:
+        {
+            t_pedido *pedido = conexion->pedido;
+
             for (int j = 0; j < list_size(lista_procesos); j++)
             {
                 t_proceso *procesoBloquear = list_get(lista_procesos, j);
@@ -670,7 +676,10 @@ void *atender_io(void *arg)
             free(pedido);
             conexion->pedido = NULL;
             break;
+        }
         case FIN_SLEEP:
+        {
+            t_pedido *pedido = conexion->pedido;
             pthread_mutex_lock(&mutex_lista_proceso);
             for (int j = 0; j < list_size(lista_procesos); j++)
             {
@@ -707,9 +716,12 @@ void *atender_io(void *arg)
             free(pedido);
             conexion->pedido = NULL;
             break;
+        }
         default:
+        {
             log_error(kernel_log, "RECIBI ALGO DESCONOCIDO DE IO");
             break;
+        }
         }
         eliminar_paquete(paquete);
         // return;
@@ -741,7 +753,7 @@ void *atender_memory(void *arg)
         case BSOD:
         {
             t_paquete *paquete = crear_paquete(BSOD);
-            enviar_desalojo_total(paquete, fd_memoria); // envia un int a cada CPU para que desalojen
+            enviar_desalojo_total(paquete, cpus_conectadas); // envia un int a cada CPU para que desalojen
             break;
         }
         case ERROR_SEGMENTO:
@@ -810,11 +822,13 @@ void *atender_memory(void *arg)
             break;
         }
         default:
+        {
             log_error(kernel_log, "RECIBI ALGO DESCONOCIDO DE MEMORY");
             break;
-        }
-        eliminar_paquete(paquete);
+            eliminar_paquete(paquete); //esto va en cada uno
         // return;
+        }
+        }
     }
 }
 
