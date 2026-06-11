@@ -9,7 +9,7 @@ char* IP_MEMORIA;
 char* PUERTO_MEMORIA;
 char* LOG_LEVEL;
 char* PLANIFICATION_ALGORITHM;
-char* QUEUES_ALGORITHMS;
+char** QUEUES_ALGORITHMS;
 int RR_QUANTUM;
 bool QUEUE_PREEMPTION;
 double SUSPENSION_TIMEOUT;
@@ -37,7 +37,7 @@ void inicializar_configs(char* confg_path){
     PUERTO_MEMORIA = config_get_string_value(kernel_config,"PUERTO_MEMORIA");
     LOG_LEVEL = config_get_string_value(kernel_config, "LOG_LEVEL");
     PLANIFICATION_ALGORITHM = config_get_string_value(kernel_config, "PLANIFICATION_ALGORITHM");
-    QUEUES_ALGORITHMS = config_get_string_value(kernel_config, "QUEUES_ALGORITHMS");
+    QUEUES_ALGORITHMS = config_get_array_value(kernel_config, "QUEUES_ALGORITHMS");
     RR_QUANTUM = config_get_int_value(kernel_config, "RR_QUANTUM");
     QUEUE_PREEMPTION = config_get_int_value(kernel_config, "QUEUE_PREEMPTION");
     SUSPENSION_TIMEOUT = config_get_double_value(kernel_config, "SUSPENSION_TIMEOUT");
@@ -76,15 +76,13 @@ void inicializar_kernel(char* confg_path){
         for(int k=0; sizeof(QUEUES_ALGORITHMS); k++){
             colas_multiNivel* colaNueva = malloc(sizeof(colas_multiNivel));
             pthread_mutex_init(&colaNueva->mutex, NULL);
-            strcpy(colaNueva->algoritmo,QUEUES_ALGORITHMS[prioridad]);
             colaNueva->cola = queue_create();
             colaNueva->prioridad = prioridad;
+            colaNueva->algoritmo = strdup(QUEUES_ALGORITHMS[prioridad]);
             prioridad++;
             pthread_mutex_init(&mutex_procesos_exec, NULL);
             
-            pthread_mutex_lock(&mutex_procesos_exec);
             list_add(lista_colasMulti, colaNueva);
-            pthread_mutex_unlock(&mutex_procesos_exec);
         }
     } 
     pthread_mutex_init(&mutex_cola_ready, NULL);

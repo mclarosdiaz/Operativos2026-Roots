@@ -32,6 +32,7 @@ sem_t espera_FQ;
 sem_t esperando_respuesta;
 
 int memoria_disponible;
+int prioridadVieja;
 
 void *atender_cpu(void *arg)
 {
@@ -257,6 +258,7 @@ void *atender_cpu(void *arg)
             mutex->ocupado = false;
             mutex->pid_duenio = -1;
             mutex->cola_espera = queue_create();
+            mutex->herenciaDePrioridades = false;
             pthread_mutex_lock(&mutex_lista_mutex);
             list_add(mutex_creados, mutex);
             pthread_mutex_unlock(&mutex_lista_mutex);
@@ -290,20 +292,34 @@ void *atender_cpu(void *arg)
                             pthread_mutex_lock(&mutex_lista_proceso);
                             for (int i = 0; i < list_size(lista_procesos); i++)
                             {
-                                t_proceso *proceso = list_get(lista_procesos, i);
+                                t_proceso *proceso = list_get(lista_procesos, i); // este quiere el mutex
                                 pthread_mutex_unlock(&mutex_lista_proceso);
                                 log_warning(kernel_log, "estoy antes del if de comparacion");
                                 log_info(kernel_log," lista tiene %d",list_size(lista_procesos));
                                 log_info(kernel_log," proceso pid es %d vs proceso ejecutando %d",proceso->pid,conexion->procesoEjecutando);
                                 if (proceso->pid == conexion->procesoEjecutando)
                                 {
+                                    if(strcmp(PLANIFICATION_ALGORITHM, "CMN")== 0){
+                                        for(int j = 0; j< list_size(lista_procesos); j++){
+                                        t_proceso* proceso2 = list_get(lista_procesos, j); //este tiene el mutex
+                                            if(nuevoMutex->pid_duenio == proceso2->pid){
+                                                if(proceso2->prioridad > proceso->prioridad){
+                                                    prioridadVieja = proceso2->prioridad;
+                                                    int prioridadNueva = proceso->prioridad;
+                                                    proceso2->prioridad = prioridadNueva;
+                                                    nuevoMutex->herenciaDePrioridades = true;
+                                                    break;
+                                                }
+                                            }
+                                        }
+                                    }
                                     log_warning(kernel_log, "entre al if");
                                     mandar_desalojo_por_ausencia_mutex(conexion);
                                     log_warning(kernel_log, "mande paquete de desalojo por mutexocupado");
                                     enviar_sigo_a_cpu(conexion);
                                     sem_wait(&conexion->desalojo_mutex);
                                     log_warning(kernel_log,"pase sem de desalojo mutex");
-                                    queue_push(nuevoMutex->cola_espera, proceso);
+                                    push_ordenado_por_prioridad(nuevoMutex->cola_espera, proceso);
 
                                     pthread_mutex_lock(&mutex_cola_exec);
                                     sacar_proceso_por_pid(proceso->pid, cola_exec);
@@ -315,6 +331,7 @@ void *atender_cpu(void *arg)
                                     pthread_mutex_unlock(&mutex_cola_block);
 
                                     log_info(kernel_log, "Pase de exec a block");
+
 
                                     
                                     break;
@@ -340,6 +357,8 @@ void *atender_cpu(void *arg)
             break;
         }
         case MUTEX_UNLOCK:
+        //consultar cola primero
+                        //sacar proceso de block
         {
             bool encontrado = false;
             int desplazamiento2 = 0;
@@ -352,8 +371,22 @@ void *atender_cpu(void *arg)
                 if (strcmp(nuevoMutex->nombre, mutexALiberar) == 0)
                 {
                     encontrado = true;
+        
                     if (nuevoMutex->pid_duenio == conexion->procesoEjecutando)
                     {
+                        if(strcmp(PLANIFICATION_ALGORITHM, "CMN")== 0){
+                        if(nuevoMutex->herenciaDePrioridades){
+                            pthread_mutex_lock(&mutex_lista_proceso);
+                            for(int k =0;k<list_size(lista_procesos); k++){
+                                t_proceso* procesoPrioridadVieja = list_get(lista_procesos, k);
+                                if(procesoPrioridadVieja->pid == conexion->procesoEjecutando){
+                                    procesoPrioridadVieja->prioridad = prioridadVieja;
+                                    break;
+                                }
+                            }
+                            pthread_mutex_unlock(&mutex_lista_proceso);
+                        }
+                    }   
                         if (queue_is_empty(nuevoMutex->cola_espera))
                         {
                             nuevoMutex->ocupado = false;
@@ -368,7 +401,9 @@ void *atender_cpu(void *arg)
                             pthread_mutex_lock(&mutex_cola_block);
                             sacar_proceso_por_pid(siguiente->pid, cola_block);
                             pthread_mutex_unlock(&mutex_cola_block);
+
                             siguiente->estado = READY;
+
                             pthread_mutex_lock(&mutex_cola_ready);
                             queue_push(cola_ready, siguiente);
                             pthread_mutex_unlock(&mutex_cola_ready);
@@ -999,6 +1034,7 @@ void finalizar_kernel()
 
     // pthread_mutex_destroy(...)
     // sem_destroy(...)
+    //recorrer cada colaMulti y hacer: free(colaNueva->algoritmo);
     log_destroy(kernel_log);
     config_destroy(kernel_config);
 
@@ -1195,4 +1231,21 @@ void enviar_sigo_a_cpu(t_cpu* conexion){
     agregar_a_paquete(paqueteMutex, &uno, sizeof(int));
     enviar_paquete(paqueteMutex, conexion->fd_cpu);
     eliminar_paquete(paqueteMutex);
+}
+
+void push_ordenado_por_prioridad(t_queue* cola, t_proceso* proceso_nuevo) {
+    int posicion = 0;
+
+    while (posicion < list_size(cola->elements)) {
+        t_proceso* proceso_actual = list_get(cola->elements, posicion);
+
+        // Si el nuevo tiene mayor prioridad, va antes
+        if (proceso_nuevo->prioridad < proceso_actual->prioridad) {
+            break;
+        }
+
+        posicion++;
+    }
+
+    list_add_in_index(cola->elements, posicion, proceso_nuevo);
 }

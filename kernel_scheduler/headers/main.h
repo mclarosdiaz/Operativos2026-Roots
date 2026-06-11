@@ -20,6 +20,7 @@ extern int fd_server;
 extern int fd_memoria;
 extern int memoria_disponible;
 extern int prioridad;
+extern int prioridadVieja;
 
 extern char* archivo_config; 
 //extern char* archivo_procesoInicial;
@@ -34,7 +35,7 @@ extern char* IP_MEMORIA;
 extern char* PUERTO_MEMORIA;
 extern char* LOG_LEVEL;
 extern char* PLANIFICATION_ALGORITHM;
-extern char* QUEUES_ALGORITHMS;
+extern char** QUEUES_ALGORITHMS;
 extern int RR_QUANTUM;
 extern bool QUEUE_PREEMPTION;
 extern double SUSPENSION_TIMEOUT;

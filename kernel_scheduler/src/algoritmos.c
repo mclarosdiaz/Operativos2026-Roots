@@ -90,10 +90,7 @@ void CMN(t_cpu* cpu){
             if(procesoExec->pid == cpu->procesoEjecutando){
                 colas_multiNivel* colaExec = list_get(lista_colasMulti, procesoExec->prioridad);
                 if(strcmp(colaExec->algoritmo, "RR") == 0){
-                    bool hubo_desalojo_quantum = RR_CMN(cpu, colaExec);
-                    if(hubo_desalojo_quantum){
-                        return;
-                    }
+                    RR_CMN(cpu, colaExec); 
                 }
                 for(int i = 0; i< list_size(lista_colasMulti); i++){
                     pthread_mutex_lock(&mutex_lista_colasMulti);
@@ -105,12 +102,14 @@ void CMN(t_cpu* cpu){
                             sem_wait(&esperando_respuesta);
                             cpu->esta_ocupada = false;
                             cpu->procesoEjecutando = -1;
-                            //mutex
+                            pthread_mutex_lock(&mutex_procesos_exec);
                             list_remove_element(procesos_exec, procesoExec);
-                            //mutex
-                            queue_push(colaExec->cola, procesoExec);
+                            pthread_mutex_unlock(&mutex_procesos_exec);
                             
-                            //mutex
+                            pthread_mutex_lock(&colaExec->mutex);
+                            queue_push(colaExec->cola, procesoExec);
+                            pthread_mutex_unlock(&colaExec->mutex);
+                            
                             if(strcmp(colaExplorada->algoritmo, "FIFO")==0){
                                 FIFO_CMN(cpu, colaExplorada);
                                 break;
@@ -161,17 +160,20 @@ void enviar_desalojo_por_prioridad(t_cpu* cpu){
 }
 
 void FIFO_CMN(t_cpu* cpu, colas_multiNivel* cola){
-    //mutex
+    
     if(!cpu->esta_ocupada){
+        pthread_mutex_lock(&cola->mutex);
         t_proceso* procesoCMN = queue_pop(cola->cola);
+        pthread_mutex_unlock(&cola->mutex);
+
         mandar_proceso_a_cpu(procesoCMN, cpu);
 
-        //mutex
+        pthread_mutex_lock(&mutex_procesos_exec);
         list_add(procesos_exec, procesoCMN);
     }
 }
 
-bool RR_CMN(t_cpu* cpu, colas_multiNivel* cola){
+void RR_CMN(t_cpu* cpu, colas_multiNivel* cola){
     if(!cpu->esta_ocupada){
 
         pthread_mutex_lock(&cola->mutex);
@@ -182,9 +184,10 @@ bool RR_CMN(t_cpu* cpu, colas_multiNivel* cola){
         cpu->esta_ocupada = true;
         cpu->procesoEjecutando = procesoCMN->pid;
 
-        //mutex
+        pthread_mutex_lock(&mutex_procesos_exec);
         list_add(procesos_exec, procesoCMN);
-        return true;
+        pthread_mutex_unlock(&mutex_procesos_exec);
+        
     }else {
         double tiempo = difftime(time(NULL), cpu->tiempo_ejecutando);
         if(tiempo >= RR_QUANTUM){
@@ -196,26 +199,33 @@ bool RR_CMN(t_cpu* cpu, colas_multiNivel* cola){
             pthread_mutex_unlock(&cola->mutex);
 
             if(hay_proceso){
-            //mutex
+           
                 for(int i= 0; i<list_size(procesos_exec); i++){
+                    pthread_mutex_lock(&mutex_procesos_exec);
                     t_proceso* procesoExec = list_get(procesos_exec, i);
+                    pthread_mutex_unlock(&mutex_procesos_exec);
                     if(procesoExec->pid == cpu->procesoEjecutando){
-                        //mutex
+                        pthread_mutex_lock(&mutex_procesos_exec);
                         list_remove_element(procesos_exec, procesoExec);
-                        //mutex
+                        pthread_mutex_unlock(&mutex_procesos_exec);
+                        pthread_mutex_lock(&cola->mutex);
                         t_proceso* procesoCMN = queue_pop(cola->cola);
+                        pthread_mutex_unlock(&cola->mutex);
 
                         mandar_proceso_a_cpu(procesoCMN, cpu);
                         cpu->esta_ocupada = true;
                         cpu->procesoEjecutando = procesoCMN->pid;
 
-                        //mutex
+                        pthread_mutex_lock(&mutex_procesos_exec);
                         list_add(procesos_exec, procesoCMN);
+                        pthread_mutex_unlock(&mutex_procesos_exec);
                     }
                 }
+            } else {
+                cpu->esta_ocupada = false;
+                cpu->procesoEjecutando = -1;
             }
-            return true;
-        } else return false;
+        }
     }
 
 }
