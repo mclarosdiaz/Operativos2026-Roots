@@ -29,6 +29,8 @@ bool escribir_memory_stick(int offset_ms, void* datos, int size);
 void* leer_memory_stick(int offset_ms, int size);
 void procesar_my_write(t_paquete* paquete, int fd_cpu);
 void procesar_ms_read(t_paquete* paquete, int fd_cpu);
+void procesar_kernel_ms_write(t_paquete* paquete);
+void procesar_kernel_ms_read(t_paquete* paquete); 
 
 int main(int argc, char* argv[]) {
     if (argc != 3) {
@@ -137,21 +139,30 @@ void* atender_kernel_memory(){
     {   
         t_paquete* paquete=recibir_paquete(fd_kernel_memory);
         log_info(mem_stick_log,"hola recibi paqute");
-        if (paquete == NULL){
-            log_error(mem_stick_log,"Se recibio un paquete vacio desde KERNEL");
-            abort();
-        }
+       if (paquete == NULL){
+    log_error(mem_stick_log,
+        "Se recibio un paquete vacio desde KERNEL");
+    break;
+      }
         int cod_op = paquete->cod_op;
         switch (cod_op)
-        {
-            case PAQUETE:
-            { 
-                break;
-            }
-            default:
-                log_warning(mem_stick_log, "Operación desconocida de KERNEL");
-                break;
-        }
+       {
+       case MY_WRITE:
+        procesar_kernel_ms_write(paquete);
+        break;
+
+       case MS_READ:
+        procesar_kernel_ms_read(paquete);
+        break;
+
+       default:
+        log_warning(
+            mem_stick_log,
+            "Operación desconocida de KERNEL"
+        );
+        break;
+      }
+      eliminar_paquete(paquete);
     }
     close(fd_kernel_memory);
     return NULL; 
@@ -300,3 +311,68 @@ void procesar_ms_read(t_paquete* paquete, int fd_cpu)
         free(datos);
     }
 }
+void procesar_kernel_ms_write(t_paquete* paquete)
+{
+    int desplazamiento = 0;
+
+    int* offset_ptr =
+        extraer_paquete(paquete, &desplazamiento, sizeof(int));
+
+    int offset = *offset_ptr;
+    free(offset_ptr);
+
+    int* size_ptr =
+        extraer_paquete(paquete, &desplazamiento, sizeof(int));
+
+    int size = *size_ptr;
+    free(size_ptr);
+
+    void* datos =
+        paquete->buffer->stream + desplazamiento;
+
+    escribir_memory_stick(
+        offset,
+        datos,
+        size
+    );
+}
+void procesar_kernel_ms_read(t_paquete* paquete)
+{
+    int desplazamiento = 0;
+
+    int* offset_ptr =
+        extraer_paquete(paquete, &desplazamiento, sizeof(int));
+
+    int offset = *offset_ptr;
+    free(offset_ptr);
+
+    int* size_ptr =
+        extraer_paquete(paquete, &desplazamiento, sizeof(int));
+
+    int size = *size_ptr;
+    free(size_ptr);
+
+    void* datos =
+        leer_memory_stick(offset, size);
+
+    if(datos == NULL)
+        return;
+
+    t_paquete* respuesta =
+        crear_paquete(MS_READ);
+
+    agregar_a_paquete(
+        respuesta,
+        datos,
+        size
+    );
+
+    enviar_paquete(
+        respuesta,
+        fd_kernel_memory
+    );
+
+    eliminar_paquete(respuesta);
+    free(datos);
+} 
+
