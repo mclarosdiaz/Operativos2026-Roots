@@ -58,7 +58,15 @@ typedef struct {
     int pid_duenio;
     char* nombre;
     t_queue* cola_espera;
+    bool herenciaDePrioridades;
 }t_mutex;
+
+typedef struct{
+    int prioridad;
+    char* algoritmo;
+    t_queue* cola;
+    pthread_mutex_t mutex;
+} colas_multiNivel;
 
 
 
@@ -85,5 +93,6 @@ void enviar_stdin_a_memoria(t_paquete*, t_pedido*);
 void mandar_info_mem( int, int, int , int);
 void enviar_stdout_a_io(t_paquete*, t_io*);
 void enviar_sigo_a_cpu(t_cpu* conexion);
+void push_ordenado_por_prioridad(t_queue*, t_proceso*);
 
 #endif

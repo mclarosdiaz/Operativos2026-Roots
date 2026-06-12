@@ -60,9 +60,6 @@ typedef enum
     FIN_STDIN,
     FIN_STDOUT,
     FIN_SLEEP,
-    CONTEXTO,
-    CPU_NUEVA_MS,
-    TAM_MAX_SEG,
     ACTUALIZAR_CONTEXTO,
     INSTRUCCION,
     SEG_FAULT,
@@ -70,8 +67,7 @@ typedef enum
     SIGO
 }op_code;
 
-typedef struct
-{
+typedef struct{
     uint32_t pc;
     uint8_t ax;
     uint8_t bx;

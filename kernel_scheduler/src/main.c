@@ -22,9 +22,20 @@ int main(int argc, char* argv[]) {
 
     t_proceso* proceso_inicial = crear_proceso(archivo_procesoInicial);
     
-    pthread_mutex_lock(&mutex_cola_new);
-    queue_push(cola_new, proceso_inicial);
-    pthread_mutex_unlock(&mutex_cola_new);
+    if(strcmp(PLANIFICATION_ALGORITHM, "CMP")== 0){
+        for(int j=0; j<list_size(lista_colasMulti); j++){
+            colas_multiNivel* cola = list_get(lista_colasMulti, j);
+            if(cola->prioridad == proceso_inicial->prioridad){
+                pthread_mutex_lock(&cola->mutex);
+                queue_push(cola->cola, proceso_inicial);
+                pthread_mutex_unlock(&cola->mutex);
+            }
+        }
+    }else{
+        pthread_mutex_lock(&mutex_cola_new);
+        queue_push(cola_new, proceso_inicial);
+        pthread_mutex_unlock(&mutex_cola_new);
+     }
     
     pthread_mutex_lock(&mutex_lista_proceso);
     list_add(lista_procesos,proceso_inicial);
@@ -73,7 +84,9 @@ int main(int argc, char* argv[]) {
     pthread_create(&hilo_planiL, NULL, (void*) planificar_largo, NULL);
     pthread_detach(hilo_planiL);
     
-    //pthread_t hilo_planiM;
+    pthread_t hilo_planiM;
+    pthread_create(&hilo_planiM, NULL, (void*) planificar_medio, NULL);
+    pthread_detach(hilo_planiM);
 
     pthread_t hilo_planiC;
     pthread_create(&hilo_planiC, NULL, (void*) planificar_corto, NULL);

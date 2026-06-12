@@ -2,6 +2,7 @@
 #define PLANIFICADORES_H
 
 #include "main.h"
+#include "../headers/algoritmos.h"
 #include "../headers/atender.h"
 
 void plani_largo();
