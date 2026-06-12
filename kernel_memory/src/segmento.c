@@ -23,7 +23,7 @@ t_hueco* crear_hueco(int dir_inicio,int tamanio){
     }
     nuevo->inicio = dir_inicio;
     nuevo->tamanio =tamanio;
-    nuevo->limite = nuevo->inicio + nuevo->tamanio;
+    nuevo->limite = nuevo->inicio + nuevo->tamanio -1;
     return nuevo;
 }
 t_entrada_segmento* crear_entrada_segmento(int numero,t_segmento* segmento){
@@ -38,9 +38,7 @@ t_entrada_segmento* crear_entrada_segmento(int numero,t_segmento* segmento){
 }
 void add_nuevo_hueco(int dir_inicio,int tamanio){
     t_hueco* hueco_nuevo = crear_hueco(dir_inicio,tamanio);
-    pthread_mutex_lock(&mutex_lista_huecos);
     list_add(lista_huecos,hueco_nuevo);
-    pthread_mutex_unlock(&mutex_lista_huecos);
 }
 bool criterio_algoritmo(int tamanio_segmento_nuevo, t_hueco* best_hueco, t_hueco* hueco_actual){
     if (strcmp(ALLOCATION_STRATEGY, "BEST")){
@@ -76,6 +74,7 @@ t_entrada_segmento* buscar_segmento(t_list* tabla_proc, int id_seg){
         }
     }
     return NULL;
+
 }
 
 void ajustar_hueco(t_hueco* hueco, int tamanio){
@@ -84,9 +83,7 @@ void ajustar_hueco(t_hueco* hueco, int tamanio){
     hueco->limite = hueco->inicio + hueco->tamanio;
     if (hueco->tamanio == 0)
     {
-        pthread_mutex_lock(&mutex_lista_huecos);
         list_remove_element(lista_huecos, hueco);
-        pthread_mutex_unlock(&mutex_lista_huecos);
         free(hueco);
     }
 }
@@ -97,18 +94,15 @@ bool menor_inicio(void* a, void* b) {
 
 void ordenar_lista_huecos(t_list* lista_huecos) {
     // Esta función modifica la lista original in-place
-    pthread_mutex_lock(&mutex_lista_huecos);
     if (lista_huecos==NULL)
     {
         log_warning(mem_logger,"ESTOY VACIA LA LISTA DE HUECOS");
     }
     list_sort(lista_huecos, menor_inicio);
-    pthread_mutex_unlock(&mutex_lista_huecos);
 }
 
 void mergear_huecos(){
     ordenar_lista_huecos(lista_huecos);
-    pthread_mutex_lock(&mutex_lista_huecos);
     for (int i = 0; i < list_size(lista_huecos)-1; i++)
     {
         t_hueco* h1 = list_get(lista_huecos, i);
@@ -123,6 +117,5 @@ void mergear_huecos(){
             i--;
         }
     }
-    pthread_mutex_unlock(&mutex_lista_huecos);
 }
 

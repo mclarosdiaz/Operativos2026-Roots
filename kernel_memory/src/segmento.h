@@ -1,6 +1,7 @@
 #include "main.h"
 #include <commons/collections/list.h>
 
+//@brief limite = base+tamanio-1, por el 0 incluido
 typedef struct
 {
     int base;
