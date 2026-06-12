@@ -64,7 +64,11 @@ typedef enum
     INSTRUCCION,
     SEG_FAULT,
     SEGMENTO_NUEVO_REVISAR,
-    SIGO
+    SIGO,
+    TABLA_SEGMENTOS,
+    MOVE_IN,
+    MOVE_OUT,
+    MY_WRITE
 }op_code;
 
 typedef struct{

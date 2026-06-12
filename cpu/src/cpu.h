@@ -16,38 +16,70 @@ int fd_kernel_memory;
 int fd_memory_sticks;
 int fd_cpu;
 
+t_list* lista_ms;
+
 sem_t sem_puertos;
 sem_t sem_interrupcion;
 sem_t sem_instruccion;
 sem_t sem_contexto;
 sem_t sem_sigo;
+sem_t sem_tam_max_segmento;
+sem_t sem_pedido_lectura;
+sem_t sem_tabla;
 
 pthread_t hilo_kernel_scheduler;
 pthread_t hilo_kernel_memory;
 pthread_t hilo_memory_sticks;
 
+
 int fds_memorias[20];
 pthread_t hilos_memorias[20];
+t_list* requests_en_curso;
+pthread_mutex_t mutex_requests;
+pthread_mutex_t mutex_id;
+
+
+
 typedef struct {
     sem_t sem;
     void* buffer;
 } t_request_pendiente;
+
+typedef struct {
+    int dir_fisica;
+    int desplazamiento;
+    int limite_segmento;
+} t_dir_fisica;
 typedef struct {
     int base;
     int limite;
     int id_memory_stick;
 } t_segmento;
 typedef struct {
-    int dir_fisica;
-    int memory_stick_id;
-    int desplazamiento;
-    int limite_segmento;
-} t_dir_fisica;
-
-typedef struct {
     t_segmento* segmentos;
     int cantidad_segmentos;
 } t_tabla_segmentos;
+typedef struct
+{
+    int fd_ms;
+    int ms_id;
+    int dir_inicio;
+    int ms_puerto;
+    int tamanio;
+    int id;
+} t_ms_cliente;
+typedef struct {
+    int fd;
+    int offset;     // dentro de esa memory stick
+    int size;       // cuánto leer/escribir ahí
+} t_acceso_ms;
+typedef struct {
+    int id;
+    int pendientes;
+    void* buffer;
+    sem_t sem_fin;
+    pthread_mutex_t lock;
+} t_request;
 
 void inicializar_logs();
 void *atender_memory_stick(void *arg);
@@ -84,3 +116,16 @@ void syscall_stdout(char *registroDirLogica, char *registroTam);
 void syscall_stdin(char * registroDirLogica,char* registroTam);
 void syscall_init_proc(char *archivo_de_intrucciones,char* prioridad);
 void RegistroEsPc(char* operador);
+void actualizarTablaDeSegmentos();
+int mmu(int dir_logica, int tamMaxSegmento, t_tabla_segmentos *tabla,bool es8bits);
+t_list *buscar_fds_ms(int dir_fisica, int tam_operacion);
+void execute_move_in(char *registroDatos);
+void execute_move_out(char *registroDatos);
+void enviar_solicitud_de_lectura(int fd, int id_req, int offset_logico, int offset_ms, int size);
+void enviar_solicitud_de_escritura(int fd, int id_req, int offset_logico, int offset_ms, int size, void *buffer);
+void eliminar_request(int id);
+t_request *buscar_request(int id);
+void registrar_request(t_request *req);
+int generar_id_request();
+void execute_copy_mem(char* registroDatos);
+
