@@ -68,7 +68,12 @@ typedef enum
     TABLA_SEGMENTOS,
     MOVE_IN,
     MOVE_OUT,
-    MY_WRITE
+    MY_WRITE,
+    MS_READ,
+    MY_WRITE,
+    MS_OK,
+    MS_ERROR,
+    MS_READ_RESPONSE
 }op_code;
 
 typedef struct{
