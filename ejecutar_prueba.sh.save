@@ -1,0 +1,11 @@
+#!/bin/bash
+
+PRUEBA=$1
+CANT_CPUS=${2:-1}
+CANT_STICKS=${3:-1}
+TAM_STICK=${4:-256}
+TIPOS_IO=${5:-IOSTDIN}
+
+if [ -z "$PRUEBA" ]; then
+    echo "Uso:"
+    echo "./ejecutar_prueba.sh PRUEBA [CANT_CPUS] [CANT_STICKS] [TA

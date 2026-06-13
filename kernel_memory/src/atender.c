@@ -470,7 +470,7 @@ void solicitar_compactacion()
             free(proc_path);
             break;
         }
-        case SEGMENTO_NUEVO_EVISAR:
+        case SEGMENTO_NUEVO_REVISAR:
         {
             int desplazamiento = 0;
             int pid = *(int *)extraer_paquete(paquete_in, &desplazamiento, sizeof(int));

@@ -1,4 +1,5 @@
 #include "main.h"
+//#include "../tast/src/main.h"
 #include "proceso.h"
 
 
@@ -25,7 +26,7 @@ typedef struct
 //aux 
 void solicitar_compactacion();
 void notificar_mss_a_cpu(int fd_cpu);
-void notificar_nueva_ms_a_cpus(int puerto_nuevo);
+void notificar_nueva_ms_a_cpus(t_ms_cliente*);
 void notificar_segmentomax_a_cpu(int fd_cpu);
 void manejar_CPU(int fd_cpu);
 void manejar_memory_stick(int fd_ms);
@@ -57,9 +58,9 @@ void* pedir_read(t_ms_cliente* ms,int direccion,int tamanio){
     enviar_paquete(paquete, ms->fd_ms);
     eliminar_paquete(paquete);
     t_paquete *paquete_in = recibir_paquete(ms->fd_ms);
-    desplazamiento = 0;
+    int desplazamiento = 0;
     int leng = *(int *)extraer_paquete(paquete_in, &desplazamiento, sizeof(int));
-    void data = extraer_paquete(paquete_in, &desplazamiento,leng);
+    void* data = extraer_paquete(paquete_in, &desplazamiento,leng);
     eliminar_paquete(paquete_in);
     return data;
 }
@@ -73,7 +74,7 @@ void enviar_write(t_ms_cliente* ms,int offset,void* data,int tamanio){
     eliminar_paquete(paquete);
 }
 
-/es posible que si modifica el origen y destino al ser parte del segmento se modifiquen?????????????????????? nocreo per bueno dejo el cometnradiroisdnf{oafsn a{ẃrqgrjgfbañerjgbreg nagnjoeajrgjbrejbkerakbhg}}
+//es posible que si modifica el origen y destino al ser parte del segmento se modifiquen?????????????????????? nocreo per bueno dejo el cometnradiroisdnf{oafsn a{ẃrqgrjgfbañerjgbreg nagnjoeajrgjbrejbkerakbhg}}
 void mover_datos(int origen, int destino, int tamanio){
     while (tamanio > 0) {
         t_ms_cliente* ms_origen = buscar_ms(origen);

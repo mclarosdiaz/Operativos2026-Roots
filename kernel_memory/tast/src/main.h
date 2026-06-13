@@ -16,6 +16,7 @@ typedef struct {
     int pid;
     t_entrada_segmento* seg;
 }t_entrada_proc;
+
 typedef struct
 {
     int id;

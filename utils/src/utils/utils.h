@@ -70,10 +70,13 @@ typedef enum
     MOVE_OUT,
     MY_WRITE,
     MS_READ,
-    MY_WRITE,
     MS_OK,
     MS_ERROR,
-    MS_READ_RESPONSE
+    MS_READ_RESPONSE,
+    MS_WRITE,
+    CONTEXTO,
+    CPU_NUEVA_MS,
+    TAM_MAX_SEG
 }op_code;
 
 typedef struct{
