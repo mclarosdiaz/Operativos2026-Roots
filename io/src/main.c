@@ -14,7 +14,7 @@ int main(int argc, char* argv[]) {
     }
     char* archivo_config= argv[1];
     char* tipo_io= argv[2];
-    char* config = armar_path_completo("/home/utnso/tp-2026-1c-Roots/io/",archivo_config);
+    char* config = armar_path_completo("/home/utnso/tp-2026-1c-Roots/io/src/",archivo_config);
 
     iniciar_io(config);
 
@@ -63,9 +63,11 @@ void iniciar_logger(){
 }
 
 void iniciar_config(char* config_path){
-    io_config = config_create("io.config");
+    log_info(io_log, "intentando abrir config en: %s\n", config_path);
+    io_config = config_create(config_path);
+    log_info(io_log, "cree config");
     if(io_config==NULL){
-		log_error(io_config,"Error inicializando el config de IO");
+		log_error(io_log,"Error inicializando el config de IO");
 		exit(EXIT_FAILURE);
 	}
 
@@ -73,20 +75,22 @@ void iniciar_config(char* config_path){
     IP_KERNEL= config_get_string_value(io_config,"IP_KERNEL");
     PUERTO_KERNEL= config_get_string_value(io_config,"PUERTO_KERNEL");
 
+    log_info(io_log, "termine inicializar configs");
+
 	return;
 }
 
 void iniciar_io(char* config_path){
     iniciar_logger();
+    log_info(io_log, "inicialize logs");
     iniciar_config(config_path);
    return;
 }
 
 
 void* atender_kernel(void* arg){
-    t_kernel* conexion = (t_kernel*)arg;
+    int* fd_kernel = (int*)arg;
     
-    int fd_kernel= conexion->fd_kernel;
     log_warning(io_log, "fd_kernel es %d", fd_kernel);
 
     bool control_key = 1;

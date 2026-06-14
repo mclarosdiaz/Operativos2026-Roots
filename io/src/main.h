@@ -3,9 +3,9 @@
 
 #include<utils/utils.h>
 
-typedef struct{
+/* typedef struct{
     int fd_kernel;
-}t_kernel;
+}t_kernel; */
 
 typedef enum {
     IO_SLEEP = 1,

@@ -16,7 +16,7 @@ int main(int argc, char* argv[]) {
         exit(EXIT_FAILURE);
     }
     char* archivo_config= argv[1];
-    char* config = armar_path_completo("/home/utnso/tp-2026-1c-Roots/swap/",archivo_config);
+    char* config = armar_path_completo("/home/utnso/tp-2026-1c-Roots/swap/src/",archivo_config);
 
     iniciar_swap(config);
 

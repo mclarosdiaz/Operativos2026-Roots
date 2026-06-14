@@ -1,1 +1,1 @@
-pruebas/PLANI_PRE_0/proceso.prc
+/home/utnso/tp-2026-1c-Roots/pruebas/PLANI_PRE_0/proceso.prc
