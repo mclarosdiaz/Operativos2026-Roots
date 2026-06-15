@@ -2,25 +2,29 @@
 
 
 void FIFO(t_cpu* cpu){
-    log_warning(kernel_log,"estoy esperando sem de ready en algoritmo.c, EN FIFO");
+    
     sem_wait(&sem_ready);
-    log_warning(kernel_log,"pase semaforo ALGORITM.C");
+    
+    if(!queue_is_empty(cola_ready)){
+    
+        if(!cpu->esta_ocupada){
+            log_warning(kernel_log,"entre en el if de FIFO, cpu no esta ocupada");
+            pthread_mutex_lock(&mutex_cola_ready);
+            t_proceso* proceso = queue_pop(cola_ready);
+            log_warning(kernel_log, "pid de proceso = %d", proceso->pid);
+            pthread_mutex_unlock(&mutex_cola_ready);
 
-    if(!queue_is_empty(cola_ready) && !cpu->esta_ocupada){
-        log_warning(kernel_log,"ENTRE en el IF");
-        pthread_mutex_lock(&mutex_cola_ready);
-        t_proceso* proceso = queue_pop(cola_ready);
-        log_warning(kernel_log, "pid de proceso = %d", proceso->pid);
-        pthread_mutex_unlock(&mutex_cola_ready);
-        log_warning(kernel_log,"PASE EL MUTEX ");
+            pthread_mutex_lock(&mutex_cola_exec);
+            queue_push(cola_exec, proceso);
+            log_error(kernel_log, "tamanio cola_EXEC %d", queue_size(cola_exec));
+            pthread_mutex_unlock(&mutex_cola_exec);
 
-        mandar_proceso_a_cpu(proceso, cpu);
-
-        pthread_mutex_lock(&mutex_cola_exec);
-        queue_push(cola_exec, proceso);
-        pthread_mutex_unlock(&mutex_cola_exec);
-    } else 
-    {
+            mandar_proceso_a_cpu(proceso, cpu);
+        } else 
+        {
+        sem_post(&sem_ready);
+        }
+    }else {
         sem_post(&sem_ready);
     }
     return;
@@ -133,13 +137,14 @@ void mandar_proceso_a_cpu(t_proceso* proceso, t_cpu* cpu){
     
     int pid = proceso->pid;
     agregar_a_paquete(paquete, &pid, sizeof(int));
+    enviar_paquete(paquete,cpu->fd_cpu);
+    eliminar_paquete(paquete);
 
     cpu->tiempo_ejecutando = time(NULL);
     cpu->esta_ocupada = true;
     proceso->estado = EXEC;
-    cpu->procesoEjecutando = proceso->pid;
-    enviar_paquete(paquete,cpu->fd_cpu);
-    eliminar_paquete(paquete);
+    cpu->procesoEjecutando = pid;
+
     log_info(kernel_log,"envie paquete con pid %d",pid);
 }
 

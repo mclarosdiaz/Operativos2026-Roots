@@ -116,14 +116,15 @@ sleep 2
 abrir_terminal "KERNEL_SCHEDULER" "cd '$ROOT/kernel_scheduler' && ./bin/kernel_scheduler kernel.config '$PRUEBA/proceso.prc'"
 
 sleep 2
-
-# 3) CPUs
-# Tu código ya arma: /cpu/src/ + cpu.config
-for ID_CPU in $(seq 1 "$CANT_CPUS")
+# 5) MEMORY STICKS
+# Tu código ya arma: /memory_stick/config/ + ms.config
+for i in $(seq 1 "$CANT_STICKS")
 do
-    abrir_terminal "CPU_$ID_CPU" "cd '$ROOT/cpu' && ./bin/cpu cpu.config $ID_CPU"
+    abrir_terminal "MEMORY_STICK_$i" "cd '$ROOT/memory_stick' && ./bin/memory_stick ms.config $TAM_STICK"
     sleep 1
 done
+sleep 2
+
 
 # 4) IOs
 # Tu código ya arma: /io/src/ + io.config
@@ -133,13 +134,16 @@ do
     sleep 1
 done
 
-# 5) MEMORY STICKS
-# Tu código ya arma: /memory_stick/config/ + ms.config
-for i in $(seq 1 "$CANT_STICKS")
+sleep 5
+# 3) CPUs
+# Tu código ya arma: /cpu/src/ + cpu.config
+for ID_CPU in $(seq 1 "$CANT_CPUS")
 do
-    abrir_terminal "MEMORY_STICK_$i" "cd '$ROOT/memory_stick' && ./bin/memory_stick ms.config $TAM_STICK"
+    abrir_terminal "CPU_$ID_CPU" "cd '$ROOT/cpu' && ./bin/cpu cpu.config $ID_CPU"
     sleep 1
 done
+
+
 
 # 6) SWAP
 # Tu código ahora arma: /swap/src/ + swap.config

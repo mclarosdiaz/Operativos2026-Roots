@@ -12,13 +12,14 @@ pthread_mutex_t mutex_lista_mutex;
 pthread_mutex_t mutex_cola_exec;
 pthread_mutex_t mutex_procesos_exec;
 pthread_mutex_t mutex_lista_colasMulti;
+pthread_mutex_t mutex_pedidos;
 
 t_list *cpus_conectadas;
 t_list *ios_conectadas;
 t_list *lista_procesos;
 t_list *mutex_creados;
-t_list* lista_colasMulti;
-t_list* procesos_exec;
+t_list *lista_colasMulti;
+t_list *procesos_exec;
 
 t_queue *cola_new;
 t_queue *cola_ready;
@@ -44,7 +45,7 @@ void *atender_cpu(void *arg)
     bool control_key = 1;
     while (control_key)
     {
-        log_warning(kernel_log, "HOLA o/");
+
         t_paquete *paquete = recibir_paquete(fd_cpu);
 
         if (paquete == NULL)
@@ -112,7 +113,9 @@ void *atender_cpu(void *arg)
                                 procesoBloquear->estado = BLOCK;
 
                                 io->libre = false;
-                                io->pedido = pedido;
+                                pthread_mutex_lock(&mutex_lista_io);
+                                list_add(io->pedidos, pedido);
+                                pthread_mutex_unlock(&mutex_lista_io);
                             }
                         }
                         if (list_size(lista_procesos) == 0)
@@ -126,7 +129,7 @@ void *atender_cpu(void *arg)
             {
                 pthread_mutex_unlock(&mutex_lista_io);
             }
-        break;
+            break;
         }
         case STDOUT:
         {
@@ -143,46 +146,109 @@ void *atender_cpu(void *arg)
 
             log_info(kernel_log, "STDOUT - tamaño: %d - dir logica: %d", tamanio4, direccion_logica1);
 
+            // pthread_mutex_lock(&mutex_lista_io);
+            // list_add(io->pedidos, pedido1);
+            // pthread_mutex_unlock(&mutex_lista_io);
+
             mandar_info_mem(tamanio4, direccion_logica1, pedido1->pid, fd_memoria);
             break;
         }
         case SLEEP:
         {
-            log_info(kernel_log,"Me llego una IO");
-            int des=0;
-            int tiempo = *(int *)extraer_paquete(paquete,&des,sizeof(int));
-            log_info(kernel_log,"tiempo es %d",tiempo);
+            log_info(kernel_log, "Me llego una IO");
+            int des = 0;
+            int tiempo = *(int *)extraer_paquete(paquete, &des, sizeof(int));
+            log_info(kernel_log, "tiempo es %d", tiempo);
             t_pedido *pedido2 = malloc(sizeof(t_pedido));
             pedido2->pid = conexion->procesoEjecutando;
             pedido2->tamanio = 0;
             pedido2->dir_log = 0;
 
             t_paquete *paquete_io = crear_paquete(SLEEP);
-            agregar_a_paquete(paquete_io,&pedido2->pid,sizeof(int));
+            agregar_a_paquete(paquete_io, &pedido2->pid, sizeof(int));
             agregar_a_paquete(paquete_io, &tiempo, sizeof(int));
             pthread_mutex_lock(&mutex_lista_io);
+            log_warning(kernel_log, "VOY A ENTRAR EN EL FOR DE IO");
             for (int i = 0; i < list_size(ios_conectadas); i++)
             {
+                log_warning(kernel_log, "PASE EL FOR DE IO");
                 t_io *io = list_get(ios_conectadas, i);
-                pthread_mutex_unlock(&mutex_lista_io);
+                // pthread_mutex_unlock(&mutex_lista_io);
+                log_warning(kernel_log, "IO TIPO antes del if");
                 if (io->tipo == 1)
                 {
-                   
+                    log_warning(kernel_log, "IO TIPO dsp del if");
+                    log_warning(kernel_log, "IO LIBRE antes del if");
                     if (io->libre)
                     {
-                        pthread_mutex_lock(&mutex_lista_proceso);
-                 
+                        if (list_is_empty(io->pedidos))
+                        {
+
+                            log_warning(kernel_log, "IO LIBRE pase if");
+                            pthread_mutex_lock(&mutex_lista_proceso);
+                            for (int j = 0; j < list_size(lista_procesos); j++)
+                            {
+                                t_proceso *procesoBloquear = list_get(lista_procesos, j);
+
+                                log_error(kernel_log, "Estoy antes de pasar el if de comparacion");
+                                log_warning(kernel_log, "proceso a bloquear pid es %d y proceso ejecutando pid es %d", procesoBloquear->pid, conexion->procesoEjecutando);
+                                if (procesoBloquear->pid == conexion->procesoEjecutando)
+                                {
+                                    log_info(kernel_log, "entre al if de comparacion");
+                                    pthread_mutex_lock(&mutex_pedidos);
+                                    list_add(io->pedidos, pedido2);
+                                    pthread_mutex_unlock(&mutex_pedidos);
+                                    log_info(kernel_log, "fd_io: %d", io->fd_io);
+                                    enviar_paquete(paquete_io, io->fd_io);
+                                    log_info(kernel_log, "Mande pedido de sleep a IO con pid %d a IO %d", pedido2->pid, io->tipo);
+                                    eliminar_paquete(paquete_io);
+
+                                    pthread_mutex_lock(&mutex_cola_exec);
+                                    sacar_proceso_por_pid(procesoBloquear->pid, cola_exec);
+                                    pthread_mutex_unlock(&mutex_cola_exec);
+
+                                    pthread_mutex_lock(&mutex_cola_block);
+                                    queue_push(cola_block, procesoBloquear);
+                                    pthread_mutex_unlock(&mutex_cola_block);
+                                    procesoBloquear->estado = BLOCK;
+
+                                    conexion->esta_ocupada = false;
+                                    conexion->procesoEjecutando = -1;
+                                    io->libre = false;
+
+                                    break;
+                                }
+                            }
+                            pthread_mutex_unlock(&mutex_lista_proceso);
+                            if (list_size(lista_procesos) == 0)
+                            {
+                                pthread_mutex_unlock(&mutex_lista_proceso);
+                            }
+                        }
+                        else
+                        {
+                            t_pedido *pedido3 = malloc(sizeof(t_pedido));
+                            pedido3 = list_get(io->pedidos, 0);
+
+                            enviar_paquete(paquete_io, io->fd_io);
+                            log_info(kernel_log, "Mande pedido de sleep a IO con pid %d a IO %d", pedido2->pid, io->tipo);
+                            eliminar_paquete(paquete_io);
+                            io->libre = false;
+                        }
+                    }
+                    else
+                    {
+                        log_warning(kernel_log, "IO no esta libre");
+                        pthread_mutex_lock(&mutex_pedidos);
+                        list_add(io->pedidos, pedido2);
+                        pthread_mutex_unlock(&mutex_pedidos);
+
                         for (int j = 0; j < list_size(lista_procesos); j++)
                         {
                             t_proceso *procesoBloquear = list_get(lista_procesos, j);
-                       
-                            pthread_mutex_unlock(&mutex_lista_proceso);
+
                             if (procesoBloquear->pid == conexion->procesoEjecutando)
                             {
-                          
-                                enviar_paquete(paquete_io, io->fd_io);
-                                eliminar_paquete(paquete_io);
-
                                 pthread_mutex_lock(&mutex_cola_exec);
                                 sacar_proceso_por_pid(procesoBloquear->pid, cola_exec);
                                 pthread_mutex_unlock(&mutex_cola_exec);
@@ -190,18 +256,18 @@ void *atender_cpu(void *arg)
                                 pthread_mutex_lock(&mutex_cola_block);
                                 queue_push(cola_block, procesoBloquear);
                                 pthread_mutex_unlock(&mutex_cola_block);
+
                                 procesoBloquear->estado = BLOCK;
 
-                                io->libre = false;
+                                conexion->esta_ocupada = false;
+                                conexion->procesoEjecutando = -1;
+                                break;
                             }
-                        }
-                        if (list_size(lista_procesos) == 0)
-                        {
-                            pthread_mutex_unlock(&mutex_lista_proceso);
                         }
                     }
                 }
             }
+            pthread_mutex_unlock(&mutex_lista_io);
             if (list_size(ios_conectadas) == 0)
             {
                 pthread_mutex_unlock(&mutex_lista_io);
@@ -212,29 +278,34 @@ void *atender_cpu(void *arg)
         {
             int pid = deserializar_int(paquete);
             pthread_mutex_lock(&mutex_lista_proceso);
-            for(int j = 0; j<list_size(lista_procesos); j++){
-                t_proceso* procesoDesalojado = list_get(lista_procesos, j);
+            for (int j = 0; j < list_size(lista_procesos); j++)
+            {
+                t_proceso *procesoDesalojado = list_get(lista_procesos, j);
                 pthread_mutex_unlock(&mutex_lista_proceso);
-                if(pid == procesoDesalojado->pid){
+                if (pid == procesoDesalojado->pid)
+                {
                     pthread_mutex_lock(&mutex_cola_exec);
                     sacar_proceso_por_pid(procesoDesalojado->pid, cola_exec);
                     pthread_mutex_unlock(&mutex_cola_exec);
                     pthread_mutex_lock(&mutex_cola_ready);
                     queue_push(cola_ready, procesoDesalojado);
-                    pthread_mutex_unlock(&mutex_cola_ready); 
+                    pthread_mutex_unlock(&mutex_cola_ready);
                     sem_post(&sem_ready);
                     procesoDesalojado->estado = READY;
 
-                    if(strcmp(PLANIFICATION_ALGORITHM, "CMN")== 0){
+                    if (strcmp(PLANIFICATION_ALGORITHM, "CMN") == 0)
+                    {
                         pthread_mutex_lock(&mutex_lista_colasMulti);
-                        for(int i=0; i<list_size(lista_colasMulti); i++){
-                            colas_multiNivel* cola = list_get(lista_colasMulti,i);
-                            if(procesoDesalojado->prioridad == cola->prioridad){
+                        for (int i = 0; i < list_size(lista_colasMulti); i++)
+                        {
+                            colas_multiNivel *cola = list_get(lista_colasMulti, i);
+                            if (procesoDesalojado->prioridad == cola->prioridad)
+                            {
                                 pthread_mutex_lock(&cola->mutex);
                                 queue_push(cola->cola, procesoDesalojado);
                                 pthread_mutex_unlock(&cola->mutex);
                                 sem_post(&esperando_respuesta);
-                            }               
+                            }
                         }
                         pthread_mutex_lock(&mutex_lista_colasMulti);
                     }
@@ -295,15 +366,19 @@ void *atender_cpu(void *arg)
                                 t_proceso *proceso = list_get(lista_procesos, i); // este quiere el mutex
                                 pthread_mutex_unlock(&mutex_lista_proceso);
                                 log_warning(kernel_log, "estoy antes del if de comparacion");
-                                log_info(kernel_log," lista tiene %d",list_size(lista_procesos));
-                                log_info(kernel_log," proceso pid es %d vs proceso ejecutando %d",proceso->pid,conexion->procesoEjecutando);
+                                log_info(kernel_log, " lista tiene %d", list_size(lista_procesos));
+                                log_info(kernel_log, " proceso pid es %d vs proceso ejecutando %d", proceso->pid, conexion->procesoEjecutando);
                                 if (proceso->pid == conexion->procesoEjecutando)
                                 {
-                                    if(strcmp(PLANIFICATION_ALGORITHM, "CMN")== 0){
-                                        for(int j = 0; j< list_size(lista_procesos); j++){
-                                        t_proceso* proceso2 = list_get(lista_procesos, j); //este tiene el mutex
-                                            if(nuevoMutex->pid_duenio == proceso2->pid){
-                                                if(proceso2->prioridad > proceso->prioridad){
+                                    if (strcmp(PLANIFICATION_ALGORITHM, "CMN") == 0)
+                                    {
+                                        for (int j = 0; j < list_size(lista_procesos); j++)
+                                        {
+                                            t_proceso *proceso2 = list_get(lista_procesos, j); // este tiene el mutex
+                                            if (nuevoMutex->pid_duenio == proceso2->pid)
+                                            {
+                                                if (proceso2->prioridad > proceso->prioridad)
+                                                {
                                                     prioridadVieja = proceso2->prioridad;
                                                     int prioridadNueva = proceso->prioridad;
                                                     proceso2->prioridad = prioridadNueva;
@@ -318,7 +393,7 @@ void *atender_cpu(void *arg)
                                     log_warning(kernel_log, "mande paquete de desalojo por mutexocupado");
                                     enviar_sigo_a_cpu(conexion);
                                     sem_wait(&conexion->desalojo_mutex);
-                                    log_warning(kernel_log,"pase sem de desalojo mutex");
+                                    log_warning(kernel_log, "pase sem de desalojo mutex");
                                     push_ordenado_por_prioridad(nuevoMutex->cola_espera, proceso);
 
                                     pthread_mutex_lock(&mutex_cola_exec);
@@ -332,7 +407,6 @@ void *atender_cpu(void *arg)
 
                                     log_info(kernel_log, "Pase de exec a block");
 
-                                    
                                     break;
                                 }
                             }
@@ -341,7 +415,7 @@ void *atender_cpu(void *arg)
                                 pthread_mutex_unlock(&mutex_lista_proceso);
                             }
                         }
-                        
+
                         break;
                     }
                 }
@@ -356,74 +430,78 @@ void *atender_cpu(void *arg)
             break;
         }
         case MUTEX_UNLOCK:
-        //consultar cola primero
-                        //sacar proceso de block
-        {
-            bool encontrado = false;
-            int desplazamiento2 = 0;
-            char *mutexALiberar = deserializar_char(paquete, &desplazamiento2);
-            pthread_mutex_lock(&mutex_lista_mutex);
-            for (int j = 0; j < list_size(mutex_creados); j++)
+            // consultar cola primero
+            // sacar proceso de block
             {
-                t_mutex *nuevoMutex = list_get(mutex_creados, j);
-                pthread_mutex_unlock(&mutex_lista_mutex);
-                if (strcmp(nuevoMutex->nombre, mutexALiberar) == 0)
+                bool encontrado = false;
+                int desplazamiento2 = 0;
+                char *mutexALiberar = deserializar_char(paquete, &desplazamiento2);
+                pthread_mutex_lock(&mutex_lista_mutex);
+                for (int j = 0; j < list_size(mutex_creados); j++)
                 {
-                    encontrado = true;
-        
-                    if (nuevoMutex->pid_duenio == conexion->procesoEjecutando)
+                    t_mutex *nuevoMutex = list_get(mutex_creados, j);
+                    pthread_mutex_unlock(&mutex_lista_mutex);
+                    if (strcmp(nuevoMutex->nombre, mutexALiberar) == 0)
                     {
-                        if(strcmp(PLANIFICATION_ALGORITHM, "CMN")== 0){
-                        if(nuevoMutex->herenciaDePrioridades){
-                            pthread_mutex_lock(&mutex_lista_proceso);
-                            for(int k =0;k<list_size(lista_procesos); k++){
-                                t_proceso* procesoPrioridadVieja = list_get(lista_procesos, k);
-                                if(procesoPrioridadVieja->pid == conexion->procesoEjecutando){
-                                    procesoPrioridadVieja->prioridad = prioridadVieja;
-                                    break;
+                        encontrado = true;
+
+                        if (nuevoMutex->pid_duenio == conexion->procesoEjecutando)
+                        {
+                            if (strcmp(PLANIFICATION_ALGORITHM, "CMN") == 0)
+                            {
+                                if (nuevoMutex->herenciaDePrioridades)
+                                {
+                                    pthread_mutex_lock(&mutex_lista_proceso);
+                                    for (int k = 0; k < list_size(lista_procesos); k++)
+                                    {
+                                        t_proceso *procesoPrioridadVieja = list_get(lista_procesos, k);
+                                        if (procesoPrioridadVieja->pid == conexion->procesoEjecutando)
+                                        {
+                                            procesoPrioridadVieja->prioridad = prioridadVieja;
+                                            break;
+                                        }
+                                    }
+                                    pthread_mutex_unlock(&mutex_lista_proceso);
                                 }
                             }
-                            pthread_mutex_unlock(&mutex_lista_proceso);
-                        }
-                    }   
-                        if (queue_is_empty(nuevoMutex->cola_espera))
-                        {
-                            nuevoMutex->ocupado = false;
-                            nuevoMutex->pid_duenio = -1;
-                        }
-                        else
-                        {
-                            t_proceso *siguiente = queue_pop(nuevoMutex->cola_espera);
-                            nuevoMutex->ocupado = true;
-                            nuevoMutex->pid_duenio = siguiente->pid;
+                            if (queue_is_empty(nuevoMutex->cola_espera))
+                            {
+                                nuevoMutex->ocupado = false;
+                                nuevoMutex->pid_duenio = -1;
+                            }
+                            else
+                            {
+                                t_proceso *siguiente = queue_pop(nuevoMutex->cola_espera);
+                                nuevoMutex->ocupado = true;
+                                nuevoMutex->pid_duenio = siguiente->pid;
 
-                            pthread_mutex_lock(&mutex_cola_block);
-                            sacar_proceso_por_pid(siguiente->pid, cola_block);
-                            pthread_mutex_unlock(&mutex_cola_block);
+                                pthread_mutex_lock(&mutex_cola_block);
+                                sacar_proceso_por_pid(siguiente->pid, cola_block);
+                                pthread_mutex_unlock(&mutex_cola_block);
 
-                            siguiente->estado = READY;
+                                siguiente->estado = READY;
 
-                            pthread_mutex_lock(&mutex_cola_ready);
-                            queue_push(cola_ready, siguiente);
-                            pthread_mutex_unlock(&mutex_cola_ready);
+                                pthread_mutex_lock(&mutex_cola_ready);
+                                queue_push(cola_ready, siguiente);
+                                pthread_mutex_unlock(&mutex_cola_ready);
+                            }
+                            log_info(kernel_log, "proceso %d libero el mutex", conexion->procesoEjecutando);
                         }
-                        log_info(kernel_log, "proceso %d libero el mutex", conexion->procesoEjecutando);
+                        break;
                     }
-                    break;
                 }
+                if (list_size(mutex_creados) == 0)
+                {
+                    pthread_mutex_unlock(&mutex_lista_mutex);
+                }
+                if (!encontrado)
+                {
+                    log_warning(kernel_log, "Mutex %s no existe", mutexALiberar);
+                }
+                free(mutexALiberar);
+
+                break;
             }
-            if (list_size(mutex_creados) == 0)
-            {
-                pthread_mutex_unlock(&mutex_lista_mutex);
-            }
-            if (!encontrado)
-            {
-                log_warning(kernel_log, "Mutex %s no existe", mutexALiberar);
-            }
-            free(mutexALiberar);
-        
-            break;
-        }
         case MUTEX_OCUPADO:
         {
             conexion->esta_ocupada = false;
@@ -454,11 +532,14 @@ void *atender_cpu(void *arg)
                     sem_post(&sem_ready);
                     conexion->procesoEjecutando = -1;
 
-                    if(strcmp(PLANIFICATION_ALGORITHM, "CMN")==0){
+                    if (strcmp(PLANIFICATION_ALGORITHM, "CMN") == 0)
+                    {
                         pthread_mutex_lock(&mutex_lista_colasMulti);
-                        for(int i = 0; i< list_size(lista_colasMulti); i++){
-                            colas_multiNivel* unaCola = list_get(lista_colasMulti, i);
-                            if(proceso->prioridad == unaCola->prioridad){
+                        for (int i = 0; i < list_size(lista_colasMulti); i++)
+                        {
+                            colas_multiNivel *unaCola = list_get(lista_colasMulti, i);
+                            if (proceso->prioridad == unaCola->prioridad)
+                            {
                                 pthread_mutex_lock(&unaCola->mutex);
                                 queue_push(unaCola->cola, proceso);
                                 pthread_mutex_unlock(&unaCola->mutex);
@@ -481,7 +562,7 @@ void *atender_cpu(void *arg)
         }
         case INIT_PROC:
         {
-            log_info(kernel_log,"me llego init proc");
+            log_info(kernel_log, "me llego init proc");
             int desplazamiento = 0;
             char *path = NULL;
             int prioridad = 0;
@@ -497,10 +578,13 @@ void *atender_cpu(void *arg)
             list_add(lista_procesos, proceso);
             pthread_mutex_unlock(&mutex_lista_proceso);
 
-            if(strcmp(PLANIFICATION_ALGORITHM, "CMN")== 0){
-                for(int k = 0; list_size(lista_colasMulti); k++ ){
-                    colas_multiNivel* cola = list_get(lista_colasMulti, k);
-                    if(proceso->prioridad == cola->prioridad){
+            if (strcmp(PLANIFICATION_ALGORITHM, "CMN") == 0)
+            {
+                for (int k = 0; list_size(lista_colasMulti); k++)
+                {
+                    colas_multiNivel *cola = list_get(lista_colasMulti, k);
+                    if (proceso->prioridad == cola->prioridad)
+                    {
                         pthread_mutex_lock(&cola->mutex);
                         queue_push(cola->cola, proceso);
                         pthread_mutex_unlock(&cola->mutex);
@@ -511,7 +595,7 @@ void *atender_cpu(void *arg)
             queue_push(cola_new, proceso);
             pthread_mutex_unlock(&mutex_cola_new);
             sem_post(&sem_new);
-            
+
             log_info(kernel_log, "Cree proceso %d con prioridad %d", proceso->pid, proceso->prioridad);
 
             t_paquete *paqueteMem = crear_paquete(NUEVO);
@@ -519,7 +603,7 @@ void *atender_cpu(void *arg)
             int tamanio2 = strlen(proceso->path_archivo) + 1;
             agregar_a_paquete(paqueteMem, &tamanio2, sizeof(int)); // AVISO A MEMORIA, mando PID y PATH
             agregar_a_paquete(paqueteMem, proceso->path_archivo, tamanio2);
-            enviar_paquete(paqueteMem,fd_memoria);
+            enviar_paquete(paqueteMem, fd_memoria);
             log_info(kernel_log, "Mande aviso de pid %d a memoria", proceso->pid);
             break;
         }
@@ -534,12 +618,18 @@ void *atender_cpu(void *arg)
             {
                 log_error(kernel_log, "PROCESO ES NULL");
             }
+            conexion->esta_ocupada = false;
+            conexion->procesoEjecutando = -1;
+
             finalizar_proceso(procesoN, "FINALIZO PROCESO");
 
-            if(strcmp(PLANIFICATION_ALGORITHM, "CMN")== 0){
-                for(int k = 0; list_size(procesos_exec); k++ ){
-                    t_proceso* procesoAEliminar = list_get(procesos_exec, k);
-                    if(procesoAEliminar->pid == procesoN->pid){
+            if (strcmp(PLANIFICATION_ALGORITHM, "CMN") == 0)
+            {
+                for (int k = 0; list_size(procesos_exec); k++)
+                {
+                    t_proceso *procesoAEliminar = list_get(procesos_exec, k);
+                    if (procesoAEliminar->pid == procesoN->pid)
+                    {
                         pthread_mutex_lock(&mutex_procesos_exec);
                         list_remove_element(procesos_exec, procesoAEliminar);
                         pthread_mutex_unlock(&mutex_procesos_exec);
@@ -547,13 +637,12 @@ void *atender_cpu(void *arg)
                 }
             }
             pthread_mutex_lock(&mutex_lista_proceso);
-            if(!list_remove_element(lista_procesos, procesoN))
+            if (!list_remove_element(lista_procesos, procesoN))
             {
-                log_error(kernel_log,"NO se pudo remover el proceso de la lista de procesos");
+                log_error(kernel_log, "NO se pudo remover el proceso de la lista de procesos");
             }
             pthread_mutex_unlock(&mutex_lista_proceso);
 
-            conexion->esta_ocupada = false;
             break;
         }
         case BSOD:
@@ -579,10 +668,13 @@ void *atender_cpu(void *arg)
                     conexion->procesoEjecutando = -1;
                     conexion->esta_ocupada = false;
 
-                    if(strcmp(PLANIFICATION_ALGORITHM, "CMN")== 0){
-                        for(int k = 0; list_size(procesos_exec); k++ ){
-                            t_proceso* procesoAEliminar = list_get(procesos_exec, k);
-                            if(procesoAEliminar->pid == proceso->pid){
+                    if (strcmp(PLANIFICATION_ALGORITHM, "CMN") == 0)
+                    {
+                        for (int k = 0; list_size(procesos_exec); k++)
+                        {
+                            t_proceso *procesoAEliminar = list_get(procesos_exec, k);
+                            if (procesoAEliminar->pid == proceso->pid)
+                            {
                                 pthread_mutex_lock(&mutex_procesos_exec);
                                 list_remove_element(procesos_exec, procesoAEliminar);
                                 pthread_mutex_unlock(&mutex_procesos_exec);
@@ -599,8 +691,7 @@ void *atender_cpu(void *arg)
             break;
         }
         }
-    eliminar_paquete(paquete); //esto hay q ponerlo en cada uno
-    
+        eliminar_paquete(paquete); // esto hay q ponerlo en cada uno
     }
 }
 
@@ -639,14 +730,14 @@ void *atender_io(void *arg)
         }
         case FIN_STDIN:
         {
-            t_pedido *pedido = conexion->pedido;
+            t_pedido *pedido = conexion->pedidos->head->data;
             t_paquete *paquete_io = paquete;
             enviar_stdin_a_memoria(paquete_io, pedido);
 
             for (int j = 0; j < list_size(lista_procesos); j++)
             {
                 t_proceso *procesoBloquear = list_get(lista_procesos, j);
-                if (procesoBloquear->pid == conexion->pedido->pid)
+                if (procesoBloquear->pid == pedido->pid)
                 {
 
                     pthread_mutex_lock(&mutex_cola_block);
@@ -659,31 +750,33 @@ void *atender_io(void *arg)
 
                     procesoBloquear->estado = READY;
 
-                    if(strcmp(PLANIFICATION_ALGORITHM, "CMN")== 0){
-                        for(int k = 0; list_size(procesos_exec); k++ ){
-                        t_proceso* procesoAEliminar = list_get(procesos_exec, k);
-                            if(procesoAEliminar->pid == procesoBloquear->pid){
+                    if (strcmp(PLANIFICATION_ALGORITHM, "CMN") == 0)
+                    {
+                        for (int k = 0; list_size(procesos_exec); k++)
+                        {
+                            t_proceso *procesoAEliminar = list_get(procesos_exec, k);
+                            if (procesoAEliminar->pid == procesoBloquear->pid)
+                            {
                                 pthread_mutex_lock(&mutex_procesos_exec);
                                 list_remove_element(procesos_exec, procesoAEliminar);
                                 pthread_mutex_unlock(&mutex_procesos_exec);
-                            }   
+                            }
                         }
                     }
                 }
             }
 
-            free(pedido);
-            conexion->pedido = NULL;
+            list_remove_element(conexion->pedidos, pedido);
             break;
         }
         case FIN_STDOUT:
         {
-            t_pedido *pedido = conexion->pedido;
+            t_pedido *pedido = conexion->pedidos->head->data;
 
             for (int j = 0; j < list_size(lista_procesos); j++)
             {
                 t_proceso *procesoBloquear = list_get(lista_procesos, j);
-                if (procesoBloquear->pid == conexion->pedido->pid)
+                if (procesoBloquear->pid == pedido->pid)
                 {
                     pthread_mutex_lock(&mutex_cola_block);
                     sacar_proceso_por_pid(procesoBloquear->pid, cola_block);
@@ -695,31 +788,36 @@ void *atender_io(void *arg)
 
                     procesoBloquear->estado = READY;
 
-                    if(strcmp(PLANIFICATION_ALGORITHM, "CMN")== 0){
-                        for(int k = 0; list_size(procesos_exec); k++ ){
-                        t_proceso* procesoAEliminar = list_get(procesos_exec, k);
-                            if(procesoAEliminar->pid == procesoBloquear->pid){
+                    if (strcmp(PLANIFICATION_ALGORITHM, "CMN") == 0)
+                    {
+                        for (int k = 0; list_size(procesos_exec); k++)
+                        {
+                            t_proceso *procesoAEliminar = list_get(procesos_exec, k);
+                            if (procesoAEliminar->pid == procesoBloquear->pid)
+                            {
                                 pthread_mutex_lock(&mutex_procesos_exec);
                                 list_remove_element(procesos_exec, procesoAEliminar);
                                 pthread_mutex_unlock(&mutex_procesos_exec);
-                            }  
+                            }
                         }
                     }
                 }
             }
             free(pedido);
-            conexion->pedido = NULL;
+            list_remove_element(conexion->pedidos, pedido);
             break;
         }
         case FIN_SLEEP:
         {
-            t_pedido *pedido = conexion->pedido;
+            int des = 0;
+            int pid = *(int *)extraer_paquete(paquete, &des, sizeof(int));
+            t_pedido *pedido = conexion->pedidos->head->data;
             pthread_mutex_lock(&mutex_lista_proceso);
             for (int j = 0; j < list_size(lista_procesos); j++)
             {
                 t_proceso *procesoBloquear = list_get(lista_procesos, j);
                 pthread_mutex_unlock(&mutex_lista_proceso);
-                if (procesoBloquear->pid == conexion->pedido->pid)
+                if (procesoBloquear->pid == pid)
                 {
                     pthread_mutex_lock(&mutex_cola_block);
                     sacar_proceso_por_pid(procesoBloquear->pid, cola_block);
@@ -731,24 +829,34 @@ void *atender_io(void *arg)
 
                     procesoBloquear->estado = READY;
 
-                    if(strcmp(PLANIFICATION_ALGORITHM, "CMN")== 0){
-                        for(int k = 0; list_size(procesos_exec); k++ ){
-                        t_proceso* procesoAEliminar = list_get(procesos_exec, k);
-                            if(procesoAEliminar->pid == procesoBloquear->pid){
+                    if (strcmp(PLANIFICATION_ALGORITHM, "CMN") == 0)
+                    {
+                        for (int k = 0; list_size(procesos_exec); k++)
+                        {
+                            t_proceso *procesoAEliminar = list_get(procesos_exec, k);
+                            if (procesoAEliminar->pid == procesoBloquear->pid)
+                            {
                                 pthread_mutex_lock(&mutex_procesos_exec);
                                 list_remove_element(procesos_exec, procesoAEliminar);
                                 pthread_mutex_unlock(&mutex_procesos_exec);
-                            }  
+                            }
                         }
                     }
+                    sem_post(&sem_ready);
+                    conexion->libre = true;
+
+                    pthread_mutex_lock(&mutex_pedidos);
+                    list_remove_element(conexion->pedidos, pedido);
+                    pthread_mutex_unlock(&mutex_pedidos);
                 }
             }
+            // agregar chequeo de lista para saber si hay otra io
             if (list_size(lista_procesos) == 0)
             {
                 pthread_mutex_unlock(&mutex_lista_proceso);
             }
             free(pedido);
-            conexion->pedido = NULL;
+            list_remove_element(conexion->pedidos, pedido);
             break;
         }
         default:
@@ -826,7 +934,7 @@ void *atender_memory(void *arg)
                             pthread_mutex_unlock(&mutex_lista_proceso);
                             /*TODO
                              * REVISAR EL IF PORQUE EL PEDIDO PID ASDASDASDADS*/
-                            if (procesoBloquear->pid == io->pedido->pid)
+                            if (procesoBloquear->pid == io->pedidos->head->data)
                             {
                                 enviar_stdout_a_io(paquete, io);
 
@@ -859,8 +967,8 @@ void *atender_memory(void *arg)
         {
             log_error(kernel_log, "RECIBI ALGO DESCONOCIDO DE MEMORY");
             break;
-            eliminar_paquete(paquete); //esto va en cada uno
-        // return;
+            eliminar_paquete(paquete); // esto va en cada uno
+            // return;
         }
         }
     }
@@ -916,7 +1024,7 @@ void aceptar_conexiones_io(int fd_cliente)
     conexion->id = id_io();
     conexion->libre = true;
     conexion->tipo = -1;
-    conexion->pedido = NULL;
+    conexion->pedidos = list_create();
 
     pthread_mutex_lock(&mutex_lista_io);
     list_add(ios_conectadas, conexion);
@@ -1015,7 +1123,7 @@ void finalizar_kernel()
     }
     pthread_mutex_unlock(&mutex_lista_cpu);
 
-    pthread_mutex_lock(&mutex_lista_io);    
+    pthread_mutex_lock(&mutex_lista_io);
     for (int i = 0; i < list_size(ios_conectadas); i++)
     {
         t_io *io = list_get(ios_conectadas, i);
@@ -1033,7 +1141,7 @@ void finalizar_kernel()
 
     // pthread_mutex_destroy(...)
     // sem_destroy(...)
-    //recorrer cada colaMulti y hacer: free(colaNueva->algoritmo);
+    // recorrer cada colaMulti y hacer: free(colaNueva->algoritmo);
     log_destroy(kernel_log);
     config_destroy(kernel_config);
 
@@ -1116,7 +1224,7 @@ t_proceso *sacar_proceso_por_pid(int pid_buscado, t_queue *cola)
         {
             procesoFinal = proceso;
             list_remove_element(cola->elements, procesoFinal);
-            log_info(kernel_log, "elimine pid %d de la cola %d", proceso->pid,proceso->estado);
+            log_info(kernel_log, "elimine pid %d de la cola %d", proceso->pid, proceso->estado);
             break;
         }
     }
@@ -1133,7 +1241,7 @@ void mandar_desalojo_por_ausencia_mutex(t_cpu *cpu)
     int valor = 1;
     agregar_a_paquete(paquete, &valor, sizeof(int));
     enviar_paquete(paquete, cpu->fd_cpu);
-    log_warning(kernel_log,"envie paquete de mutex ocupado");
+    log_warning(kernel_log, "envie paquete de mutex ocupado");
     eliminar_paquete(paquete);
 }
 
@@ -1224,22 +1332,26 @@ void enviar_stdout_a_io(t_paquete *paquete_memoria, t_io *io)
     eliminar_paquete(paquete_io);
 }
 
-void enviar_sigo_a_cpu(t_cpu* conexion){
-    t_paquete* paqueteMutex = crear_paquete(SIGO);
+void enviar_sigo_a_cpu(t_cpu *conexion)
+{
+    t_paquete *paqueteMutex = crear_paquete(SIGO);
     int uno = 1;
     agregar_a_paquete(paqueteMutex, &uno, sizeof(int));
     enviar_paquete(paqueteMutex, conexion->fd_cpu);
     eliminar_paquete(paqueteMutex);
 }
 
-void push_ordenado_por_prioridad(t_queue* cola, t_proceso* proceso_nuevo) {
+void push_ordenado_por_prioridad(t_queue *cola, t_proceso *proceso_nuevo)
+{
     int posicion = 0;
 
-    while (posicion < list_size(cola->elements)) {
-        t_proceso* proceso_actual = list_get(cola->elements, posicion);
+    while (posicion < list_size(cola->elements))
+    {
+        t_proceso *proceso_actual = list_get(cola->elements, posicion);
 
         // Si el nuevo tiene mayor prioridad, va antes
-        if (proceso_nuevo->prioridad < proceso_actual->prioridad) {
+        if (proceso_nuevo->prioridad < proceso_actual->prioridad)
+        {
             break;
         }
 

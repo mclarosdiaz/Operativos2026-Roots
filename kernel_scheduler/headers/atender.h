@@ -39,7 +39,7 @@ typedef struct{
     int id;
     bool libre;
     t_tipo_io tipo;
-    t_pedido* pedido;
+    t_list* pedidos;
 }t_io;
 
 typedef struct{

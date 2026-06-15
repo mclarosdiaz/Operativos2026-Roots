@@ -266,6 +266,7 @@ void *atender_kernel_memory(void *arg)
         {
         case CPU_MEMORIA_DATA:
         {
+            log_warning(cpu_log,"ME LLEGARON PUERTOS");
             int desplazamiento = 0;
 
             int *puntero_a_int = extraer_paquete(paquete, &desplazamiento, sizeof(int));
@@ -314,6 +315,7 @@ void *atender_kernel_memory(void *arg)
 
             conectar_memorias(IP_MEMORY_STICKS, puertosAux, 1);
             // posible memory leak
+            break;
         }
         case TAM_MAX_SEG:
         {
@@ -324,6 +326,7 @@ void *atender_kernel_memory(void *arg)
             tamMaxSegmento = *puntero_a_int;
             log_warning(cpu_log, "tam max de segmento es %d", tamMaxSegmento);
             sem_post(&sem_tam_max_segmento);
+            break;
         }
         case CONTEXTO:
         {
@@ -651,8 +654,18 @@ void decode(char *instruccion)
         char *tiempo = strtok(NULL, " ");
         syscall_sleep(tiempo);
         log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
-        // free(tiempo);
         PC++;
+        anteriorPid = PID;
+       
+        t_paquete *paqueteMemory = crear_paquete(ACTUALIZAR_CONTEXTO);
+        agregar_a_paquete(paqueteMemory, &anteriorPid, sizeof(int));
+        r->pc = PC;
+        agregar_a_paquete(paqueteMemory, r, sizeof(t_registrosProcesos));
+        enviar_paquete(paqueteMemory, fd_kernel_memory);
+        eliminar_paquete(paqueteMemory);
+        sem_wait(&sem_interrupcion);
+        // free(tiempo);
+       
     }
     else if (strcmp(token, "STDOUT") == 0)
     {
@@ -704,7 +717,7 @@ void execute_set(char *primeroOperador, char *segundoOperador)
 {
     int valor = atoi(segundoOperador);
 
-    int es8bits = 0;
+    int es8bits = 1;
     void *reg = obtener_registro(r, primeroOperador, &es8bits);
 
     if (reg != NULL)
@@ -746,46 +759,61 @@ void execute_sum(char *primerOperador, char *segundoOperador)
 }
 void execute_sub(char *primerOperador, char *segundoOperador)
 {
-    int es8bits = 0;
-    int valor = atoi(obtener_registro(r, primerOperador, es8bits));
-    es8bits = 0;
-    void *reg = obtener_registro(r, segundoOperador, &es8bits);
+    int es8bits_1 = 0;
+    void *reg1 = obtener_registro(r, primerOperador, &es8bits_1);
 
-    if (reg != NULL)
-    {
-        if (es8bits)
-        {
-            *(uint8_t *)reg -= (uint8_t)valor;
-        }
-        else
-        {
-            *(uint32_t *)reg -= (uint32_t)valor;
-        }
-    }
+    int es8bits_2 = 0;
+    void *reg2 = obtener_registro(r, segundoOperador, &es8bits_2);
+
+    if (reg1 == NULL || reg2 == NULL)
+        return;
+
+    // Leer el valor del segundo operando
+    uint32_t valor = es8bits_2 ? (uint32_t)(*(uint8_t *)reg2) 
+                               : *(uint32_t *)reg2;
+
+    // Restar al primer operando
+    if (es8bits_1)
+        *(uint8_t *)reg1 -= (uint8_t)valor;
+    else
+        *(uint32_t *)reg1 -= valor;
 }
 void execute_jnz(char *primerOperador, char *instruccionAEjecutar)
 {
     int valor = atoi(instruccionAEjecutar);
 
-    int es8bits = 0;
+    log_info(cpu_log, "Salto =%d", valor);
+    int es8bits = 1;
     void *reg = obtener_registro(r, primerOperador, &es8bits);
+    log_info(cpu_log, "Valor REg =%d",(uint8_t)reg);
+    log_info(cpu_log, "es8bits", es8bits);
 
     if (reg != NULL)
     {
         if (es8bits)
         {
-            if (*(uint8_t *)reg != 0)
-            {
-                PC = (int)valor;
-            }
+            uint8_t valorReg = *(uint8_t *)reg;
+            if (valorReg==0){PC++; return;}
+            log_error(cpu_log," el valor del JNZ es %d",valorReg);
+            PC = valor;
+            
         }
         else
         {
-            if (*(uint32_t *)reg != 0)
-            {
-                PC = (int)valor;
-            }
+           
+            uint32_t valorReg = *(uint32_t *)reg;
+            if (valorReg==0) {
+                PC++;
+            }return;
+            
+            log_error(cpu_log," el valor del JNZ es %d",valorReg);
+            PC = valor;
+            
         }
+    }
+    else{
+        log_error(cpu_log,"SOY NULL");
+        abort();
     }
 }
 
@@ -1112,7 +1140,7 @@ t_list *buscar_fds_ms(int dir_fisica, int tam_operacion)
 void execute_move_in(char *registroDatos)
 {
     int dir_logica = r->SI;
-    bool es8bits = false;
+    bool es8bits = 1;
     int tam_bits = 32;
 
     void *reg = obtener_registro(r, registroDatos, &es8bits);
@@ -1203,7 +1231,7 @@ void enviar_solicitud_de_lectura(int fd, int id_req, int offset_logico, int offs
 void execute_move_out(char *registroDatos)
 {
     int dir_logica = r->DI;
-    bool es8bits = false;
+    bool es8bits = true;
     int tam_bits = 32;
 
     void *reg = obtener_registro(r, registroDatos, &es8bits);
@@ -1285,7 +1313,7 @@ void execute_move_out(char *registroDatos)
 }
 void execute_copy_mem(char* registroDatos)
 {
-    bool es8bits = false;
+    bool es8bits = true;
     uint32_t tamanio=0;
     uint32_t dir_si=r->SI;
     uint32_t dir_di=r->DI;
@@ -1444,6 +1472,7 @@ void eliminar_request(int id)
             break;
         }
     }
+    
 
     pthread_mutex_unlock(&mutex_requests);
 }

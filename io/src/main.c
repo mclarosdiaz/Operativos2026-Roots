@@ -89,7 +89,7 @@ void iniciar_io(char* config_path){
 
 
 void* atender_kernel(void* arg){
-    int* fd_kernel = (int*)arg;
+    int fd_kernel = *(int*)arg;
     
     log_warning(io_log, "fd_kernel es %d", fd_kernel);
 

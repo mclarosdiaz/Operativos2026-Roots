@@ -52,6 +52,7 @@ extern pthread_mutex_t mutex_lista_mutex;
 extern pthread_mutex_t mutex_cola_exec;
 extern pthread_mutex_t mutex_lista_colasMulti;
 extern pthread_mutex_t mutex_procesos_exec;
+extern pthread_mutex_t mutex_pedidos;
 
 //extern sem_t sem_espacio_mem;
 extern sem_t sem_new;
