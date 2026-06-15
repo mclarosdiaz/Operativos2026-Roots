@@ -135,17 +135,20 @@ void CMN(t_cpu* cpu){
 void mandar_proceso_a_cpu(t_proceso* proceso, t_cpu* cpu){
     t_paquete* paquete = crear_paquete(PROCESO);
     
-    int pid = proceso->pid;
-    agregar_a_paquete(paquete, &pid, sizeof(int));
-    enviar_paquete(paquete,cpu->fd_cpu);
-    eliminar_paquete(paquete);
-
     cpu->tiempo_ejecutando = time(NULL);
     cpu->esta_ocupada = true;
     proceso->estado = EXEC;
-    cpu->procesoEjecutando = pid;
+    cpu->procesoEjecutando = proceso->pid;
 
-    log_info(kernel_log,"envie paquete con pid %d",pid);
+    
+    agregar_a_paquete(paquete, &proceso->pid, sizeof(int));
+    enviar_paquete(paquete,cpu->fd_cpu);
+    eliminar_paquete(paquete);
+
+    log_warning(kernel_log, "proceso con PID: %d se manda a ejecutar", proceso->pid);
+
+    
+    log_info(kernel_log,"envie paquete con pid %d %d",cpu->procesoEjecutando,proceso->pid);
 }
 
 void enviar_desalojo_fin_quantum(t_cpu* cpu){
