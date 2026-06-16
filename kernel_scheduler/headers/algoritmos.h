@@ -13,5 +13,6 @@ void enviar_desalojo_por_prioridad(t_cpu* );
 void mandar_proceso_a_cpu(t_proceso*, t_cpu*);
 void FIFO_CMN(t_cpu*, colas_multiNivel*);
 void RR_CMN(t_cpu*, colas_multiNivel*);
+long long tiempo_actual_ms(void);
 
 #endif

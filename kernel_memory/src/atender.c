@@ -470,11 +470,12 @@ void solicitar_compactacion()
             free(proc_path);
             break;
         }
-        case SEGMENTO_NUEVO_REVISAR:
+        case MEM_ALLOC:
         {
             int desplazamiento = 0;
-            int pid = *(int *)extraer_paquete(paquete_in, &desplazamiento, sizeof(int));
+            int idSegmento = *(int *)extraer_paquete(paquete_in,&desplazamiento,sizeof(int));
             int tamanio = *(int *)extraer_paquete(paquete_in, &desplazamiento, sizeof(int));
+            int pid = *(int *)extraer_paquete(paquete_in, &desplazamiento, sizeof(int));
             
             //mutex hueco ?
             pthread_mutex_lock(&mutex_lista_huecos);
@@ -521,9 +522,16 @@ void solicitar_compactacion()
             t_segmento *segmento = crear_segmento(hueco->inicio, tamanio);
 
             t_proceso *p = buscar_proceso(lista_procesos_memoria, pid);
-            add_segmento_a(p, segmento);
+            add_segmento_a(p, segmento,idSegmento);
 
             break;
+        }
+        case MEM_FREE:
+        {
+            int des=0;
+            int idSegemento=*(int *)extraer_paquete(paquete_in,&des,sizeof(int));
+            int pid=*(int *)extraer_paquete(paquete_in,&des,sizeof(int));
+            libera_segmento(pid,idSegemento,lista_procesos_memoria);
         }
         case FINALIZAR_PROCESO: //TERMINAR CASE
         {

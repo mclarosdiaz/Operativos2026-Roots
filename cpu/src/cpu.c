@@ -210,6 +210,13 @@ void *atender_kernel_scheduler(void *arg)
             log_info(cpu_log, "LLEGO UNA INTERRUPCION");
             huboInterrupcion = true;
             tipoInterrupcion = 2;
+            int cant_de_sem=-1;
+            sem_getvalue(&sem_interrupcion,&cant_de_sem);
+            if(cant_de_sem == 0){
+            
+            sem_post(&sem_interrupcion);
+            abort(); //ACA LA TAMOS CAGANDO
+            }
             break;
         }
         case MUTEX_OCUPADO:
@@ -225,6 +232,7 @@ void *atender_kernel_scheduler(void *arg)
             int *desplazamiento = 0;
             int *pidAux = extraer_paquete(paquete, &desplazamiento, sizeof(int));
             PID = *pidAux;
+            log_info(cpu_log,"el pid que me llego es %d",PID);
             sem_post(&sem_interrupcion);
             break;
         }
@@ -469,9 +477,9 @@ void check_interrupt()
 {
     if (huboInterrupcion)
     {
-        log_info(cpu_log, "## Interrupción recibida");
+        log_info(cpu_log, "## Interrupcion recibida");
         anteriorPid = PID;
-        PID = -1;
+        //PID = -1;
         t_paquete *paquete;
         if (tipoInterrupcion == 1)
         {
@@ -609,6 +617,7 @@ void decode(char *instruccion)
         log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
         // free(nombre);
         PC++;
+        meBloqueo();
     }
     else if (strcmp(token, "MUTEX_LOCK") == 0)
     {
@@ -617,7 +626,8 @@ void decode(char *instruccion)
         log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
         // free(nombre);
         PC++;
-        sem_wait(&sem_sigo);
+        meBloqueo();
+       
     }
     else if (strcmp(token, "MUTEX_UNLOCK") == 0)
     {
@@ -626,6 +636,7 @@ void decode(char *instruccion)
         log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
         // free(nombre);
         PC++;
+        meBloqueo();
     }
     else if (strcmp(token, "MEM_ALLOC") == 0)
     {
@@ -636,8 +647,8 @@ void decode(char *instruccion)
         // free(idSegmento);
         // free(tam);
         PC++;
-        sem_wait(&sem_sigo);
-        actualizarTablaDeSegmentos();
+        meBloqueo();
+       // actualizarTablaDeSegmentos();
     }
     else if (strcmp(token, "MEM_FREE") == 0)
     {
@@ -647,7 +658,8 @@ void decode(char *instruccion)
         
         // free(idSegmento);
         PC++;
-        actualizarTablaDeSegmentos();
+        meBloqueo();
+       // actualizarTablaDeSegmentos();
     }
     else if (strcmp(token, "SLEEP") == 0)
     {
@@ -655,15 +667,9 @@ void decode(char *instruccion)
         syscall_sleep(tiempo);
         log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
         PC++;
-        anteriorPid = PID;
+        
        
-        t_paquete *paqueteMemory = crear_paquete(ACTUALIZAR_CONTEXTO);
-        agregar_a_paquete(paqueteMemory, &anteriorPid, sizeof(int));
-        r->pc = PC;
-        agregar_a_paquete(paqueteMemory, r, sizeof(t_registrosProcesos));
-        enviar_paquete(paqueteMemory, fd_kernel_memory);
-        eliminar_paquete(paqueteMemory);
-        sem_wait(&sem_interrupcion);
+        meBloqueo();
         // free(tiempo);
        
     }
@@ -675,6 +681,7 @@ void decode(char *instruccion)
         log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
 
         PC++;
+        meBloqueo();
     }
     else if (strcmp(token, "STDIN") == 0)
     {
@@ -684,18 +691,16 @@ void decode(char *instruccion)
         log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
 
         PC++;
+        meBloqueo();
     }
     else if (strcmp(token, "INIT_PROC") == 0)
     {
-        log_info(cpu_log, "soy 574");
         char *archivoInstrucciones = strtok(NULL, " ");
-        log_info(cpu_log, "soy 576");
         char *prioridad = strtok(NULL, " ");
-        log_info(cpu_log, "soy 578");
         syscall_init_proc(archivoInstrucciones, prioridad);
         log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
-
         PC++;
+        meBloqueo();
     }
     else if (strcmp(token, "EXIT") == 0)
     {
@@ -705,7 +710,7 @@ void decode(char *instruccion)
         eliminar_paquete(paquete);
         log_info(cpu_log, "## PID: %d - Ejecutando: %s fd:%d", PID, token, fd_kernel_scheduler);
         anteriorPid = PID;
-        sem_wait(&sem_interrupcion);
+        meBloqueo();
     }
     else
     {
@@ -991,6 +996,8 @@ void enviar_segfault()
     agregar_a_paquete(paquete, &PID, sizeof(int));
     enviar_paquete(paquete, fd_kernel_scheduler);
     eliminar_paquete(paquete);
+    anteriorPid = PID;  
+    sem_wait(&sem_interrupcion);
 }
 int tamanio_registro(char *reg)
 {
@@ -1152,11 +1159,13 @@ void execute_move_in(char *registroDatos)
     if (dir_fisica == -1)
     {
         log_error(cpu_log, "SEGMENTATION FAULT. SEGMENTO INVALIDO");
+        enviar_segfault();
         return;
     }
     if (dir_fisica == -2)
     {
         log_error(cpu_log, "SEGMENTATION FAULT. EXCEDE LIMITE");
+        enviar_segfault();
         return;
     }
 
@@ -1245,11 +1254,13 @@ void execute_move_out(char *registroDatos)
     if (dir_fisica == -1)
     {
         log_error(cpu_log, "SEGMENTATION FAULT. SEGMENTO INVALIDO");
+        enviar_segfault();
         return;
     }
     if (dir_fisica == -2)
     {
         log_error(cpu_log, "SEGMENTATION FAULT. EXCEDE LIMITE");
+        enviar_segfault();
         return;
     }
 
@@ -1483,4 +1494,15 @@ void RegistroEsPc(char *operador)
     {
         PC++;
     }
+}
+void meBloqueo()
+{
+    anteriorPid = PID;
+    t_paquete *paqueteMemory = crear_paquete(ACTUALIZAR_CONTEXTO);
+    agregar_a_paquete(paqueteMemory, &anteriorPid, sizeof(int));
+    r->pc = PC;
+    agregar_a_paquete(paqueteMemory, r, sizeof(t_registrosProcesos));
+    enviar_paquete(paqueteMemory, fd_kernel_memory);
+    eliminar_paquete(paqueteMemory);
+    sem_wait(&sem_interrupcion);
 }

@@ -15,7 +15,7 @@ t_registrosProcesos* crear_registroProceso();
 //@warning free el proceso borra el objeto y todas sus atributos 
 void eliminar_proceso(t_proceso* proceso);
 //@brief añade una entrada a la tabla del proceso 
-void add_segmento_a(t_proceso* proceso,t_segmento* segmento);
+void add_segmento_a(t_proceso *proceso, t_segmento *segmento, int numero_segmento);
 
 //@brief borra el segmento y la entrada y crea un hueco en su lugar 
 void libera_segmento(int pid, int id_seg,t_list* lista_proc);

@@ -24,7 +24,7 @@ typedef struct{
     int id;
     bool esta_ocupada;
     int procesoEjecutando;
-    time_t tiempo_ejecutando;
+    long long tiempo_ejecutando;
     sem_t desalojo_mutex;
 }t_cpu;
 

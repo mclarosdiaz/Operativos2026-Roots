@@ -1,5 +1,5 @@
 #include "../headers/algoritmos.h"
-
+#include <sys/time.h>
 
 void FIFO(t_cpu* cpu){
     
@@ -32,9 +32,15 @@ void FIFO(t_cpu* cpu){
 
 void RR(t_cpu* cpu){
     sem_wait(&sem_ready);
-    if(cpu->esta_ocupada != false){
-        double tiempo = difftime(time(NULL), cpu->tiempo_ejecutando);
+    
+    long long tiempo = tiempo_actual_ms() - cpu->tiempo_ejecutando;
+    log_warning(kernel_log, "tiempo transcurrido general: %lld", tiempo_actual_ms());
+    log_warning(kernel_log, "tiempo transcurrido de cpu: %lld del pid %d", cpu->tiempo_ejecutando,cpu->procesoEjecutando);
+    log_warning(kernel_log, "tiempo transcurrido: %lld", tiempo);
+    
+    if(cpu->esta_ocupada){
         if(tiempo >= RR_QUANTUM){
+            
             enviar_desalojo_fin_quantum(cpu);
             sem_wait(&espera_FQ);
             if(!queue_is_empty(cola_ready)){
@@ -52,11 +58,15 @@ void RR(t_cpu* cpu){
                 cpu->procesoEjecutando = proceso1->pid;
             }
         }
+        else{
+            sem_post(&sem_ready);
+        }
     }else if(!queue_is_empty(cola_ready)){
         pthread_mutex_lock(&mutex_cola_ready);
         t_proceso* proceso = queue_pop(cola_ready);
         pthread_mutex_unlock(&mutex_cola_ready);
-
+        log_error(kernel_log,"soy el del else if");
+        
         mandar_proceso_a_cpu(proceso, cpu);
         
         pthread_mutex_lock(&mutex_cola_exec);
@@ -135,7 +145,7 @@ void CMN(t_cpu* cpu){
 void mandar_proceso_a_cpu(t_proceso* proceso, t_cpu* cpu){
     t_paquete* paquete = crear_paquete(PROCESO);
     
-    cpu->tiempo_ejecutando = time(NULL);
+    cpu->tiempo_ejecutando = tiempo_actual_ms();
     cpu->esta_ocupada = true;
     proceso->estado = EXEC;
     cpu->procesoEjecutando = proceso->pid;
@@ -238,3 +248,10 @@ void RR_CMN(t_cpu* cpu, colas_multiNivel* cola){
 
 }
 
+long long tiempo_actual_ms()
+{
+    struct timeval tv;
+    gettimeofday(&tv, NULL);
+    log_warning(kernel_log,"el tiempo actual es %lld",tv.tv_sec * 1000LL + tv.tv_usec / 1000LL);
+    return tv.tv_sec * 1000LL + tv.tv_usec / 1000LL;
+}
