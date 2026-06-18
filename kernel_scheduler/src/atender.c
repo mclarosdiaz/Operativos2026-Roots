@@ -760,6 +760,7 @@ void *atender_cpu(void *arg)
         }
         case EXIT:
         {
+            log_warning(kernel_log,"ME LLEGO UN EXIT");
             int des = 0;
             int pid = *(int *)extraer_paquete(paquete, &des, sizeof(int));
             pthread_mutex_lock(&mutex_cola_exec);

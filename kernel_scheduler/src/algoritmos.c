@@ -34,9 +34,9 @@ void RR(t_cpu* cpu){
     sem_wait(&sem_ready);
     
     long long tiempo = tiempo_actual_ms() - cpu->tiempo_ejecutando;
-    log_warning(kernel_log, "tiempo transcurrido general: %lld", tiempo_actual_ms());
-    log_warning(kernel_log, "tiempo transcurrido de cpu: %lld del pid %d", cpu->tiempo_ejecutando,cpu->procesoEjecutando);
-    log_warning(kernel_log, "tiempo transcurrido: %lld", tiempo);
+    //log_warning(kernel_log, "tiempo transcurrido general: %lld", tiempo_actual_ms());
+    //log_warning(kernel_log, "tiempo transcurrido de cpu: %lld del pid %d", cpu->tiempo_ejecutando,cpu->procesoEjecutando);
+    //log_warning(kernel_log, "tiempo transcurrido: %lld", tiempo);
     
     if(cpu->esta_ocupada){
         if(tiempo >= RR_QUANTUM){
@@ -252,6 +252,6 @@ long long tiempo_actual_ms()
 {
     struct timeval tv;
     gettimeofday(&tv, NULL);
-    log_warning(kernel_log,"el tiempo actual es %lld",tv.tv_sec * 1000LL + tv.tv_usec / 1000LL);
+    //log_warning(kernel_log,"el tiempo actual es %lld",tv.tv_sec * 1000LL + tv.tv_usec / 1000LL);
     return tv.tv_sec * 1000LL + tv.tv_usec / 1000LL;
 }

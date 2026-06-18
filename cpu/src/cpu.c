@@ -6,6 +6,7 @@ int cantidad_memorias = 0;
 int PC;
 int PID;
 bool huboInterrupcion;
+bool enSyscall;
 t_registrosProcesos *r;
 char *instruccion_recibida;
 int anteriorPid;
@@ -13,7 +14,7 @@ int tamMaxSegmento;
 int valorLeidoEnMoveIn;
 int tipoInterrupcion; // BSOD =1, FIN_QUANTUM=2, MUTEX_OCUPADO=3
 int next_request_id = 1;
-t_tabla_segmentos* tablaDeSegmentos;
+t_tabla_segmentos *tablaDeSegmentos;
 
 int main(int argc, char *argv[])
 {
@@ -64,7 +65,6 @@ int main(int argc, char *argv[])
         {
             pedir_contexto();
             actualizarTablaDeSegmentos();
-            
         }
         if (PID == -1)
         {
@@ -98,10 +98,11 @@ void inicializar_cpu(char *config)
 {
     inicializar_config(config);
     lista_ms = list_create();
-    requests_en_curso=list_create();
+    requests_en_curso = list_create();
     tablaDeSegmentos = malloc(sizeof(t_tabla_segmentos));
     cantidad_puertos = 0;
     huboInterrupcion = false;
+    enSyscall = false;
     cantidad_memorias = 0;
     PC = -1;
     PID = -1;
@@ -128,8 +129,8 @@ void inicializar_cpu(char *config)
     sem_init(&sem_sigo, 0, 0);
     sem_init(&sem_tam_max_segmento, 0, 0);
     sem_init(&sem_pedido_lectura, 0, 0);
-    pthread_mutex_init(&mutex_requests,NULL);
-    pthread_mutex_init(&mutex_id,NULL);
+    pthread_mutex_init(&mutex_requests, NULL);
+    pthread_mutex_init(&mutex_id, NULL);
     log_info(cpu_log, "CPU INICIALIZADO CORRECTAMENTE");
 }
 void inicializar_config(char *config)
@@ -208,15 +209,21 @@ void *atender_kernel_scheduler(void *arg)
         case FIN_QUANTUM:
         {
             log_info(cpu_log, "LLEGO UNA INTERRUPCION");
-            huboInterrupcion = true;
-            tipoInterrupcion = 2;
-            int cant_de_sem=-1;
-            sem_getvalue(&sem_interrupcion,&cant_de_sem);
-            if(cant_de_sem == 0){
-            
-            sem_post(&sem_interrupcion);
-            abort(); //ACA LA TAMOS CAGANDO
+            if (!enSyscall)
+            {
+                huboInterrupcion = true;
+                tipoInterrupcion = 2;
             }
+            else{
+                t_paquete* paqueteFQ=crear_paquete(FIN_QUANTUM);
+                agregar_a_paquete(paqueteFQ,&PID,sizeof(int));
+                enviar_paquete(paqueteFQ,fd_kernel_scheduler);
+                eliminar_paquete(paqueteFQ);
+                log_warning(cpu_log,"estaba en medio de una syscall, le mande un paquete yo");
+
+            }
+        
+
             break;
         }
         case MUTEX_OCUPADO:
@@ -232,7 +239,7 @@ void *atender_kernel_scheduler(void *arg)
             int *desplazamiento = 0;
             int *pidAux = extraer_paquete(paquete, &desplazamiento, sizeof(int));
             PID = *pidAux;
-            log_info(cpu_log,"el pid que me llego es %d",PID);
+            log_info(cpu_log, "el pid que me llego es %d", PID);
             sem_post(&sem_interrupcion);
             break;
         }
@@ -274,7 +281,7 @@ void *atender_kernel_memory(void *arg)
         {
         case CPU_MEMORIA_DATA:
         {
-            log_warning(cpu_log,"ME LLEGARON PUERTOS");
+            log_warning(cpu_log, "ME LLEGARON PUERTOS");
             int desplazamiento = 0;
 
             int *puntero_a_int = extraer_paquete(paquete, &desplazamiento, sizeof(int));
@@ -357,9 +364,9 @@ void *atender_kernel_memory(void *arg)
         }
         case TABLA_SEGMENTOS:
         {
-            log_info(cpu_log,"recibi la tabla");
-            int des=0;
-            tablaDeSegmentos=extraer_paquete(paquete,&des,sizeof(t_tabla_segmentos));
+            log_info(cpu_log, "recibi la tabla");
+            int des = 0;
+            tablaDeSegmentos = extraer_paquete(paquete, &des, sizeof(t_tabla_segmentos));
             sem_post(&sem_tabla);
             break;
         }
@@ -455,10 +462,12 @@ void *atender_memory_stick(void *arg)
             break;
         }
         case -1:
+        {
             log_error(cpu_log, "Desconexión de memoria (fd=%d)", fd);
             close(fd);
             pthread_exit(NULL);
-
+            break;
+        }
         default:
             log_warning(cpu_log, "Operación desconocida de MEMORY");
             break;
@@ -479,7 +488,7 @@ void check_interrupt()
     {
         log_info(cpu_log, "## Interrupcion recibida");
         anteriorPid = PID;
-        //PID = -1;
+        // PID = -1;
         t_paquete *paquete;
         if (tipoInterrupcion == 1)
         {
@@ -627,7 +636,6 @@ void decode(char *instruccion)
         // free(nombre);
         PC++;
         meBloqueo();
-       
     }
     else if (strcmp(token, "MUTEX_UNLOCK") == 0)
     {
@@ -648,18 +656,18 @@ void decode(char *instruccion)
         // free(tam);
         PC++;
         meBloqueo();
-       // actualizarTablaDeSegmentos();
+        // actualizarTablaDeSegmentos();
     }
     else if (strcmp(token, "MEM_FREE") == 0)
     {
         char *idSegmento = strtok(NULL, " ");
         syscall_mem_free(idSegmento);
         log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
-        
+
         // free(idSegmento);
         PC++;
         meBloqueo();
-       // actualizarTablaDeSegmentos();
+        // actualizarTablaDeSegmentos();
     }
     else if (strcmp(token, "SLEEP") == 0)
     {
@@ -667,11 +675,9 @@ void decode(char *instruccion)
         syscall_sleep(tiempo);
         log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
         PC++;
-        
-       
+
         meBloqueo();
         // free(tiempo);
-       
     }
     else if (strcmp(token, "STDOUT") == 0)
     {
@@ -774,7 +780,7 @@ void execute_sub(char *primerOperador, char *segundoOperador)
         return;
 
     // Leer el valor del segundo operando
-    uint32_t valor = es8bits_2 ? (uint32_t)(*(uint8_t *)reg2) 
+    uint32_t valor = es8bits_2 ? (uint32_t)(*(uint8_t *)reg2)
                                : *(uint32_t *)reg2;
 
     // Restar al primer operando
@@ -790,7 +796,7 @@ void execute_jnz(char *primerOperador, char *instruccionAEjecutar)
     log_info(cpu_log, "Salto =%d", valor);
     int es8bits = 1;
     void *reg = obtener_registro(r, primerOperador, &es8bits);
-    log_info(cpu_log, "Valor REg =%d",(uint8_t)reg);
+    log_info(cpu_log, "Valor REg =%d", (uint8_t)reg);
     log_info(cpu_log, "es8bits", es8bits);
 
     if (reg != NULL)
@@ -798,26 +804,31 @@ void execute_jnz(char *primerOperador, char *instruccionAEjecutar)
         if (es8bits)
         {
             uint8_t valorReg = *(uint8_t *)reg;
-            if (valorReg==0){PC++; return;}
-            log_error(cpu_log," el valor del JNZ es %d",valorReg);
+            if (valorReg == 0)
+            {
+                PC++;
+                return;
+            }
+            log_error(cpu_log, " el valor del JNZ es %d", valorReg);
             PC = valor;
-            
         }
         else
         {
-           
+
             uint32_t valorReg = *(uint32_t *)reg;
-            if (valorReg==0) {
+            if (valorReg == 0)
+            {
                 PC++;
-            }return;
-            
-            log_error(cpu_log," el valor del JNZ es %d",valorReg);
+            }
+            return;
+
+            log_error(cpu_log, " el valor del JNZ es %d", valorReg);
             PC = valor;
-            
         }
     }
-    else{
-        log_error(cpu_log,"SOY NULL");
+    else
+    {
+        log_error(cpu_log, "SOY NULL");
         abort();
     }
 }
@@ -996,7 +1007,7 @@ void enviar_segfault()
     agregar_a_paquete(paquete, &PID, sizeof(int));
     enviar_paquete(paquete, fd_kernel_scheduler);
     eliminar_paquete(paquete);
-    anteriorPid = PID;  
+    anteriorPid = PID;
     sem_wait(&sem_interrupcion);
 }
 int tamanio_registro(char *reg)
@@ -1214,8 +1225,7 @@ void execute_move_in(char *registroDatos)
     else
         *(uint32_t *)reg = *(uint32_t *)req->buffer;
 
-    
-    log_info(cpu_log,"PID: %d - Acción: LEER - Dirección Física: %d - Valor: %d",PID,dir_fisica,reg);
+    log_info(cpu_log, "PID: %d - Acción: LEER - Dirección Física: %d - Valor: %d", PID, dir_fisica, reg);
 
     eliminar_request(req->id);
     free(req->buffer);
@@ -1230,7 +1240,7 @@ void enviar_solicitud_de_lectura(int fd, int id_req, int offset_logico, int offs
     t_paquete *paquete = crear_paquete(MOVE_IN);
 
     agregar_a_paquete(paquete, &id_req, sizeof(int));
-    agregar_a_paquete(paquete, &offset_logico, sizeof(int)); 
+    agregar_a_paquete(paquete, &offset_logico, sizeof(int));
     agregar_a_paquete(paquete, &offset_ms, sizeof(int));
     agregar_a_paquete(paquete, &size, sizeof(int));
 
@@ -1308,12 +1318,11 @@ void execute_move_out(char *registroDatos)
 
         offset_logico += acc->size;
     }
-    log_info(cpu_log,"PID: %d - Acción: ESCRIBIR - Dirección Física: %d - Valor: %d",PID,dir_fisica,buffer);
+    log_info(cpu_log, "PID: %d - Acción: ESCRIBIR - Dirección Física: %d - Valor: %d", PID, dir_fisica, buffer);
 
     // esperar a que TODAS terminen
     sem_wait(&req->sem_fin);
 
-    
     eliminar_request(req->id);
     pthread_mutex_destroy(&req->lock);
     sem_destroy(&req->sem_fin);
@@ -1322,25 +1331,25 @@ void execute_move_out(char *registroDatos)
 
     list_destroy_and_destroy_elements(accesos, free);
 }
-void execute_copy_mem(char* registroDatos)
+void execute_copy_mem(char *registroDatos)
 {
     bool es8bits = true;
-    uint32_t tamanio=0;
-    uint32_t dir_si=r->SI;
-    uint32_t dir_di=r->DI;
+    uint32_t tamanio = 0;
+    uint32_t dir_si = r->SI;
+    uint32_t dir_di = r->DI;
 
-   
     void *reg = obtener_registro(r, registroDatos, &es8bits);
-     if (es8bits){
+    if (es8bits)
+    {
         *(uint8_t *)tamanio = *(uint8_t *)reg;
-     }
+    }
     else
     {
         *(uint32_t *)tamanio = *(uint32_t *)reg;
     }
-    int dir_fisica_si=mmu(dir_si,tamMaxSegmento,tablaDeSegmentos,false);
+    int dir_fisica_si = mmu(dir_si, tamMaxSegmento, tablaDeSegmentos, false);
 
-    t_acceso_ms* accesos=buscar_fds_ms(dir_fisica_si,tamanio);
+    t_acceso_ms *accesos = buscar_fds_ms(dir_fisica_si, tamanio);
     int offset_logico = 0;
     t_request *req = malloc(sizeof(t_request));
     req->id = generar_id_request();
@@ -1364,8 +1373,8 @@ void execute_copy_mem(char* registroDatos)
 
     sem_wait(&req->sem_fin);
 
-    int dir_fisica_di=mmu(dir_di,tamMaxSegmento,tablaDeSegmentos,false);
-    t_acceso_ms* accesosEscritura = buscar_fds_ms(dir_fisica_di,tamanio);
+    int dir_fisica_di = mmu(dir_di, tamMaxSegmento, tablaDeSegmentos, false);
+    t_acceso_ms *accesosEscritura = buscar_fds_ms(dir_fisica_di, tamanio);
     offset_logico = 0;
     t_request *req2 = malloc(sizeof(t_request));
     req2->id = generar_id_request();
@@ -1374,7 +1383,7 @@ void execute_copy_mem(char* registroDatos)
     pthread_mutex_init(&req2->lock, NULL);
     for (int i = 0; i < list_size(accesosEscritura); i++)
     {
-        t_acceso_ms* acc=list_get(accesosEscritura,i);
+        t_acceso_ms *acc = list_get(accesosEscritura, i);
         enviar_solicitud_de_escritura_copy_mem(
             acc->fd,
             req2->id,
@@ -1382,10 +1391,10 @@ void execute_copy_mem(char* registroDatos)
             acc->offset,
             acc->size,
             req->buffer);
-        offset_logico+=acc->size;
+        offset_logico += acc->size;
     }
     sem_wait(&req2->sem_fin);
-    
+
     eliminar_request(req->id);
     pthread_mutex_destroy(&req->lock);
     sem_destroy(&req->sem_fin);
@@ -1394,10 +1403,8 @@ void execute_copy_mem(char* registroDatos)
     pthread_mutex_destroy(&req2->lock);
     sem_destroy(&req->sem_fin);
     free(req2);
-    list_destroy_and_destroy_elements(accesosEscritura,free);
+    list_destroy_and_destroy_elements(accesosEscritura, free);
     list_destroy_and_destroy_elements(accesos, free);
-
-    
 }
 void enviar_solicitud_de_escritura(int fd, int id_req, int offset_logico, int offset_ms, int size, void *buffer)
 {
@@ -1407,7 +1414,6 @@ void enviar_solicitud_de_escritura(int fd, int id_req, int offset_logico, int of
     agregar_a_paquete(paquete, &offset_ms, sizeof(int));
     agregar_a_paquete(paquete, &size, sizeof(int));
 
-    
     agregar_a_paquete(paquete, buffer + offset_logico, size);
 
     enviar_paquete(paquete, fd);
@@ -1420,7 +1426,7 @@ void enviar_solicitud_de_escritura_copy_mem(int fd, int id_req, int offset_logic
 {
     t_paquete *paquete = crear_paquete(MY_WRITE);
 
-    agregar_a_paquete(paquete, &id_req, sizeof(int)); 
+    agregar_a_paquete(paquete, &id_req, sizeof(int));
     agregar_a_paquete(paquete, &offset_ms, sizeof(int));
     agregar_a_paquete(paquete, &size, sizeof(int));
 
@@ -1483,7 +1489,6 @@ void eliminar_request(int id)
             break;
         }
     }
-    
 
     pthread_mutex_unlock(&mutex_requests);
 }
@@ -1497,6 +1502,7 @@ void RegistroEsPc(char *operador)
 }
 void meBloqueo()
 {
+    enSyscall = true;
     anteriorPid = PID;
     t_paquete *paqueteMemory = crear_paquete(ACTUALIZAR_CONTEXTO);
     agregar_a_paquete(paqueteMemory, &anteriorPid, sizeof(int));
@@ -1504,5 +1510,18 @@ void meBloqueo()
     agregar_a_paquete(paqueteMemory, r, sizeof(t_registrosProcesos));
     enviar_paquete(paqueteMemory, fd_kernel_memory);
     eliminar_paquete(paqueteMemory);
-    sem_wait(&sem_interrupcion);
+    
+    log_warning(cpu_log,"ME VOY A BLOQUEAR, TOY EN SYSCALL");
+    if(!huboInterrupcion){
+        log_warning(cpu_log,"no hubo interrupcion, asi que me bloqueo yo");
+        sem_wait(&sem_interrupcion);
+        log_warning(cpu_log,"pase de aca cheeee");
+        enSyscall = false;
+        huboInterrupcion = false;
+        tipoInterrupcion = -1;
+    }
+    else{
+        log_warning(cpu_log,"si hubo interrupcion");
+    }
+    
 }
