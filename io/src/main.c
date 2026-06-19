@@ -173,7 +173,7 @@ void funcion_stdin (int fd_kernel, t_paquete* paquete){
 
     t_paquete* respuesta = crear_paquete(FIN_STDIN);
 
-    agregar_a_paquete(respuesta, &pid, sizeof(int));
+    //agregar_a_paquete(respuesta, &pid, sizeof(int));
     agregar_a_paquete(respuesta, buffer, size);
 
     enviar_paquete(respuesta, fd_kernel);

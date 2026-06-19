@@ -620,7 +620,7 @@ void *atender_cpu(void *arg)
             paqueteMemAlloc = paquete;
             agregar_a_paquete(paqueteMemAlloc, &conexion->procesoEjecutando, sizeof(int));
             enviar_paquete(paqueteMemAlloc, fd_memoria);
-            eliminar_paquete(paqueteMemAlloc);
+            // eliminar_paquete(paqueteMemAlloc);
             for (int i = 0; i < list_size(lista_procesos); i++)
             {
                 t_proceso *proceso2 = list_get(lista_procesos, i);
@@ -647,7 +647,7 @@ void *atender_cpu(void *arg)
             paqueteMemFree = paquete;
             agregar_a_paquete(paqueteMemFree, &conexion->procesoEjecutando, sizeof(int));
             enviar_paquete(paqueteMemFree, fd_memoria);
-            eliminar_paquete(paqueteMemFree);
+            // eliminar_paquete(paqueteMemFree);
             for (int i = 0; i < list_size(lista_procesos); i++)
             {
                 t_proceso *proceso2 = list_get(lista_procesos, i);
@@ -811,6 +811,7 @@ void *atender_cpu(void *arg)
                             }
                         }
                     }
+                    break;
                 }
             }
             break;
@@ -862,6 +863,7 @@ void *atender_io(void *arg)
         {
             t_pedido *pedido = list_get(conexion->pedidos, 0);
             t_paquete *paquete_io = paquete;
+
             enviar_stdin_a_memoria(paquete_io, pedido);
 
             for (int j = 0; j < list_size(lista_procesos); j++)
@@ -938,7 +940,7 @@ void *atender_io(void *arg)
                     pthread_mutex_unlock(&mutex_cola_ready);
 
                     sem_post(&sem_ready);
-                    
+
                     procesoBloquear->estado = READY;
 
                     pthread_mutex_lock(&mutex_pedidos);
@@ -1121,15 +1123,15 @@ void *atender_memory(void *arg)
         {
             int desplazamiento4 = 0;
             int tamanio4 = 0;
-            int direccion_fisica = 0;
+            int dir_fisica;
             int pid = 0;
 
-            deserializar_stdout(paquete, &desplazamiento4, &pid, &tamanio4, &direccion_fisica);
+            deserializar_stdout(paquete, &desplazamiento4, &pid, &tamanio4, &dir_fisica);
 
             t_pedido *pedido1 = malloc(sizeof(t_pedido));
             pedido1->pid = pid;
             pedido1->tamanio = tamanio4;
-            pedido1->dir_log = direccion_fisica; // en realidad es fisica
+            pedido1->dir_log = -1; // en realidad es fisica no se para que necesi9ta la direccion de nuevo
 
             pthread_mutex_lock(&mutex_lista_io);
             for (int i = 0; i < list_size(ios_conectadas); i++)
@@ -1489,7 +1491,7 @@ char *deserializar_char(t_paquete *paquete, int *desplazamiento)
     return buffer; // ya incluye '\0'
 }
 
-void deserializar_stdout(t_paquete *paquete, int *desplazamiento, int *pid, int *tamanio, int *direccion_logica)
+void deserializar_stdout(t_paquete *paquete, int *desplazamiento, int *pid, int *tamanio, int *dir)
 {
     memcpy(pid, paquete->buffer->stream + *desplazamiento, sizeof(int));
     *desplazamiento += sizeof(int);
@@ -1497,7 +1499,7 @@ void deserializar_stdout(t_paquete *paquete, int *desplazamiento, int *pid, int 
     memcpy(tamanio, paquete->buffer->stream + *desplazamiento, sizeof(int));
     *desplazamiento += sizeof(int);
 
-    memcpy(direccion_logica, paquete->buffer->stream + *desplazamiento, sizeof(int));
+    memcpy(dir, paquete->buffer->stream + *desplazamiento, tamanio);
     *desplazamiento += sizeof(int);
 }
 
@@ -1528,6 +1530,9 @@ void enviar_stdin_a_memoria(t_paquete *paquete_io, t_pedido *pedido)
     agregar_a_paquete(paquete_memoria, &pedido->pid, sizeof(int));
     agregar_a_paquete(paquete_memoria, &pedido->dir_log, sizeof(int));
     agregar_a_paquete(paquete_memoria, &pedido->tamanio, sizeof(int));
+    log_error(kernel_log,"contenido: %p\n", contenido);
+    log_error(kernel_log,"tamanio pedido: %d\n", pedido->tamanio);
+    log_error(kernel_log,"buffer size: %d\n", paquete_io->buffer->size);
     agregar_a_paquete(paquete_memoria, contenido, pedido->tamanio);
 
     enviar_paquete(paquete_memoria, fd_memoria);

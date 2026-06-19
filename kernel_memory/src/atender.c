@@ -251,6 +251,7 @@ void manejar_memory_stick(int fd_ms)
             int puerto_ms = *(int *)extraer_paquete(paquete_in, &desplazamiento, sizeof(int));
 
             ms->ms_puerto = puerto_ms;
+            log_info(mem_logger,"puerto : %d", puerto_ms);
             ms->tamanio = tam_mem;
             pthread_mutex_lock(&mutex_memoria_total);
             ms->dir_inicio = MEMORIA_TOTAL;
@@ -526,12 +527,48 @@ void solicitar_compactacion()
 
             break;
         }
+        case STDOUT_MEM:{
+            int desplazamiento = 0;
+            int tamanio = *(int *)extraer_paquete(paquete_in, &desplazamiento, sizeof(int));
+            int dir_fisica_global = *(int *)extraer_paquete(paquete_in,&desplazamiento,sizeof(int));
+            int pid = *(int *)extraer_paquete(paquete_in, &desplazamiento, sizeof(int));
+            log_info(mem_logger, "##Leyendo de %d proceso %d",dir_fisica_global,pid);
+            
+            char* datos = malloc(tamanio);
+            leer(dir_fisica_global,tamanio,datos);
+            
+            log_info(mem_logger, "##Datos Leidos: %s  ",datos);
+
+            t_paquete* paquete = crear_paquete(STDOUT_MEM);
+            agregar_a_paquete(paquete,&pid, sizeof(int));
+            agregar_a_paquete(paquete,&dir_fisica_global, sizeof(int));
+            agregar_a_paquete(paquete,&tamanio, sizeof(int));
+            agregar_a_paquete(paquete,&datos, tamanio);
+            enviar_paquete(paquete, fd_ks);
+            eliminar_paquete(paquete);
+            break;
+        }
+        case STDIN_MEM:{
+            int desplazamiento = 0;
+            int pid = *(int *)extraer_paquete(paquete_in, &desplazamiento, sizeof(int));
+            int dir_fisica_global = *(int *)extraer_paquete(paquete_in,&desplazamiento,sizeof(int));
+            int tamanio = *(int *)extraer_paquete(paquete_in, &desplazamiento, sizeof(int));
+            void* datos = extraer_paquete(paquete_in, &desplazamiento, tamanio);
+            
+            log_info(mem_logger, "##Enviando datos desde %d hasta %d, proceso %d",dir_fisica_global,dir_fisica_global+tamanio,pid);
+            
+            escribir(dir_fisica_global,tamanio,datos);
+            
+            log_info(mem_logger, "##Datos Guardados: %s para pid %d",datos,pid);
+            break;
+        }
         case MEM_FREE:
         {
             int des=0;
             int idSegemento=*(int *)extraer_paquete(paquete_in,&des,sizeof(int));
             int pid=*(int *)extraer_paquete(paquete_in,&des,sizeof(int));
             libera_segmento(pid,idSegemento,lista_procesos_memoria);
+            break;
         }
         case FINALIZAR_PROCESO: //TERMINAR CASE
         {
@@ -766,5 +803,62 @@ void mover_datos(int origen, int destino, int tamanio){
         origen += tam_copiar;
         destino += tam_copiar;
         tamanio -= tam_copiar;
+    }
+}
+
+void leer(int dir_fisica_global, int tamanio, void* buffer_destino){
+    while (tamanio > 0) {
+
+
+        t_ms_cliente* ms = buscar_ms(dir_fisica_global);
+
+
+        int offset = dir_fisica_global - ms->dir_inicio;
+
+
+        int espacio_en_ms = ms->tamanio - offset;
+
+
+        int a_leer = min(tamanio, espacio_en_ms);
+
+
+        // leer de este MS
+        void* parcial = pedir_read(ms, offset, a_leer);
+
+
+        memcpy(buffer_destino, parcial, a_leer);
+
+
+        // avanzar
+        dir_fisica_global += a_leer;
+        buffer_destino += a_leer;
+        tamanio -= a_leer;
+    }
+}
+
+
+void escribir(int dir_fisica_global, int tamanio, void* buffer){
+    while (tamanio > 0) {
+
+
+        t_ms_cliente* ms = buscar_ms(dir_fisica_global);
+
+
+        int offset = dir_fisica_global - ms->dir_inicio;
+
+
+        int espacio_en_ms = ms->tamanio - offset;
+
+
+        int a_escribir = min(tamanio, espacio_en_ms);
+
+
+        enviar_write(ms, offset, buffer, a_escribir);
+
+
+        // avanzar
+        dir_fisica_global += a_escribir;
+        buffer += a_escribir;
+        tamanio -= a_escribir;
     }
 }

@@ -61,7 +61,7 @@ int main(int argc, char *argv[])
     log_warning(cpu_log, "PASE SEMAFORO ANTES DEL CICLO DE INSTRUCCION");
     while (1)
     {
-        log_warning(cpu_log,"pid anterior es %d vs pid actual %d",anteriorPid,PID);
+        log_warning(cpu_log, "pid anterior es %d vs pid actual %d", anteriorPid, PID);
         if (anteriorPid != PID)
         {
             pedir_contexto();
@@ -215,15 +215,14 @@ void *atender_kernel_scheduler(void *arg)
                 huboInterrupcion = true;
                 tipoInterrupcion = 2;
             }
-            else{
-                t_paquete* paqueteFQ=crear_paquete(FIN_QUANTUM);
-                agregar_a_paquete(paqueteFQ,&PID,sizeof(int));
-                enviar_paquete(paqueteFQ,fd_kernel_scheduler);
+            else
+            {
+                t_paquete *paqueteFQ = crear_paquete(FIN_QUANTUM);
+                agregar_a_paquete(paqueteFQ, &PID, sizeof(int));
+                enviar_paquete(paqueteFQ, fd_kernel_scheduler);
                 eliminar_paquete(paqueteFQ);
-                log_warning(cpu_log,"estaba en medio de una syscall, le mande un paquete yo");
-
+                log_warning(cpu_log, "estaba en medio de una syscall, le mande un paquete yo");
             }
-        
 
             break;
         }
@@ -367,7 +366,18 @@ void *atender_kernel_memory(void *arg)
         {
             log_info(cpu_log, "recibi la tabla");
             int des = 0;
-            tablaDeSegmentos = extraer_paquete(paquete, &des, sizeof(t_tabla_segmentos));
+            tablaDeSegmentos = malloc(sizeof(t_tabla_segmentos));
+
+            tablaDeSegmentos->cantidad_segmentos =
+                *(int *)extraer_paquete(paquete, &des, sizeof(int));
+
+            tablaDeSegmentos->segmentos =
+                malloc(sizeof(t_segmento) * tablaDeSegmentos->cantidad_segmentos);
+
+            memcpy(
+                tablaDeSegmentos->segmentos,
+                extraer_paquete(paquete, &des, sizeof(t_segmento) * tablaDeSegmentos->cantidad_segmentos),
+                sizeof(t_segmento) * tablaDeSegmentos->cantidad_segmentos);
             sem_post(&sem_tabla);
             break;
         }
@@ -393,7 +403,7 @@ void int_array_a_string_array(int *array, int cantidad)
         // Reservo espacio suficiente para un int como string
         // (hasta 11 chars para int + '\0')
         puertos[i] = malloc(12);
-
+        
         sprintf(puertos[i], "%d", array[i]);
     }
 }
@@ -410,7 +420,7 @@ void *atender_memory_stick(void *arg)
 
         if (paquete == NULL)
         {
-            log_error(cpu_log, "Memoria desconectada (fd=%d)", fd);
+            log_error(cpu_log, "Memoria desconectada (fd=%d) ");
             close(fd);
             pthread_exit(NULL);
         }
@@ -508,7 +518,6 @@ void check_interrupt()
             log_error(cpu_log, "NO RECONOZCO EL TIPO DE INTERRUPCION");
             exit(EXIT_FAILURE);
         }
-      
 
         t_paquete *paqueteMemory = crear_paquete(ACTUALIZAR_CONTEXTO);
         agregar_a_paquete(paqueteMemory, &anteriorPid, sizeof(int));
@@ -704,7 +713,7 @@ void decode(char *instruccion)
     {
         char *archivoInstrucciones = strtok(NULL, " ");
         char *prioridad = strtok(NULL, " ");
-       
+
         log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
         PC++;
         syscall_init_proc(archivoInstrucciones, prioridad);
@@ -714,7 +723,7 @@ void decode(char *instruccion)
     {
         t_paquete *paquete = crear_paquete(EXIT);
         agregar_a_paquete(paquete, &PID, sizeof(int));
-        
+
         log_info(cpu_log, "## PID: %d - Ejecutando: %s fd:%d", PID, token, fd_kernel_scheduler);
         anteriorPid = PID;
         enviar_paquete(paquete, fd_kernel_scheduler);
@@ -892,24 +901,64 @@ void syscall_sleep(char *tiempo)
 void syscall_stdout(char *registroDirLogica, char *registroTam)
 {
     t_paquete *paquete = crear_paquete(STDOUT);
-    int tam = strlen(registroDirLogica) + 1;
-    int tam2 = strlen(registroTam) + 1;
-    agregar_a_paquete(paquete, &tam, sizeof(int));
-    agregar_a_paquete(paquete, registroDirLogica, tam);
-    agregar_a_paquete(paquete, &tam2, sizeof(int));
-    agregar_a_paquete(paquete, registroTam, tam2);
+    bool es8bits = true;
+    void *reg1 = obtener_registro(r, registroDirLogica, &es8bits);
+
+    if (es8bits)
+    {
+        uint8_t valorReg = *(uint8_t *)reg1;
+        agregar_a_paquete(paquete, &valorReg, sizeof(uint8_t));
+    }
+    else
+    {
+        uint32_t valorReg = *(uint32_t *)reg1;
+        agregar_a_paquete(paquete, &valorReg, sizeof(uint32_t));
+    }
+    es8bits = true;
+    void *reg2 = obtener_registro(r, registroDirLogica, &es8bits);
+
+    if (es8bits)
+    {
+        uint8_t valorReg = *(uint8_t *)reg2;
+        agregar_a_paquete(paquete, &valorReg, sizeof(uint8_t));
+    }
+    else
+    {
+        uint32_t valorReg = *(uint32_t *)reg2;
+        agregar_a_paquete(paquete, &valorReg, sizeof(uint32_t));
+    }
     enviar_paquete(paquete, fd_kernel_scheduler);
     eliminar_paquete(paquete);
 }
 void syscall_stdin(char *registroDirLogica, char *registroTam)
 {
     t_paquete *paquete = crear_paquete(STDIN);
-    int tam = strlen(registroDirLogica) + 1;
-    int tam2 = strlen(registroTam) + 1;
-    agregar_a_paquete(paquete, &tam, sizeof(int));
-    agregar_a_paquete(paquete, registroDirLogica, tam);
-    agregar_a_paquete(paquete, &tam2, sizeof(int));
-    agregar_a_paquete(paquete, registroTam, tam2);
+    bool es8bits = true;
+    void *reg1 = obtener_registro(r, registroDirLogica, &es8bits);
+
+    if (es8bits)
+    {
+        uint8_t valorReg = *(uint8_t *)reg1;
+        agregar_a_paquete(paquete, &valorReg, sizeof(uint8_t));
+    }
+    else
+    {
+        uint32_t valorReg = *(uint32_t *)reg1;
+        agregar_a_paquete(paquete, &valorReg, sizeof(uint32_t));
+    }
+    es8bits = true;
+    void *reg2 = obtener_registro(r, registroDirLogica, &es8bits);
+
+    if (es8bits)
+    {
+        uint8_t valorReg = *(uint8_t *)reg2;
+        agregar_a_paquete(paquete, &valorReg, sizeof(uint8_t));
+    }
+    else
+    {
+        uint32_t valorReg = *(uint32_t *)reg2;
+        agregar_a_paquete(paquete, &valorReg, sizeof(uint32_t));
+    }
     enviar_paquete(paquete, fd_kernel_scheduler);
     eliminar_paquete(paquete);
 }
@@ -1048,6 +1097,17 @@ void actualizarTablaDeSegmentos()
 }
 int mmu(int dir_logica, int tamMaxSegmento, t_tabla_segmentos *tabla, bool es8bits)
 {
+    if (tabla == NULL)
+    {
+        log_error(cpu_log, "LA TABLA ES NULL EN 1052");
+        return -3;
+    }
+    if (tabla->segmentos == NULL)
+    {
+        log_error(cpu_log, "los segmentos de la tabla son NULL");
+        return -4;
+    }
+
     int tamanio_operacion = 32; // tamanio en bits
     if (es8bits)
     {
@@ -1310,7 +1370,7 @@ void execute_move_out(char *registroDatos)
     for (int i = 0; i < list_size(accesos); i++)
     {
         t_acceso_ms *acc = list_get(accesos, i);
-
+        log_info(cpu_log,"fd %d id %d offset_log %d offset %d size %d",acc->fd,req->id,offset_logico,acc->offset,acc->size);
         enviar_solicitud_de_escritura(
             acc->fd,
             req->id,
@@ -1321,7 +1381,7 @@ void execute_move_out(char *registroDatos)
 
         offset_logico += acc->size;
     }
-    log_info(cpu_log, "PID: %d - Acción: ESCRIBIR - Dirección Física: %d - Valor: %d", PID, dir_fisica, buffer);
+    log_info(cpu_log, "PID: %d - Acción: ESCRIBIR - Dirección Física: %d - Valor: %d", PID, dir_fisica,  *(uint32_t *)buffer);
 
     // esperar a que TODAS terminen
     sem_wait(&req->sem_fin);
@@ -1507,25 +1567,26 @@ void meBloqueo()
 {
     enSyscall = true;
     anteriorPid = PID;
-    
+
     t_paquete *paqueteMemory = crear_paquete(ACTUALIZAR_CONTEXTO);
     agregar_a_paquete(paqueteMemory, &anteriorPid, sizeof(int));
     r->pc = PC;
     agregar_a_paquete(paqueteMemory, r, sizeof(t_registrosProcesos));
     enviar_paquete(paqueteMemory, fd_kernel_memory);
     eliminar_paquete(paqueteMemory);
-    
-    log_warning(cpu_log,"ME VOY A BLOQUEAR, TOY EN SYSCALL");
-    if(!huboInterrupcion){
-        log_warning(cpu_log,"no hubo interrupcion, asi que me bloqueo yo");
+
+    log_warning(cpu_log, "ME VOY A BLOQUEAR, TOY EN SYSCALL");
+    if (!huboInterrupcion)
+    {
+        log_warning(cpu_log, "no hubo interrupcion, asi que me bloqueo yo");
         sem_wait(&sem_interrupcion);
-        log_warning(cpu_log,"pase de aca cheeee");
+        log_warning(cpu_log, "pase de aca cheeee");
         enSyscall = false;
         huboInterrupcion = false;
         tipoInterrupcion = -1;
     }
-    else{
-        log_warning(cpu_log,"si hubo interrupcion");
+    else
+    {
+        log_warning(cpu_log, "si hubo interrupcion");
     }
-    
 }

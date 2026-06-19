@@ -209,24 +209,13 @@ static inline void enviar_ms_ok(
     eliminar_paquete(paquete);
 }
 
-static inline void enviar_ms_error(
-    int socket_cliente,
-    int id_req
-)
+static inline void enviar_ms_error(int socket_cliente,int id_req)
 {
-    t_paquete* paquete =
-        crear_paquete(MS_ERROR);
+    t_paquete* paquete =crear_paquete(MS_ERROR);
 
-    agregar_a_paquete(
-        paquete,
-        &id_req,
-        sizeof(int)
-    );
+    agregar_a_paquete(paquete,&id_req,sizeof(int));
 
-    enviar_paquete(
-        paquete,
-        socket_cliente
-    );
+    enviar_paquete(paquete,socket_cliente);
 
     eliminar_paquete(paquete);
 }

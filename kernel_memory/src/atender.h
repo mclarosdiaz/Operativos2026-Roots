@@ -18,9 +18,11 @@ typedef struct
 typedef struct
 {
     int fd_ms;
+    int ms_id;
     int dir_inicio;
     int ms_puerto;
-    int tamanio;    
+    int tamanio;
+    int id;
 } t_ms_cliente;
 
 //aux 
