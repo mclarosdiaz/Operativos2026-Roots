@@ -61,6 +61,7 @@ int main(int argc, char *argv[])
     log_warning(cpu_log, "PASE SEMAFORO ANTES DEL CICLO DE INSTRUCCION");
     while (1)
     {
+        log_warning(cpu_log,"pid anterior es %d vs pid actual %d",anteriorPid,PID);
         if (anteriorPid != PID)
         {
             pedir_contexto();
@@ -507,9 +508,7 @@ void check_interrupt()
             log_error(cpu_log, "NO RECONOZCO EL TIPO DE INTERRUPCION");
             exit(EXIT_FAILURE);
         }
-        agregar_a_paquete(paquete, &anteriorPid, sizeof(int));
-        enviar_paquete(paquete, fd_kernel_scheduler);
-        eliminar_paquete(paquete);
+      
 
         t_paquete *paqueteMemory = crear_paquete(ACTUALIZAR_CONTEXTO);
         agregar_a_paquete(paqueteMemory, &anteriorPid, sizeof(int));
@@ -521,6 +520,9 @@ void check_interrupt()
 
         huboInterrupcion = false;
         tipoInterrupcion = -1;
+        agregar_a_paquete(paquete, &anteriorPid, sizeof(int));
+        enviar_paquete(paquete, fd_kernel_scheduler);
+        eliminar_paquete(paquete);
         sem_wait(&sem_interrupcion);
     }
 }
@@ -672,10 +674,9 @@ void decode(char *instruccion)
     else if (strcmp(token, "SLEEP") == 0)
     {
         char *tiempo = strtok(NULL, " ");
-        syscall_sleep(tiempo);
         log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
         PC++;
-
+        syscall_sleep(tiempo);
         meBloqueo();
         // free(tiempo);
     }
@@ -703,20 +704,22 @@ void decode(char *instruccion)
     {
         char *archivoInstrucciones = strtok(NULL, " ");
         char *prioridad = strtok(NULL, " ");
-        syscall_init_proc(archivoInstrucciones, prioridad);
+       
         log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
         PC++;
+        syscall_init_proc(archivoInstrucciones, prioridad);
         meBloqueo();
     }
     else if (strcmp(token, "EXIT") == 0)
     {
         t_paquete *paquete = crear_paquete(EXIT);
         agregar_a_paquete(paquete, &PID, sizeof(int));
-        enviar_paquete(paquete, fd_kernel_scheduler);
-        eliminar_paquete(paquete);
+        
         log_info(cpu_log, "## PID: %d - Ejecutando: %s fd:%d", PID, token, fd_kernel_scheduler);
         anteriorPid = PID;
+        enviar_paquete(paquete, fd_kernel_scheduler);
         meBloqueo();
+        eliminar_paquete(paquete);
     }
     else
     {
@@ -1504,6 +1507,7 @@ void meBloqueo()
 {
     enSyscall = true;
     anteriorPid = PID;
+    
     t_paquete *paqueteMemory = crear_paquete(ACTUALIZAR_CONTEXTO);
     agregar_a_paquete(paqueteMemory, &anteriorPid, sizeof(int));
     r->pc = PC;

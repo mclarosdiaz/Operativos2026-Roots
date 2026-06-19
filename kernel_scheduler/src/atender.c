@@ -214,6 +214,7 @@ void *atender_cpu(void *arg)
 
             t_pedido *pedido2 = malloc(sizeof(t_pedido));
             pedido2->pid = conexion->procesoEjecutando;
+            log_info(kernel_log, "pid es %d", conexion->procesoEjecutando);
             log_warning(kernel_log, "pid es %d en 217", pedido2->pid);
             pedido2->tamanio = tiempo; // TAMANIO ES EL TIEMPO EN SLEEP
             pedido2->dir_log = 0;
@@ -783,7 +784,14 @@ void *atender_cpu(void *arg)
                 log_error(kernel_log, "PROCESO ES NULL");
             }
             conexion->esta_ocupada = false;
-            // conexion->procesoEjecutando = -1;
+            conexion->procesoEjecutando = -1;
+            
+            pthread_mutex_lock(&mutex_lista_proceso);
+            if (!list_remove_element(lista_procesos, procesoN))
+            {
+                log_error(kernel_log, "NO se pudo remover el proceso de la lista de procesos");
+            }
+            pthread_mutex_unlock(&mutex_lista_proceso);
 
             finalizar_proceso(procesoN, "FINALIZO PROCESO");
 
@@ -800,13 +808,6 @@ void *atender_cpu(void *arg)
                     }
                 }
             }
-            //pthread_mutex_lock(&mutex_lista_proceso);
-            /* if (!list_remove_element(lista_procesos, procesoN))
-            {
-                log_error(kernel_log, "NO se pudo remover el proceso de la lista de procesos");
-            }
-            pthread_mutex_unlock(&mutex_lista_proceso);
- */
             break;
         }
         case BSOD:
@@ -1371,6 +1372,7 @@ int asignar_pid()
     pthread_mutex_lock(&mutex_pid);
     int id = sgte_pid++;
     pthread_mutex_unlock(&mutex_pid);
+    log_warning(kernel_log,"PID ASIGNADO ES %d",id);
     return id;
 }
 

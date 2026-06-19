@@ -5,6 +5,7 @@ void FIFO(t_cpu* cpu){
     
     sem_wait(&sem_ready);
     
+    
     if(!queue_is_empty(cola_ready)){
     
         if(!cpu->esta_ocupada){
@@ -66,7 +67,7 @@ void RR(t_cpu* cpu){
         pthread_mutex_lock(&mutex_cola_ready);
         t_proceso* proceso = queue_pop(cola_ready);
         pthread_mutex_unlock(&mutex_cola_ready);
-        log_error(kernel_log,"soy el del else if");
+        log_error(kernel_log,"soy el del else if y el pid %d",proceso->pid);
         
         pthread_mutex_lock(&mutex_cola_exec);
         queue_push(cola_exec, proceso);
