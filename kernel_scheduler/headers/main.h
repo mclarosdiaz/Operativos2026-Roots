@@ -58,7 +58,7 @@ extern pthread_mutex_t mutex_pedidos;
 extern sem_t sem_new;
 extern sem_t sem_ready;
 extern sem_t esperando_respuesta;
-extern sem_t espera_FQ;
+/* extern sem_t espera_FQ; */
 
 extern pthread_t hilo_aceptador;
 extern pthread_t hilo_memoria;

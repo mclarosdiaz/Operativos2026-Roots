@@ -42,8 +42,9 @@ void RR(t_cpu* cpu){
         if(tiempo >= RR_QUANTUM){
             
             enviar_desalojo_fin_quantum(cpu);
-            sem_wait(&espera_FQ);
+            sem_wait(&cpu->espera_FQ);
             if(!queue_is_empty(cola_ready)){
+                log_error(kernel_log, "tamaño de la cola ready %d", queue_size(cola_ready));
                 pthread_mutex_lock(&mutex_cola_ready);
                 t_proceso* proceso1 = queue_pop(cola_ready);
                 pthread_mutex_unlock(&mutex_cola_ready);
@@ -67,11 +68,12 @@ void RR(t_cpu* cpu){
         pthread_mutex_unlock(&mutex_cola_ready);
         log_error(kernel_log,"soy el del else if");
         
-        mandar_proceso_a_cpu(proceso, cpu);
-        
         pthread_mutex_lock(&mutex_cola_exec);
         queue_push(cola_exec, proceso);
         pthread_mutex_unlock(&mutex_cola_exec);
+        
+        mandar_proceso_a_cpu(proceso, cpu);
+        
 
         cpu->esta_ocupada = true;
         cpu->procesoEjecutando = proceso->pid;
@@ -210,7 +212,7 @@ void RR_CMN(t_cpu* cpu, colas_multiNivel* cola){
         double tiempo = difftime(time(NULL), cpu->tiempo_ejecutando);
         if(tiempo >= RR_QUANTUM){
             enviar_desalojo_fin_quantum(cpu);
-            sem_wait(&espera_FQ);
+            sem_wait(&cpu->espera_FQ);
 
             pthread_mutex_lock(&cola->mutex);
             bool hay_proceso = !queue_is_empty(cola->cola);

@@ -29,7 +29,7 @@ t_queue *cola_block;
 sem_t sem_espacio_mem;
 sem_t sem_new;
 sem_t sem_ready;
-sem_t espera_FQ;
+/* sem_t espera_FQ; */
 sem_t esperando_respuesta;
 
 int memoria_disponible;
@@ -268,7 +268,7 @@ void *atender_cpu(void *arg)
                                 eliminar_paquete(paquete_io);
 
                                 conexion->esta_ocupada = false;
-                                // conexion->procesoEjecutando = -1;
+                                conexion->procesoEjecutando = -1;
                                 io->libre = false;
                                 break;
                             }
@@ -290,7 +290,7 @@ void *atender_cpu(void *arg)
                                 pthread_mutex_unlock(&mutex_pedidos);
 
                                 conexion->esta_ocupada = false;
-                                // conexion->procesoEjecutando = -1;
+                                conexion->procesoEjecutando = -1;
                                 break;
                             }
                         }
@@ -593,15 +593,18 @@ void *atender_cpu(void *arg)
         }
         case FIN_QUANTUM:
         {
+            bool bandera = true;
+            int pid = conexion->procesoEjecutando;
             log_warning(kernel_log,"ME LLEGO FIN DE QUANTUM");
-            conexion->esta_ocupada = false;
+            /* conexion->esta_ocupada = false; */
             pthread_mutex_lock(&mutex_lista_proceso);
             for (int j = 0; j < list_size(lista_procesos); j++)
             {
                 t_proceso *proceso = list_get(lista_procesos, j);
-                pthread_mutex_unlock(&mutex_lista_proceso);
                 if (proceso->pid == conexion->procesoEjecutando)
                 {
+                    bandera = false;
+                    log_error(kernel_log, "el pid que se comprar en el finQ es %d", proceso->pid);
                     pthread_mutex_lock(&mutex_cola_exec);
                     sacar_proceso_por_pid(proceso->pid, cola_exec);
                     pthread_mutex_unlock(&mutex_cola_exec);
@@ -631,9 +634,18 @@ void *atender_cpu(void *arg)
                         }
                         pthread_mutex_unlock(&mutex_lista_colasMulti);
                     }
+                    break;
                 }
-            }
-            sem_post(&espera_FQ);
+                }
+                if(bandera){
+                    if(existe_proceso_en_cola(cola_block, pid)){
+                    log_info(kernel_log, "Proceso ya fue desalojado por otro motivo");
+                    }else{
+                        log_error(kernel_log, "NO FUE POSIBLE ENCONTRAR PROCESO CON PID: %d", pid);
+                    }
+                }
+            pthread_mutex_unlock(&mutex_lista_proceso);
+            sem_post(&conexion->espera_FQ);
             break;
         }
         case MEM_ALLOC:
@@ -788,13 +800,13 @@ void *atender_cpu(void *arg)
                     }
                 }
             }
-            pthread_mutex_lock(&mutex_lista_proceso);
-            if (!list_remove_element(lista_procesos, procesoN))
+            //pthread_mutex_lock(&mutex_lista_proceso);
+            /* if (!list_remove_element(lista_procesos, procesoN))
             {
                 log_error(kernel_log, "NO se pudo remover el proceso de la lista de procesos");
             }
             pthread_mutex_unlock(&mutex_lista_proceso);
-
+ */
             break;
         }
         case BSOD:
@@ -1194,6 +1206,7 @@ void aceptar_conexiones_cpu(int fd_cliente)
     conexion->id = -1;
     conexion->tiempo_ejecutando = 0;
     sem_init(&conexion->desalojo_mutex, 0, 0);
+    sem_init(&conexion->espera_FQ, 0, 0);
 
     pthread_mutex_lock(&mutex_lista_cpu);
     list_add(cpus_conectadas, conexion);
@@ -1563,4 +1576,19 @@ void push_ordenado_por_prioridad(t_queue *cola, t_proceso *proceso_nuevo)
     }
 
     list_add_in_index(cola->elements, posicion, proceso_nuevo);
+}
+
+bool existe_proceso_en_cola(t_queue* cola, int pid_buscado)
+{
+    for(int i = 0; i < queue_size(cola); i++)
+    {
+        t_proceso* proceso = list_get(cola->elements, i);
+
+        if(proceso->pid == pid_buscado)
+        {
+            return true;
+        }
+    }
+
+    return false;
 }

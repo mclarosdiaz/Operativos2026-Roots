@@ -26,6 +26,7 @@ typedef struct{
     int procesoEjecutando;
     long long tiempo_ejecutando;
     sem_t desalojo_mutex;
+    sem_t espera_FQ;
 }t_cpu;
 
 typedef struct{
@@ -94,5 +95,6 @@ void mandar_info_mem( int, int, int , int);
 void enviar_stdout_a_io(t_paquete*, t_io*);
 void enviar_sigo_a_cpu(t_cpu* conexion);
 void push_ordenado_por_prioridad(t_queue*, t_proceso*);
+bool existe_proceso_en_cola(t_queue* , int );
 
 #endif
