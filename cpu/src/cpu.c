@@ -472,6 +472,11 @@ void *atender_memory_stick(void *arg)
 
             break;
         }
+        case MS_OK:
+        {
+            log_info(cpu_log,"MS me confirmo que ya termino");
+            break;
+        }
         case -1:
         {
             log_error(cpu_log, "Desconexión de memoria (fd=%d)", fd);
@@ -480,7 +485,7 @@ void *atender_memory_stick(void *arg)
             break;
         }
         default:
-            log_warning(cpu_log, "Operación desconocida de MEMORY");
+            log_warning(cpu_log, "Operación desconocida de MEMORY %d",paquete->cod_op);
             break;
         }
 
@@ -667,7 +672,7 @@ void decode(char *instruccion)
         // free(tam);
         PC++;
         meBloqueo();
-        // actualizarTablaDeSegmentos();
+        actualizarTablaDeSegmentos();
     }
     else if (strcmp(token, "MEM_FREE") == 0)
     {
@@ -947,7 +952,7 @@ void syscall_stdin(char *registroDirLogica, char *registroTam)
         agregar_a_paquete(paquete, &valorReg, sizeof(uint32_t));
     }
     es8bits = true;
-    void *reg2 = obtener_registro(r, registroDirLogica, &es8bits);
+    void *reg2 = obtener_registro(r, registroTam,&es8bits);
 
     if (es8bits)
     {
@@ -1119,6 +1124,8 @@ int mmu(int dir_logica, int tamMaxSegmento, t_tabla_segmentos *tabla, bool es8bi
     // Validar segmento existente
     if (num_segmento >= tabla->cantidad_segmentos)
     {
+        log_info(cpu_log,"num segmento es %d", num_segmento);
+        log_info(cpu_log,"la cant de segmento es %d",tabla->cantidad_segmentos);
         return -1; // SEG_FAULT (segmento inválido)
     }
 
@@ -1242,8 +1249,8 @@ void execute_move_in(char *registroDatos)
         enviar_segfault();
         return;
     }
-
-    t_list *accesos = buscar_fds_ms(dir_fisica, tam_bits);
+    int tam_bytes = tam_bits/8;
+    t_list *accesos = buscar_fds_ms(dir_fisica, tam_bytes);
 
     if (list_is_empty(accesos))
     {
@@ -1255,7 +1262,7 @@ void execute_move_in(char *registroDatos)
     t_request *req = malloc(sizeof(t_request));
     req->id = generar_id_request(); // tenés que implementarlo
     req->pendientes = list_size(accesos);
-    req->buffer = malloc(tam_bits * 8);
+    req->buffer = malloc(tam_bytes);
 
     sem_init(&req->sem_fin, 0, 0);
     pthread_mutex_init(&req->lock, NULL);
@@ -1320,7 +1327,7 @@ void execute_move_out(char *registroDatos)
     if (es8bits)
         tam_bits = 8;
 
-    int tam_bytes = tam_bits;
+    int tam_bytes = tam_bits / 8;
 
     int dir_fisica = mmu(dir_logica, tamMaxSegmento, tablaDeSegmentos, es8bits);
 
@@ -1381,7 +1388,9 @@ void execute_move_out(char *registroDatos)
 
         offset_logico += acc->size;
     }
-    log_info(cpu_log, "PID: %d - Acción: ESCRIBIR - Dirección Física: %d - Valor: %d", PID, dir_fisica,  *(uint32_t *)buffer);
+    uint32_t valor_log = es8bits ? *(uint8_t *)buffer : *(uint32_t *)buffer;
+    log_info(cpu_log, "PID: %d - Acción: ESCRIBIR - Dirección Física: %d - Valor: %d", PID, dir_fisica, valor_log);
+    //log_info(cpu_log, "PID: %d - Acción: ESCRIBIR - Dirección Física: %d - Valor: %d", PID, dir_fisica,  *(uint32_t *)buffer);
 
     // esperar a que TODAS terminen
     sem_wait(&req->sem_fin);

@@ -155,7 +155,7 @@ void *atender_cpu(void *arg)
             int direccion_fisica = 0;
             int pid = conexion->procesoEjecutando;
 
-            deserializar_stdin(paquete, &desplazamiento4, direccion_fisica, &tamanio4);
+            deserializar_stdin(paquete, &desplazamiento4,&direccion_fisica, &tamanio4);
 
             log_info(kernel_log, "STDOUT - tamaño: %d - dir logica: %d", tamanio4, direccion_fisica);
 
@@ -1512,6 +1512,19 @@ void deserializar_stdout(t_paquete *paquete, int *desplazamiento, int *pid, int 
     memcpy(dir, paquete->buffer->stream + *desplazamiento, tamanio);
     *desplazamiento += sizeof(int);
 }
+/* void deserializar_stdout(t_paquete *paquete, int *desplazamiento, int *pid, int *tamanio, void **dir)
+{
+    memcpy(pid, paquete->buffer->stream + *desplazamiento, sizeof(int));
+    *desplazamiento += sizeof(int);
+
+    memcpy(tamanio, paquete->buffer->stream + *desplazamiento, sizeof(int));
+    *desplazamiento += sizeof(int);
+
+    *dir = malloc(*tamanio);  // ← clave
+
+    memcpy(*dir, paquete->buffer->stream + *desplazamiento, *tamanio);
+    *desplazamiento += *tamanio;
+} */ // esto me lo hizo chat gpt, no toque porque no se que quiere hacer kernel scheduler, que es dir? porque lo tratas desde tam?
 
 void deserializar_stdin(t_paquete *paquete, int *desplazamiento, int *direccion_logica, int *tamanio)
 {

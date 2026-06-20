@@ -303,7 +303,11 @@ void procesar_my_write(t_paquete *paquete, int fd_cpu)
 
     if (ok)
     {
-        enviar_ms_ok(fd_cpu, id_req);
+        //enviar_ms_ok(fd_cpu, id_req);
+        t_paquete* paqueteEnvio=crear_paquete(MOVE_OUT);
+        agregar_a_paquete(paqueteEnvio,&id_req,sizeof(int));
+        enviar_paquete(paqueteEnvio,fd_cpu);
+        eliminar_paquete(paqueteEnvio);
     }
     else
     {
