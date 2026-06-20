@@ -23,6 +23,7 @@ void FIFO(t_cpu* cpu){
             mandar_proceso_a_cpu(proceso, cpu);
         } else 
         {
+            log_info(kernel_log, "cpu esta ocupada");
         sem_post(&sem_ready);
         }
     }else {

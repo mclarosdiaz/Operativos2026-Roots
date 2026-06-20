@@ -138,15 +138,17 @@ t_tipo convertir_char_a_tipo (char* tipo){
 }
 
 
-void funcion_stdin (int fd_kernel, t_paquete* paquete){
+void funcion_stdin(int fd_kernel, t_paquete* paquete)
+{
     int desplazamiento = 0;
-    int* pid_ptr = extraer_paquete(paquete, &desplazamiento, sizeof(int));
-    int pid = *pid_ptr;
-    free(pid_ptr);
 
     int* size_ptr = extraer_paquete(paquete, &desplazamiento, sizeof(int));
     int size = *size_ptr;
     free(size_ptr);
+
+    int* pid_ptr = extraer_paquete(paquete, &desplazamiento, sizeof(int));
+    int pid = *pid_ptr;
+    free(pid_ptr);
 
     log_info(io_log, "## PID: %d - Inicio de IO", pid);
     log_info(io_log, "## PID: %d - Ingrese %d caracteres:", pid, size);
@@ -156,15 +158,15 @@ void funcion_stdin (int fd_kernel, t_paquete* paquete){
 
     int len = strlen(input);
 
-    if (len > 0 && input[len-1] == '\n'){ // sacar '\n'
-        input[len-1] = '\0';
+    if (len > 0 && input[len - 1] == '\n') {
+        input[len - 1] = '\0';
         len--;
     }
 
     char* buffer = malloc(size);
 
-    for (int i = 0; i < size; i++){
-        if (i < len){
+    for (int i = 0; i < size; i++) {
+        if (i < len) {
             buffer[i] = input[i];
         } else {
             buffer[i] = '\0';
@@ -173,7 +175,7 @@ void funcion_stdin (int fd_kernel, t_paquete* paquete){
 
     t_paquete* respuesta = crear_paquete(FIN_STDIN);
 
-    //agregar_a_paquete(respuesta, &pid, sizeof(int));
+    agregar_a_paquete(respuesta, &pid, sizeof(int));   // importante si kernel necesita saber qué PID terminó
     agregar_a_paquete(respuesta, buffer, size);
 
     enviar_paquete(respuesta, fd_kernel);
@@ -181,8 +183,8 @@ void funcion_stdin (int fd_kernel, t_paquete* paquete){
     eliminar_paquete(respuesta);
     free(buffer);
     free(input);
-    log_info(io_log, "## PID: %d - Fin de IO", pid);
 
+    log_info(io_log, "## PID: %d - Fin de IO", pid);
 }
 
 void funcion_stdout(int fd_kernel, t_paquete* paquete){

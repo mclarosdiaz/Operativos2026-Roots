@@ -72,11 +72,12 @@ void *atender_cpu(void *arg)
         }
         case STDIN:
         {
+            log_info(kernel_log, "me llego io STDIN de pid: %d", conexion->procesoEjecutando);
             int desplazamiento5 = 0;
             int tamanio5 = 0;
             int direccion_logica = 0;
 
-            deserializar_stdin(paquete, &desplazamiento5, &tamanio5, &direccion_logica);
+            deserializar_stdin(paquete, &desplazamiento5, &direccion_logica, &tamanio5);
 
             t_pedido *pedido = malloc(sizeof(t_pedido));
             pedido->pid = conexion->procesoEjecutando;
@@ -154,7 +155,7 @@ void *atender_cpu(void *arg)
             int direccion_fisica = 0;
             int pid = conexion->procesoEjecutando;
 
-            deserializar_stdin(paquete, &desplazamiento4, &tamanio4, &direccion_fisica);
+            deserializar_stdin(paquete, &desplazamiento4, direccion_fisica, &tamanio4);
 
             log_info(kernel_log, "STDOUT - tamaño: %d - dir logica: %d", tamanio4, direccion_fisica);
 
@@ -861,16 +862,21 @@ void *atender_io(void *arg)
         }
         case FIN_STDIN:
         {
+            log_info(kernel_log, "Me llego fin de stdin");
+
+
             t_pedido *pedido = list_get(conexion->pedidos, 0);
-            t_paquete *paquete_io = paquete;
 
-            enviar_stdin_a_memoria(paquete_io, pedido);
-
+            enviar_stdin_a_memoria(paquete, pedido);
+            log_info(kernel_log, "ENVIE paquete a memoria de fin stdin");
+            
+            pthread_mutex_lock(&mutex_lista_proceso);
             for (int j = 0; j < list_size(lista_procesos); j++)
             {
                 t_proceso *procesoBloquear = list_get(lista_procesos, j);
                 if (procesoBloquear->pid == pedido->pid)
                 {
+                    log_info(kernel_log, "FIn de stdin pedido por pid: %d", procesoBloquear->pid);
                     pthread_mutex_lock(&mutex_cola_block);
                     sacar_proceso_por_pid(procesoBloquear->pid, cola_block);
                     pthread_mutex_unlock(&mutex_cola_block);
@@ -881,81 +887,26 @@ void *atender_io(void *arg)
 
                     procesoBloquear->estado = READY;
 
+                    sem_post(&sem_ready);
+                    log_info(kernel_log, "hice post en ready");
+
                     pthread_mutex_lock(&mutex_pedidos);
                     list_remove_element(conexion->pedidos, pedido);
+                    log_info(kernel_log, "elimine pedido de la lista");
                     pthread_mutex_unlock(&mutex_pedidos);
 
                     if (!list_is_empty(conexion->pedidos))
                     {
+                        log_info(kernel_log, "hay mas procesos en io");
                         pedido = list_get(conexion->pedidos, 0);
+                        log_info(kernel_log, "tome un nuevo pedido");
                         for (int k = 0; k < list_size(lista_procesos); k++)
                         {
                             t_proceso *mandarAIo = list_get(lista_procesos, k);
                             if (pedido->pid == mandarAIo->pid)
                             {
                                 mandar_tamanio_a_io(mandarAIo, conexion->fd_io, pedido->tamanio, pedido->pid);
-                            }
-                        }
-                    }
-                    else
-                    {
-                        conexion->libre = true;
-                    }
-
-                    sem_post(&sem_ready);
-
-                    if (strcmp(PLANIFICATION_ALGORITHM, "CMN") == 0)
-                    {
-
-                        for (int k = 0; list_size(procesos_exec); k++)
-                        {
-                            t_proceso *procesoAEliminar = list_get(procesos_exec, k);
-                            if (procesoAEliminar->pid == procesoBloquear->pid)
-                            {
-                                pthread_mutex_lock(&mutex_procesos_exec);
-                                list_remove_element(procesos_exec, procesoAEliminar);
-                                pthread_mutex_unlock(&mutex_procesos_exec);
-                            }
-                        }
-                    }
-                }
-            }
-            break;
-        }
-        case FIN_STDOUT:
-        {
-            t_pedido *pedido = list_get(conexion->pedidos, 0);
-
-            for (int j = 0; j < list_size(lista_procesos); j++)
-            {
-                t_proceso *procesoBloquear = list_get(lista_procesos, j);
-                if (procesoBloquear->pid == pedido->pid)
-                {
-                    pthread_mutex_lock(&mutex_cola_block);
-                    sacar_proceso_por_pid(procesoBloquear->pid, cola_block);
-                    pthread_mutex_unlock(&mutex_cola_block);
-
-                    pthread_mutex_lock(&mutex_cola_ready);
-                    queue_push(cola_ready, procesoBloquear);
-                    pthread_mutex_unlock(&mutex_cola_ready);
-
-                    sem_post(&sem_ready);
-
-                    procesoBloquear->estado = READY;
-
-                    pthread_mutex_lock(&mutex_pedidos);
-                    list_remove_element(conexion->pedidos, pedido);
-                    pthread_mutex_unlock(&mutex_pedidos);
-
-                    if (!list_is_empty(conexion->pedidos))
-                    {
-                        pedido = list_get(conexion->pedidos, 0);
-                        for (int k = 0; k < list_size(lista_procesos); k++)
-                        {
-                            t_proceso *mandarAMem = list_get(lista_procesos, k);
-                            if (pedido->pid == mandarAMem->pid)
-                            {
-                                mandar_info_mem(pedido->tamanio, pedido->dir_log, pedido->pid, fd_memoria);
+                                log_info(kernel_log, "mande a io pedido con pid: %d", mandarAIo->pid);
                                 break;
                             }
                         }
@@ -964,6 +915,64 @@ void *atender_io(void *arg)
                     else
                     {
                         conexion->libre = true;
+                        log_info(kernel_log, "no hay mas procesos esperando io STDIN");
+                        break;
+                    }
+
+                    if (strcmp(PLANIFICATION_ALGORITHM, "CMN") == 0)
+                    {
+
+                        for (int k = 0; list_size(procesos_exec); k++)
+                        {
+                            t_proceso *procesoAEliminar = list_get(procesos_exec, k);
+                            if (procesoAEliminar->pid == procesoBloquear->pid)
+                            {
+                                pthread_mutex_lock(&mutex_procesos_exec);
+                                list_remove_element(procesos_exec, procesoAEliminar);
+                                pthread_mutex_unlock(&mutex_procesos_exec);
+                            }
+                        }
+                    }
+                }
+            }
+            pthread_mutex_unlock(&mutex_lista_proceso);
+            break;
+        }
+        case FIN_STDOUT:
+        {
+            t_pedido *pedido = list_get(conexion->pedidos, 0);
+
+            pthread_mutex_lock(&mutex_lista_proceso);
+            for (int j = 0; j < list_size(lista_procesos); j++)
+            {
+                t_proceso *procesoBloquear = list_get(lista_procesos, j);
+                if (procesoBloquear->pid == pedido->pid)
+                {
+                    pthread_mutex_lock(&mutex_cola_block);
+                    sacar_proceso_por_pid(procesoBloquear->pid, cola_block);
+                    pthread_mutex_unlock(&mutex_cola_block);
+
+                    pthread_mutex_lock(&mutex_cola_ready);
+                    queue_push(cola_ready, procesoBloquear);
+                    pthread_mutex_unlock(&mutex_cola_ready);
+
+                    sem_post(&sem_ready);
+
+                    procesoBloquear->estado = READY;
+
+                    pthread_mutex_lock(&mutex_pedidos);
+                    list_remove_element(conexion->pedidos, pedido);
+                    pthread_mutex_unlock(&mutex_pedidos);
+
+                    if (!list_is_empty(conexion->pedidos))
+                    {
+                        pedido = list_get(conexion->pedidos, 0);
+
+                        mandar_info_mem(pedido->tamanio, pedido->dir_log, pedido->pid, fd_memoria);
+                    }
+                    else
+                    {
+                        conexion->libre = true;
                         break;
                     }
 
@@ -982,6 +991,7 @@ void *atender_io(void *arg)
                     }
                 }
             }
+            pthread_mutex_unlock(&mutex_lista_proceso);
             break;
         }
         case FIN_SLEEP:
@@ -1503,13 +1513,57 @@ void deserializar_stdout(t_paquete *paquete, int *desplazamiento, int *pid, int 
     *desplazamiento += sizeof(int);
 }
 
-void deserializar_stdin(t_paquete *paquete, int *desplazamiento, int *tamanio, int *direccion_logica)
+void deserializar_stdin(t_paquete *paquete, int *desplazamiento, int *direccion_logica, int *tamanio)
 {
-    memcpy(tamanio, paquete->buffer->stream + *desplazamiento, sizeof(int));
-    *desplazamiento += sizeof(int);
+    bool es8bits_dir = true;
 
-    memcpy(direccion_logica, paquete->buffer->stream + *desplazamiento, sizeof(int));
-    *desplazamiento += sizeof(int);
+    memcpy(&es8bits_dir, paquete->buffer->stream + *desplazamiento, sizeof(bool));
+    *desplazamiento += sizeof(bool);
+
+    if (es8bits_dir)
+    {
+        uint8_t valorDir = 0;
+
+        memcpy(&valorDir, paquete->buffer->stream + *desplazamiento, sizeof(uint8_t));
+        *desplazamiento += sizeof(uint8_t);
+
+        *direccion_logica = valorDir;
+    }
+    else
+    {
+        uint32_t valorDir = 0;
+
+        memcpy(&valorDir, paquete->buffer->stream + *desplazamiento, sizeof(uint32_t));
+        *desplazamiento += sizeof(uint32_t);
+
+        *direccion_logica = valorDir;
+    }
+
+    bool es8bits_tam = true;
+
+    memcpy(&es8bits_tam, paquete->buffer->stream + *desplazamiento, sizeof(bool));
+    *desplazamiento += sizeof(bool);
+
+    if (es8bits_tam)
+    {
+        uint8_t valorTam = 0;
+
+        memcpy(&valorTam, paquete->buffer->stream + *desplazamiento, sizeof(uint8_t));
+        *desplazamiento += sizeof(uint8_t);
+
+        *tamanio = valorTam;
+
+        log_warning(kernel_log, "valor tamanio: %u", valorTam);
+    }
+    else
+    {
+        uint32_t valorTam = 0;
+
+        memcpy(&valorTam, paquete->buffer->stream + *desplazamiento, sizeof(uint32_t));
+        *desplazamiento += sizeof(uint32_t);
+
+        *tamanio = valorTam;
+    }
 }
 
 void mandar_tamanio_a_io(t_proceso *proceso, int fd, int tamanio, int pid)
@@ -1523,19 +1577,50 @@ void mandar_tamanio_a_io(t_proceso *proceso, int fd, int tamanio, int pid)
 
 void enviar_stdin_a_memoria(t_paquete *paquete_io, t_pedido *pedido)
 {
-    void *contenido = paquete_io->buffer->stream;
+    log_info(kernel_log, "Entre a enviar_stdin_a_memoria");
+
+    int desplazamiento = 0;
+
+    int pid_recibido = 0;
+    memcpy(&pid_recibido, paquete_io->buffer->stream + desplazamiento, sizeof(int));
+    desplazamiento += sizeof(int);
+
+    log_info(kernel_log, "PID recibido desde IO: %d", pid_recibido);
+    log_info(kernel_log, "PID pedido: %d", pedido->pid);
+    log_info(kernel_log, "Dir pedido: %d", pedido->dir_log);
+    log_info(kernel_log, "Tamanio pedido: %d", pedido->tamanio);
+    log_info(kernel_log, "Buffer total recibido de IO: %d", paquete_io->buffer->size);
+
+    if (pid_recibido != pedido->pid) {
+        log_error(kernel_log, "El PID recibido de IO (%d) no coincide con el pedido (%d)", pid_recibido, pedido->pid);
+        return;
+    }
+
+    if (paquete_io->buffer->size < sizeof(int) + pedido->tamanio) {
+        log_error(kernel_log, "El paquete de IO no tiene suficiente contenido. Size recibido: %d, esperado: %ld",
+                  paquete_io->buffer->size,
+                  sizeof(int) + pedido->tamanio);
+        return;
+    }
+
+    void *contenido = paquete_io->buffer->stream + desplazamiento;
 
     t_paquete *paquete_memoria = crear_paquete(STDIN_MEM);
 
     agregar_a_paquete(paquete_memoria, &pedido->pid, sizeof(int));
     agregar_a_paquete(paquete_memoria, &pedido->dir_log, sizeof(int));
     agregar_a_paquete(paquete_memoria, &pedido->tamanio, sizeof(int));
-    log_error(kernel_log,"contenido: %p\n", contenido);
-    log_error(kernel_log,"tamanio pedido: %d\n", pedido->tamanio);
-    log_error(kernel_log,"buffer size: %d\n", paquete_io->buffer->size);
     agregar_a_paquete(paquete_memoria, contenido, pedido->tamanio);
 
+    log_info(kernel_log, "Enviando STDIN_MEM a memoria: PID=%d DIR=%d TAM=%d",
+             pedido->pid,
+             pedido->dir_log,
+             pedido->tamanio);
+
     enviar_paquete(paquete_memoria, fd_memoria);
+
+    log_info(kernel_log, "Envie STDIN_MEM a memoria");
+
     eliminar_paquete(paquete_memoria);
 }
 
