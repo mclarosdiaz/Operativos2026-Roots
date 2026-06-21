@@ -31,6 +31,7 @@ int espacio_huecos(){
 
 bool hay_espacio_total(int tamanio_segmento)
 {
+    log_info(mem_logger,"el espacio de hueco es %d y el tam de segmento es %d",espacio_huecos(),tamanio_segmento);
     return (espacio_huecos() - tamanio_segmento) >= 0;
 }
 
@@ -186,6 +187,7 @@ void manejar_CPU(int fd_cpu)
                     abort();
                 }
                 int cantidad_segmentos = list_size(proc->tabla_segmento);
+                log_info(mem_logger,"cantidad de segmentos a mandar es %d",cantidad_segmentos);
                 t_segmento *ts_s = malloc(sizeof(t_segmento) * cantidad_segmentos);
                 log_warning(mem_logger, "empaquetando segmentos de %d",pid);
                 for (int i = 0; i < cantidad_segmentos; i++)
@@ -358,12 +360,12 @@ void solicitar_compactacion()
 
         for (int j = 0; j < list_size(proc->tabla_segmento); j++)
         {
-            t_entrada_segmento* entrada_seg = list_get(proc->tabla_segmento, j);
+            t_segmento* entrada_seg = list_get(proc->tabla_segmento, j);
 
             if (!entrada_seg)
                 continue;
 
-            list_add(lista_segmentos, entrada_seg->segmento);
+            list_add(lista_segmentos, entrada_seg);
         }
     }
 
@@ -436,7 +438,30 @@ void solicitar_compactacion()
     log_info(mem_logger, "## Fin de compactacion");
     list_destroy(lista_segmentos);
 }
-
+char* mostrar_hueco(void* elem) {
+    t_hueco* hueco = (t_hueco*)elem;
+    char* result = malloc(100); 
+    if (result) {
+        sprintf(result, "Hueco{inicio:%d, tamanio:%d, limite:%d}\n", 
+            hueco->inicio, hueco->tamanio, hueco->limite);
+    }
+    return result;
+}
+char* mostrar_lista(char* init, t_list* lista, char*(*elemento_printer)(void*)) {
+    if (list_size(lista)==0)
+    {
+        return "lista vacia";
+    }
+    char* result = malloc(100); 
+    sprintf(result,"%s\n", init);
+    for (int i = 0; i < list_size(lista); ++i)
+    {
+        char* temp = elemento_printer(list_get(lista, i));
+        strcat(result, temp);
+        //free(temp);		
+    }
+    return result;
+}
  void manejar_kernel_scheduler(int fd_ks)
 {
     FD_KS = fd_ks;
@@ -490,8 +515,9 @@ void solicitar_compactacion()
                 if (hay_espacio_total(tamanio))
                 {
                     pthread_mutex_unlock(&mutex_lista_huecos);
-                    // solicitar_compactacion();
+                    //solicitar_compactacion();
                     log_warning(mem_logger, "Segunda asignacion Segmento para p:%d",pid);
+                    log_info(mem_logger,"%s",mostrar_lista("Huecos: ",lista_huecos,mostrar_hueco));
                     pthread_mutex_lock(&mutex_lista_huecos);  
                     hueco = buscar_hueco(tamanio);
                     pthread_mutex_unlock(&mutex_lista_huecos);
@@ -572,7 +598,19 @@ void solicitar_compactacion()
         }
         case FINALIZAR_PROCESO: //TERMINAR CASE
         {
-            log_info(mem_logger, "##finalizo proceso %d",paquete_in->cod_op);
+            int des=0;
+            int pid=*(int *)extraer_paquete(paquete_in,&des,sizeof(int));
+            pthread_mutex_lock(&mutex_lista_procesos_memoria);
+            t_proceso* proc = buscar_proceso(lista_procesos_memoria,pid);
+            for (int i = 0; i < list_size(proc->tabla_segmento); i++)
+            {
+                int id_seg = ((t_segmento*)list_get(proc->tabla_segmento,i))->numero_segmento;
+                libera_segmento(pid,id_seg,lista_procesos_memoria);
+            }
+            pthread_mutex_unlock(&mutex_lista_procesos_memoria);
+          
+
+            log_info(mem_logger, "##finalizo proceso %d",pid);
             break;
         }
         default:

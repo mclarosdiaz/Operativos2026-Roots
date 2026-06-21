@@ -4,7 +4,7 @@ typedef struct
 {
     int PID;
     char* path_archivo;
-    t_list* tabla_segmento; // Lista[t_entrada_segmento]
+    t_list* tabla_segmento; // Lista[t_segmento]
     t_registrosProcesos* registros;
 } t_proceso;
 

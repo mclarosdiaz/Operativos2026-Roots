@@ -684,7 +684,7 @@ void decode(char *instruccion)
         // free(idSegmento);
         PC++;
         meBloqueo();
-        // actualizarTablaDeSegmentos();
+        actualizarTablaDeSegmentos();
     }
     else if (strcmp(token, "SLEEP") == 0)
     {
@@ -1119,43 +1119,33 @@ int mmu(int dir_logica, int tamMaxSegmento, t_tabla_segmentos *tabla, bool es8bi
     {
         tamanio_operacion = 8;
     }
+
     int num_segmento = dir_logica / tamMaxSegmento;
     int desplazamiento = dir_logica % tamMaxSegmento;
-
+    t_segmento* seg=NULL;
     // Validar segmento existente
-    if (num_segmento >= tabla->cantidad_segmentos)
-    {
-        log_info(cpu_log, "num segmento es %d", num_segmento);
-        log_info(cpu_log, "la cant de segmento es %d", tabla->cantidad_segmentos);
-        return -1; // SEG_FAULT (segmento inválido)
+    for(int i=0;i<tabla->cantidad_segmentos;i++){
+        if (tabla->segmentos[i].numero_segmento == num_segmento)
+        {
+            seg=&tabla->segmentos[i];
+            break;
+        }
     }
+    if(seg==NULL){
+        log_info(cpu_log,"no encontre el segmento %d",num_segmento);
+        return -1; //SEG_FAULT (segmento invalido)
+    }
+    //t_segmento seg = tabla->segmentos[num_segmento];
 
-    t_segmento seg = tabla->segmentos[num_segmento];
-
-    if (seg.limite < desplazamiento + tamanio_operacion)
+    if (seg->limite < desplazamiento + tamanio_operacion)
     {
         return -2; // SEG_FAULT (se pasa del limite)
     }
 
-    int dir_fisica = seg.base + desplazamiento;
+    int dir_fisica = seg->base + desplazamiento;
 
     return dir_fisica;
 }
-/* int buscar_fd_ms(int *dir_fisica, int tam_operacion)
-{
-    for (int i = 0; i < cantidad_puertos; i++)
-    {
-        t_ms_cliente *ms_aux = list_get(lista_ms, i);
-        int base = ms_aux->dir_inicio;
-        if (base <= dir_fisica &&
-            tam_operacion + dir_fisica - base <= ms_aux->tamanio)
-        {
-            dir_fisica -= base;
-            return fds_memorias[ms_aux->id];
-        }
-    }
-    return 0;
-} */
 t_list *buscar_fds_ms(int dir_fisica, int tam_operacion)
 {
     t_list *accesos = list_create();

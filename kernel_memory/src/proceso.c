@@ -62,27 +62,27 @@ t_registrosProcesos *crear_registroProceso()
 void add_segmento_a(t_proceso *proceso, t_segmento *segmento, int numero_segmento)
 {
     //int numero_segmento = list_size(proceso->tabla_segmento);
-    t_entrada_segmento *entrada = crear_entrada_segmento(numero_segmento, segmento);
-    list_add(proceso->tabla_segmento, entrada);
+    //t_entrada_segmento *entrada = crear_entrada_segmento(numero_segmento, segmento);
+    segmento->numero_segmento = numero_segmento;
+    list_add(proceso->tabla_segmento, segmento);
 }
 
 void libera_segmento(int pid, int id_seg, t_list *lista_proc)
 {
+    pthread_mutex_lock(&mutex_lista_huecos);
     t_proceso *p = buscar_proceso(lista_proc, pid);
 
-    t_entrada_segmento *entrada = buscar_segmento(p->tabla_segmento, id_seg);
+    t_segmento *entrada = buscar_segmento(p->tabla_segmento, id_seg);
 
     // Crear hueco nuevo
-    t_hueco *nuevo = crear_hueco(entrada->segmento->base, entrada->segmento->tamanio);
+    t_hueco *nuevo = crear_hueco(entrada->base, entrada->tamanio);
 
-    pthread_mutex_lock(&mutex_lista_huecos);
     list_add(lista_huecos, nuevo);
-    pthread_mutex_unlock(&mutex_lista_huecos);
 
     // eliminar segmento
     list_remove_element(p->tabla_segmento, entrada);
-    free(entrada->segmento);
     free(entrada);
+    pthread_mutex_unlock(&mutex_lista_huecos);
 
     mergear_huecos();
 }

@@ -12,6 +12,7 @@ t_segmento* crear_segmento(int inicio,int tamanio){
     segmento->base = inicio;
     segmento->tamanio = tamanio;
     segmento->limite = segmento->base + tamanio;
+    segmento->numero_segmento =-1;
     return segmento;
 }
 t_hueco* crear_hueco(int dir_inicio,int tamanio){
@@ -26,16 +27,7 @@ t_hueco* crear_hueco(int dir_inicio,int tamanio){
     nuevo->limite = nuevo->inicio + nuevo->tamanio -1;
     return nuevo;
 }
-t_entrada_segmento* crear_entrada_segmento(int numero,t_segmento* segmento){
-    t_entrada_segmento* e_segmento = malloc(sizeof(t_entrada_segmento));
-    if(!e_segmento){
-        log_error(mem_logger,"no ha memoria disponible para crear mallc t_entrada_segmento");
-        abort(); 
-    }
-    e_segmento->numero_segmento = numero;
-    e_segmento->segmento = segmento;
-    return e_segmento;
-}
+
 void add_nuevo_hueco(int dir_inicio,int tamanio){
     t_hueco* hueco_nuevo = crear_hueco(dir_inicio,tamanio);
     list_add(lista_huecos,hueco_nuevo);
@@ -65,10 +57,10 @@ t_hueco* buscar_hueco(int tamanio_segmento_nuevo){
     return best_hueco;
 }
 
-t_entrada_segmento* buscar_segmento(t_list* tabla_proc, int id_seg){
+t_segmento* buscar_segmento(t_list* tabla_proc, int id_seg){
     for (int i = 0; i <list_size(tabla_proc); i++)
     {
-        t_entrada_segmento* e = list_get(tabla_proc,i);
+        t_segmento* e = list_get(tabla_proc,i);
         if(e->numero_segmento == id_seg){
             return e;
         }
@@ -108,7 +100,7 @@ void mergear_huecos(){
         t_hueco* h1 = list_get(lista_huecos, i);
         t_hueco* h2 = list_get(lista_huecos, i+1);
 
-        if (h1->limite == h2->inicio)
+        if (h1->limite+1 == h2->inicio)
         {
             h1->tamanio += h2->tamanio;
             h1->limite = h2->limite; // ?*

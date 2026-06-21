@@ -50,10 +50,12 @@ typedef struct {
     int desplazamiento;
     int limite_segmento;
 } t_dir_fisica;
-typedef struct {
+typedef struct
+{
     int base;
+    int tamanio;
     int limite;
-    int id_memory_stick;
+    int numero_segmento;
 } t_segmento;
 typedef struct {
     t_segmento* segmentos;
