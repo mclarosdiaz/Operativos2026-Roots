@@ -6,6 +6,7 @@ void plani_largo()
     log_warning(kernel_log,"estoy esperando nuevo proceso de la cola de new");
     sem_wait(&sem_new);
     log_warning(kernel_log, "pase el sem new");
+    
     if (!queue_is_empty(cola_new))
     {
         t_proceso* proceso0 = queue_peek(cola_new);
@@ -13,9 +14,10 @@ void plani_largo()
             enviar_proceso_a_memoria(proceso0);
         }
         if(strcmp(PLANIFICATION_ALGORITHM, "CMN")== 0){
+
             for(int i = 0; i<list_size(lista_colasMulti); i++){
                 colas_multiNivel* encolarCola = list_get(lista_colasMulti,i);
-                if(proceso0->prioridad == i){
+                if(proceso0->prioridad == encolarCola->prioridad){
                     pthread_mutex_lock(&encolarCola->mutex);
                     queue_push(encolarCola->cola, proceso0);
                     pthread_mutex_unlock(&encolarCola->mutex);
@@ -26,10 +28,12 @@ void plani_largo()
         pthread_mutex_lock(&mutex_cola_new);
         t_proceso *proceso = queue_pop(cola_new);
         pthread_mutex_unlock(&mutex_cola_new);
+
         pthread_mutex_lock(&mutex_cola_ready);
         queue_push(cola_ready, proceso);
         pthread_mutex_unlock(&mutex_cola_ready);
         proceso->estado = READY;
+
         sem_post(&sem_ready);
         log_warning(kernel_log, "NUEVO PROCESO EN READY");
     }

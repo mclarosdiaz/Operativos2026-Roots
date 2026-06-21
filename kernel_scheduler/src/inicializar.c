@@ -1,40 +1,44 @@
 #include "../headers/inicializar.h"
 
-t_log* kernel_log;
+t_log *kernel_log;
 
-t_config* kernel_config;
+t_config *kernel_config;
 
-char* PUERTO_ESCUCHA;
-char* IP_MEMORIA;
-char* PUERTO_MEMORIA;
-char* LOG_LEVEL;
-char* PLANIFICATION_ALGORITHM;
-char** QUEUES_ALGORITHMS;
+char *PUERTO_ESCUCHA;
+char *IP_MEMORIA;
+char *PUERTO_MEMORIA;
+char *LOG_LEVEL;
+char *PLANIFICATION_ALGORITHM;
+char **QUEUES_ALGORITHMS;
 int RR_QUANTUM;
 bool QUEUE_PREEMPTION;
 double SUSPENSION_TIMEOUT;
 
-void inicializar_logs(){
+void inicializar_logs()
+{
     kernel_log = log_create("kernel.log", "KERNEL_LOG", 1, LOG_LEVEL_INFO);
 
-    if (kernel_log == NULL){
-        log_error(kernel_log,"ERROR CON EL LOG DE KERNEL");
+    if (kernel_log == NULL)
+    {
+        log_error(kernel_log, "ERROR CON EL LOG DE KERNEL");
         exit(EXIT_FAILURE);
     }
     return;
 }
 
-void inicializar_configs(char* confg_path){
+void inicializar_configs(char *confg_path)
+{
     kernel_config = config_create(confg_path);
 
-    if (kernel_config == NULL){
-        log_error(kernel_log,"ERROR con el kernel.config");
+    if (kernel_config == NULL)
+    {
+        log_error(kernel_log, "ERROR con el kernel.config");
         exit(EXIT_FAILURE);
     }
 
-    PUERTO_ESCUCHA = config_get_string_value(kernel_config,"PUERTO_ESCUCHA");
-    IP_MEMORIA = config_get_string_value(kernel_config,"IP_MEMORIA");
-    PUERTO_MEMORIA = config_get_string_value(kernel_config,"PUERTO_MEMORIA");
+    PUERTO_ESCUCHA = config_get_string_value(kernel_config, "PUERTO_ESCUCHA");
+    IP_MEMORIA = config_get_string_value(kernel_config, "IP_MEMORIA");
+    PUERTO_MEMORIA = config_get_string_value(kernel_config, "PUERTO_MEMORIA");
     LOG_LEVEL = config_get_string_value(kernel_config, "LOG_LEVEL");
     PLANIFICATION_ALGORITHM = config_get_string_value(kernel_config, "PLANIFICATION_ALGORITHM");
     QUEUES_ALGORITHMS = config_get_array_value(kernel_config, "QUEUES_ALGORITHMS");
@@ -45,10 +49,13 @@ void inicializar_configs(char* confg_path){
     return;
 }
 
-void inicializar_kernel(char* confg_path){
+void inicializar_kernel(char *confg_path)
+{
     inicializar_logs();
     inicializar_configs(confg_path);
-    
+    log_info(kernel_log, "inincialoce configs en logs");
+
+
     pthread_mutex_init(&mutex_lista_cpu, NULL);
     pthread_mutex_init(&mutex_lista_io, NULL);
     pthread_mutex_init(&mutex_lista_proceso, NULL);
@@ -59,33 +66,39 @@ void inicializar_kernel(char* confg_path){
     pthread_mutex_init(&mutex_cola_block, NULL);
     pthread_mutex_init(&mutex_cola_new, NULL);
     pthread_mutex_init(&mutex_cola_exec, NULL);
-    pthread_mutex_init(&mutex_pedidos,NULL);
-    
+    pthread_mutex_init(&mutex_pedidos, NULL);
+
     cpus_conectadas = list_create();
     ios_conectadas = list_create();
     lista_procesos = list_create();
     mutex_creados = list_create();
     procesos_exec = list_create();
 
+    if (strcmp(PLANIFICATION_ALGORITHM, "CMN") == 0)
+    {
+        log_info(kernel_log, "entre a if de comparacion");
 
-    if(strcmp(PLANIFICATION_ALGORITHM, "CMN")==0){
 
         lista_colasMulti = list_create();
         sem_init(&esperando_respuesta, 0, 0);
 
         int prioridad = 0;
-        for(int k=0; sizeof(QUEUES_ALGORITHMS); k++){
-            colas_multiNivel* colaNueva = malloc(sizeof(colas_multiNivel));
+        log_info(kernel_log, "voy a entrar a while");
+
+        while (QUEUES_ALGORITHMS[prioridad] != NULL)
+        {
+            colas_multiNivel *colaNueva = malloc(sizeof(colas_multiNivel));
+
             pthread_mutex_init(&colaNueva->mutex, NULL);
             colaNueva->cola = queue_create();
             colaNueva->prioridad = prioridad;
             colaNueva->algoritmo = strdup(QUEUES_ALGORITHMS[prioridad]);
-            prioridad++;
-            pthread_mutex_init(&mutex_procesos_exec, NULL);
-            
+
             list_add(lista_colasMulti, colaNueva);
+
+            prioridad++;
         }
-    } 
+    }
     pthread_mutex_init(&mutex_cola_ready, NULL);
     pthread_mutex_init(&mutex_cola_block, NULL);
     pthread_mutex_init(&mutex_cola_new, NULL);
@@ -99,7 +112,7 @@ void inicializar_kernel(char* confg_path){
     sem_init(&sem_new, 0, 0);
     sem_init(&sem_ready, 0, 0);
     /* sem_init(&espera_FQ, 0, 0); */
-    
-    log_info(kernel_log,"KERNEL INICIALIZADA CORRECTAMENTE");
+
+    log_info(kernel_log, "KERNEL INICIALIZADA CORRECTAMENTE");
     return;
 }
