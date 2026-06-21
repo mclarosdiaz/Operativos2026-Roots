@@ -241,6 +241,19 @@ bool escribir_memory_stick(int offset_ms, void *datos, int size)
         datos,
         size);
 
+    if(size == 1)
+{
+    uint8_t valor;
+
+    memcpy(&valor,
+           (char*)memoria_usuario + offset_ms,
+           1);
+
+    log_info(mem_stick_log,
+        "MEMORIA GUARDO=%u",
+        valor);
+}
+
     pthread_mutex_unlock(&mutex_memoria_usuario);
 
     log_info(mem_stick_log, "## Escritura de %d bytes", size);
@@ -336,6 +349,23 @@ void procesar_ms_read(t_paquete *paquete, int fd_cpu)
     free(size_ptr);
 
     void *datos = leer_memory_stick(offset_ms, size);
+    if(size == 1)
+{
+    log_info(mem_stick_log,
+        "READ offset=%d size=%d valor=%u",
+        offset_ms,
+        size,
+        *(uint8_t*)datos);
+}
+
+if(size == 4)
+{
+    log_info(mem_stick_log,
+        "READ offset=%d size=%d valor=%u",
+        offset_ms,
+        size,
+        *(uint32_t*)datos);
+}
 
     if (datos == NULL)
     {
@@ -367,6 +397,23 @@ void procesar_kernel_ms_write(t_paquete *paquete)
     void *datos =
         paquete->buffer->stream + desplazamiento;
 
+if(size == 1)
+{
+    log_info(mem_stick_log,
+        "WRITE offset=%d size=%d valor=%u",
+        offset,
+        size,
+        *(uint8_t*)datos);
+}
+
+if(size == 4)
+{
+    log_info(mem_stick_log,
+        "WRITE offset=%d size=%d valor=%u",
+        offset,
+        size,
+        *(uint32_t*)datos);
+}
     escribir_memory_stick(
         offset,
         datos,
