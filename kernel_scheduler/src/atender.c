@@ -155,7 +155,7 @@ void *atender_cpu(void *arg)
             int direccion_fisica = 0;
             int pid = conexion->procesoEjecutando;
 
-            deserializar_stdin(paquete, &desplazamiento4,&direccion_fisica, &tamanio4);
+            deserializar_stdin(paquete, &desplazamiento4, &direccion_fisica, &tamanio4);
 
             log_info(kernel_log, "STDOUT - tamaño: %d - dir logica: %d", tamanio4, direccion_fisica);
 
@@ -795,9 +795,9 @@ void *atender_cpu(void *arg)
                     pthread_mutex_unlock(&mutex_cola_exec);
 
                     finalizar_proceso(proceso, "SEG_FAULT");
-                    proceso->estado = EXIT;
-                    // conexion->procesoEjecutando = -1;
+                    // proceso->estado = EXIT_E;
                     conexion->esta_ocupada = false;
+                    conexion->procesoEjecutando = -1;
 
                     if (strcmp(PLANIFICATION_ALGORITHM, "CMN") == 0)
                     {
@@ -864,12 +864,11 @@ void *atender_io(void *arg)
         {
             log_info(kernel_log, "Me llego fin de stdin");
 
-
             t_pedido *pedido = list_get(conexion->pedidos, 0);
 
             enviar_stdin_a_memoria(paquete, pedido);
             log_info(kernel_log, "ENVIE paquete a memoria de fin stdin");
-            
+
             pthread_mutex_lock(&mutex_lista_proceso);
             for (int j = 0; j < list_size(lista_procesos); j++)
             {
@@ -1115,11 +1114,32 @@ void *atender_memory(void *arg)
         {
             int pid = deserializar_int(paquete);
 
-            pthread_mutex_lock(&mutex_cola_block);
-            t_proceso *proceso = sacar_proceso_por_pid(pid, cola_block);
-            pthread_mutex_unlock(&mutex_cola_block);
+            pthread_mutex_lock(&mutex_lista_proceso);
+            for (int i = 0; i < list_size(lista_procesos); i++)
+            {
+                t_proceso *proceso = list_get(lista_procesos, i);
 
-            finalizar_proceso(proceso, "ERROR SEGMENTO");
+                if (pid == proceso->pid)
+                {
+                    if (proceso->estado == EXEC)
+                    {
+                        sacar_proceso_por_pid(pid, cola_exec);
+                    }
+                    else if (proceso->estado == BLOCK)
+                    {
+                        sacar_proceso_por_pid(pid, cola_block);
+                    }
+
+                    if (!list_remove_element(lista_procesos, proceso))
+                    {
+                        log_error(kernel_log, "NO se pudo remover el proceso de la lista de procesos");
+                    }
+                    finalizar_proceso(proceso, "ERROR_SEGMENTO");
+                    break;
+                }
+            }
+            pthread_mutex_unlock(&mutex_lista_proceso);
+
             break;
         }
         case AMPLIACION_MEMORIA:
@@ -1435,7 +1455,7 @@ void destruir_proceso(void *elem)
 
 void finalizar_proceso(t_proceso *proceso, char *motivo)
 {
-    proceso->estado = EXIT_E;
+    // proceso->estado = EXIT_E;
 
     log_error(kernel_log, "## (%d) finalizo su ejecucion con motivo de %s", proceso->pid, motivo);
 
@@ -1509,7 +1529,7 @@ void deserializar_stdout(t_paquete *paquete, int *desplazamiento, int *pid, int 
     memcpy(tamanio, paquete->buffer->stream + *desplazamiento, sizeof(int));
     *desplazamiento += sizeof(int);
 
-    memcpy(dir, paquete->buffer->stream + *desplazamiento, tamanio);
+    memcpy(dir, paquete->buffer->stream + *desplazamiento, sizeof(int));
     *desplazamiento += sizeof(int);
 }
 /* void deserializar_stdout(t_paquete *paquete, int *desplazamiento, int *pid, int *tamanio, void **dir)
@@ -1524,7 +1544,8 @@ void deserializar_stdout(t_paquete *paquete, int *desplazamiento, int *pid, int 
 
     memcpy(*dir, paquete->buffer->stream + *desplazamiento, *tamanio);
     *desplazamiento += *tamanio;
-} */ // esto me lo hizo chat gpt, no toque porque no se que quiere hacer kernel scheduler, que es dir? porque lo tratas desde tam?
+} */
+// esto me lo hizo chat gpt, no toque porque no se que quiere hacer kernel scheduler, que es dir? porque lo tratas desde tam?
 
 void deserializar_stdin(t_paquete *paquete, int *desplazamiento, int *direccion_logica, int *tamanio)
 {
@@ -1604,12 +1625,14 @@ void enviar_stdin_a_memoria(t_paquete *paquete_io, t_pedido *pedido)
     log_info(kernel_log, "Tamanio pedido: %d", pedido->tamanio);
     log_info(kernel_log, "Buffer total recibido de IO: %d", paquete_io->buffer->size);
 
-    if (pid_recibido != pedido->pid) {
+    if (pid_recibido != pedido->pid)
+    {
         log_error(kernel_log, "El PID recibido de IO (%d) no coincide con el pedido (%d)", pid_recibido, pedido->pid);
         return;
     }
 
-    if (paquete_io->buffer->size < sizeof(int) + pedido->tamanio) {
+    if (paquete_io->buffer->size < sizeof(int) + pedido->tamanio)
+    {
         log_error(kernel_log, "El paquete de IO no tiene suficiente contenido. Size recibido: %d, esperado: %ld",
                   paquete_io->buffer->size,
                   sizeof(int) + pedido->tamanio);

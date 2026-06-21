@@ -403,7 +403,7 @@ void int_array_a_string_array(int *array, int cantidad)
         // Reservo espacio suficiente para un int como string
         // (hasta 11 chars para int + '\0')
         puertos[i] = malloc(12);
-        
+
         sprintf(puertos[i], "%d", array[i]);
     }
 }
@@ -474,7 +474,7 @@ void *atender_memory_stick(void *arg)
         }
         case MS_OK:
         {
-            log_info(cpu_log,"MS me confirmo que ya termino");
+            log_info(cpu_log, "MS me confirmo que ya termino");
             break;
         }
         case -1:
@@ -485,7 +485,7 @@ void *atender_memory_stick(void *arg)
             break;
         }
         default:
-            log_warning(cpu_log, "Operación desconocida de MEMORY %d",paquete->cod_op);
+            log_warning(cpu_log, "Operación desconocida de MEMORY %d", paquete->cod_op);
             break;
         }
 
@@ -908,7 +908,7 @@ void syscall_stdout(char *registroDirLogica, char *registroTam)
     t_paquete *paquete = crear_paquete(STDOUT);
     bool es8bits = true;
     void *reg1 = obtener_registro(r, registroDirLogica, &es8bits);
-
+    agregar_a_paquete(paquete, &es8bits, sizeof(bool));
     if (es8bits)
     {
         uint8_t valorReg = *(uint8_t *)reg1;
@@ -921,7 +921,7 @@ void syscall_stdout(char *registroDirLogica, char *registroTam)
     }
     es8bits = true;
     void *reg2 = obtener_registro(r, registroDirLogica, &es8bits);
-
+    agregar_a_paquete(paquete, &es8bits, sizeof(bool));
     if (es8bits)
     {
         uint8_t valorReg = *(uint8_t *)reg2;
@@ -940,7 +940,7 @@ void syscall_stdin(char *registroDirLogica, char *registroTam)
     t_paquete *paquete = crear_paquete(STDIN);
     bool es8bits = true;
     void *reg1 = obtener_registro(r, registroDirLogica, &es8bits);
-
+    agregar_a_paquete(paquete, &es8bits, sizeof(bool));
     if (es8bits)
     {
         uint8_t valorReg = *(uint8_t *)reg1;
@@ -952,8 +952,8 @@ void syscall_stdin(char *registroDirLogica, char *registroTam)
         agregar_a_paquete(paquete, &valorReg, sizeof(uint32_t));
     }
     es8bits = true;
-    void *reg2 = obtener_registro(r, registroTam,&es8bits);
-
+    void *reg2 = obtener_registro(r, registroTam, &es8bits);
+    agregar_a_paquete(paquete, &es8bits, sizeof(bool));
     if (es8bits)
     {
         uint8_t valorReg = *(uint8_t *)reg2;
@@ -1124,8 +1124,8 @@ int mmu(int dir_logica, int tamMaxSegmento, t_tabla_segmentos *tabla, bool es8bi
     // Validar segmento existente
     if (num_segmento >= tabla->cantidad_segmentos)
     {
-        log_info(cpu_log,"num segmento es %d", num_segmento);
-        log_info(cpu_log,"la cant de segmento es %d",tabla->cantidad_segmentos);
+        log_info(cpu_log, "num segmento es %d", num_segmento);
+        log_info(cpu_log, "la cant de segmento es %d", tabla->cantidad_segmentos);
         return -1; // SEG_FAULT (segmento inválido)
     }
 
@@ -1249,7 +1249,7 @@ void execute_move_in(char *registroDatos)
         enviar_segfault();
         return;
     }
-    int tam_bytes = tam_bits/8;
+    int tam_bytes = tam_bits / 8;
     t_list *accesos = buscar_fds_ms(dir_fisica, tam_bytes);
 
     if (list_is_empty(accesos))
@@ -1377,7 +1377,7 @@ void execute_move_out(char *registroDatos)
     for (int i = 0; i < list_size(accesos); i++)
     {
         t_acceso_ms *acc = list_get(accesos, i);
-        log_info(cpu_log,"fd %d id %d offset_log %d offset %d size %d",acc->fd,req->id,offset_logico,acc->offset,acc->size);
+        log_info(cpu_log, "fd %d id %d offset_log %d offset %d size %d", acc->fd, req->id, offset_logico, acc->offset, acc->size);
         enviar_solicitud_de_escritura(
             acc->fd,
             req->id,
@@ -1390,7 +1390,7 @@ void execute_move_out(char *registroDatos)
     }
     uint32_t valor_log = es8bits ? *(uint8_t *)buffer : *(uint32_t *)buffer;
     log_info(cpu_log, "PID: %d - Acción: ESCRIBIR - Dirección Física: %d - Valor: %d", PID, dir_fisica, valor_log);
-    //log_info(cpu_log, "PID: %d - Acción: ESCRIBIR - Dirección Física: %d - Valor: %d", PID, dir_fisica,  *(uint32_t *)buffer);
+    // log_info(cpu_log, "PID: %d - Acción: ESCRIBIR - Dirección Física: %d - Valor: %d", PID, dir_fisica,  *(uint32_t *)buffer);
 
     // esperar a que TODAS terminen
     sem_wait(&req->sem_fin);
