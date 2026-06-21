@@ -230,7 +230,7 @@ static inline void enviar_ms_read_response(
 {
     t_paquete* paquete =
         crear_paquete(
-            MS_READ_RESPONSE
+            MOVE_IN
         );
 
     agregar_a_paquete(

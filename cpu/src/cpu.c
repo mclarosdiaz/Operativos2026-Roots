@@ -378,6 +378,7 @@ void *atender_kernel_memory(void *arg)
                 tablaDeSegmentos->segmentos,
                 extraer_paquete(paquete, &des, sizeof(t_segmento) * tablaDeSegmentos->cantidad_segmentos),
                 sizeof(t_segmento) * tablaDeSegmentos->cantidad_segmentos);
+            log_info(cpu_log,"la cantidad de segmentos que ahora tiene la tabla del PID %d es de %d",PID,tablaDeSegmentos->cantidad_segmentos);
             sem_post(&sem_tabla);
             break;
         }
@@ -1290,12 +1291,9 @@ void execute_move_in(char *registroDatos)
     sem_wait(&req->sem_fin);
 
     // copiar al registro
-    if (es8bits)
-        *(uint8_t *)reg = *(uint8_t *)req->buffer;
-    else
-        *(uint32_t *)reg = *(uint32_t *)req->buffer;
-
-    log_info(cpu_log, "PID: %d - Acción: LEER - Dirección Física: %d - Valor: %d", PID, dir_fisica, reg);
+   
+    uint32_t valor_log = es8bits ? *(uint8_t *)req->buffer : *(uint32_t *)req->buffer;
+    log_info(cpu_log, "PID: %d - Acción: LEER - Dirección Física: %d - Valor: %d", PID, dir_fisica, valor_log);
 
     eliminar_request(req->id);
     free(req->buffer);
