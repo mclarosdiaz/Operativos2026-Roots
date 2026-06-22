@@ -10,6 +10,8 @@ int BLOCK_SIZE;
 char* IP_MEMORIA;
 char* PUERTO_MEMORIA;
 
+pthread_mutex_t mutex_swap = PTHREAD_MUTEX_INITIALIZER;
+
 int main(int argc, char* argv[]) {
     if (argc < 2) {
         printf("Validación de argumentos mínima");
@@ -19,6 +21,7 @@ int main(int argc, char* argv[]) {
     char* config = armar_path_completo("/home/utnso/tp-2026-1c-Roots/swap/src/",archivo_config);
 
     iniciar_swap(config);
+    free(config);
 
     fd_memoria=crear_conexion(IP_MEMORIA,PUERTO_MEMORIA);
     if(fd_memoria==-1){
@@ -31,6 +34,12 @@ int main(int argc, char* argv[]) {
     enviar_paquete(paquete,fd_memoria);
     eliminar_paquete(paquete);
     log_info(swap_log,"## Conectado a Kernel Memory");
+
+    t_paquete* paquete_info = crear_paquete(MEMORY_STICK_DATA);
+    agregar_a_paquete(paquete_info, &BLOCK_SIZE, sizeof(int));
+    agregar_a_paquete(paquete_info, &SWAP_FILE_SIZE, sizeof(int));
+    enviar_paquete(paquete_info, fd_memoria);
+    eliminar_paquete(paquete_info);
 
     int* fd_memoria_ptr = malloc(sizeof(int));
     *fd_memoria_ptr = fd_memoria;
@@ -49,16 +58,16 @@ int main(int argc, char* argv[]) {
 void iniciar_logger(){
     swap_log = log_create("swap.log","SWAP.log",true,LOG_LEVEL_INFO);
     if(swap_log==NULL){
-        log_error(swap_log,"Error inicializando el log de SWAP");
+        //log_error(swap_log,"Error inicializando el log de SWAP");
         exit(EXIT_FAILURE);
     }
     return;
 }
 
 void iniciar_config(char* config_path){
-    swap_config = config_create("swap.config");
+    swap_config = config_create(config_path);
     if(swap_config==NULL){
-		log_error(swap_config,"Error inicializando el config de SWAP");
+		log_error(swap_log,"Error inicializando el config de SWAP");
 		exit(EXIT_FAILURE);
 	}
 
@@ -75,39 +84,207 @@ void iniciar_config(char* config_path){
 void iniciar_swap(char* config_path){
     iniciar_logger();
     iniciar_config(config_path);
+    
+   
+     if (SWAP_FILE_SIZE <= 0) {
+        log_error(swap_log, "SWAP_FILE_SIZE invalido: %d", SWAP_FILE_SIZE);
+        exit(EXIT_FAILURE);
+    }
+
+    if (BLOCK_SIZE <= 0) {
+        log_error(swap_log, "BLOCK_SIZE invalido: %d", BLOCK_SIZE);
+        exit(EXIT_FAILURE);
+    }
+
+    if (SWAP_FILE_SIZE % BLOCK_SIZE != 0) {
+        log_error(swap_log, "SWAP_FILE_SIZE (%d) no es divisible por BLOCK_SIZE (%d)",
+                  SWAP_FILE_SIZE, BLOCK_SIZE);
+        exit(EXIT_FAILURE);
+    }
+
+    FILE* f = fopen(SWAP_FILE_PATH, "wb");
+
+    if (f == NULL) {
+        log_error(swap_log, "No se pudo crear el archivo de SWAP en %s", SWAP_FILE_PATH);
+        exit(EXIT_FAILURE);
+    }
+    
+    fseek(f, SWAP_FILE_SIZE - 1, SEEK_SET);
+    fputc('\0', f);
+    fclose(f);
+
+    log_info(swap_log, "SWAP inicializado correctamente");
    return;
 }
 
 
+bool escribir_bloque(int numero_bloque, void* contenido) {
+    int max_bloques = SWAP_FILE_SIZE / BLOCK_SIZE;
+    if (numero_bloque < 0 || numero_bloque >= max_bloques) {
+        log_error(swap_log, "Numero de bloque invalido: %d", numero_bloque);
+        return;
+    }
+
+    pthread_mutex_lock(&mutex_swap);
+
+    FILE* f = fopen(SWAP_FILE_PATH, "r+b");
+    if (f == NULL) {
+        log_error(swap_log, "No se pudo abrir el archivo de SWAP para escritura");
+        pthread_mutex_unlock(&mutex_swap);
+        return false;
+    }
+
+    int offset = numero_bloque * BLOCK_SIZE;
+    fseek(f, offset, SEEK_SET);
+
+    size_t escritos = fwrite(contenido, 1, BLOCK_SIZE, f);
+    fclose(f);
+    pthread_mutex_unlock(&mutex_swap);
+
+    if (escritos != (size_t)BLOCK_SIZE) {
+        log_error(swap_log, "Error escribiendo bloque %d: se escribieron %zu de %d bytes",
+                  numero_bloque, escritos, BLOCK_SIZE);
+        return false;
+    }
+    log_info(swap_log, "## Escritura del bloque: %d", numero_bloque);
+    return true;
+}
+
+void* leer_bloque(int numero_bloque) {
+    int max_bloques = SWAP_FILE_SIZE / BLOCK_SIZE;
+    if (numero_bloque < 0 || numero_bloque >= max_bloques) {
+        log_error(swap_log, "Numero de bloque invalido: %d", numero_bloque);
+        return NULL;
+    }
+
+    pthread_mutex_lock(&mutex_swap);
+
+    FILE* f = fopen(SWAP_FILE_PATH, "rb");
+    if (f == NULL) {
+        log_error(swap_log, "No se pudo abrir el archivo de SWAP para lectura");
+        pthread_mutex_unlock(&mutex_swap);
+        return NULL;
+    }
+
+    void* buffer = malloc(BLOCK_SIZE);
+    if (buffer == NULL) {
+        log_error(swap_log, "No se pudo reservar memoria para leer bloque");
+        fclose(f);
+        pthread_mutex_unlock(&mutex_swap);
+        return NULL;
+    }
+
+    int offset = numero_bloque * BLOCK_SIZE;
+    fseek(f, offset, SEEK_SET);
+
+    size_t leidos = fread(buffer, 1, BLOCK_SIZE, f);
+    if (leidos != (size_t)BLOCK_SIZE) {
+        log_error(swap_log, "Error leyendo bloque %d: se leyeron %zu de %d bytes",
+                  numero_bloque, leidos, BLOCK_SIZE);
+        free(buffer);
+        fclose(f);
+        pthread_mutex_unlock(&mutex_swap);
+        return NULL;
+    }
+
+    fclose(f);
+    pthread_mutex_unlock(&mutex_swap);
+
+    log_info(swap_log, "## Lectura del bloque: %d", numero_bloque);
+
+    return buffer;
+}
+
+
 void* atender_memoria(void* arg){
-    t_memoria* conexion = (t_memoria*)arg;
+    int fd_memoria = *(int*)arg;
+    free(arg);
+    log_info(swap_log, "Esperando pedidos de Kernel Memory");
+    
+    while (1) {
+        t_paquete* paquete = recibir_paquete(fd_memoria);
 
-    int fd_memoria= conexion->fd_memoria;
-    log_warning(swap_log, "fd_memoria es %d", fd_memoria);
-
-    bool control_key = 1;
-    while (control_key){
-        t_paquete* paquete = recibir_paquete(fd_memoria); //CUANDO ESTE EN UTILS FUNCIONARA
-
-        if (paquete == NULL){
-            log_warning(swap_log, "recibir_paquete devolvio NULL");
+        if (paquete == NULL) {
+            log_warning(swap_log, "Kernel Memory desconectado");
             break;
-        }
-        if (paquete->cod_op == 0){
-            log_warning(swap_log, "paquete con cod_op==0 (posiblemente paquete vacio)");
-            eliminar_paquete(paquete);
-            continue;
         }
 
         int cod_op = paquete->cod_op;
-        switch (cod_op){
+
+        switch (cod_op) {
+            case MS_WRITE: {
+                int desplazamiento = 0;
+
+                int* num_bloque_ptr = extraer_paquete(paquete, &desplazamiento, sizeof(int));
+                int numero_bloque = *num_bloque_ptr;
+                free(num_bloque_ptr);
+
+                int* tamanio_ptr = extraer_paquete(paquete, &desplazamiento, sizeof(int));
+                int tamanio = *tamanio_ptr;
+                free(tamanio_ptr);
+
+                if(tamanio != BLOCK_SIZE){
+                    log_error(swap_log,"MS_WRITE invalido. Se esperaba %d bytes y se recibieron %d",BLOCK_SIZE,tamanio);
+                    t_paquete* respuesta = crear_paquete(MS_ERROR);
+                    enviar_paquete(respuesta, fd_memoria);
+                    eliminar_paquete(respuesta);
+                    break;
+                }
+                void* contenido = extraer_paquete(paquete, &desplazamiento, BLOCK_SIZE);
+
+                bool ok = escribir_bloque(numero_bloque, contenido);
+                free(contenido);
+
+                t_paquete* respuesta;
+                if(ok){
+                    respuesta = crear_paquete(MS_OK);
+                }else{
+                    respuesta = crear_paquete(MS_ERROR);
+                }
+        
+                agregar_a_paquete(respuesta, &numero_bloque, sizeof(int));
+                enviar_paquete(respuesta, fd_memoria);
+                eliminar_paquete(respuesta);
+
+                break;
+            }
+            case MS_READ: {
+                int desplazamiento = 0;
+
+                int* num_bloque_ptr = extraer_paquete(paquete, &desplazamiento, sizeof(int));
+                int numero_bloque = *num_bloque_ptr;
+                free(num_bloque_ptr);
+
+                void* datos = leer_bloque(numero_bloque);
+
+                if (datos == NULL) {
+                    log_error(swap_log, "Error leyendo bloque %d", numero_bloque);
+                    eliminar_paquete(paquete);
+                    continue;
+                }
+
+                t_paquete* respuesta = crear_paquete(MS_READ);
+                agregar_a_paquete(respuesta, &BLOCK_SIZE, sizeof(int));
+                agregar_a_paquete(respuesta, datos, BLOCK_SIZE);
+                enviar_paquete(respuesta, fd_memoria);
+                eliminar_paquete(respuesta);
+                free(datos);
+
+                break;
+            }
             default:
-            log_error(swap_log, "RECIBI ALGO DESCONOCIDO DE KERNEL");
-            break;
+                log_warning(swap_log, "Operacion desconocida de Kernel Memory: %d", cod_op);
+                break;
         }
+
         eliminar_paquete(paquete);
-        return;
     }
+
+    close(fd_memoria);
+    config_destroy(swap_config);
+    log_destroy(swap_log);
+    pthread_mutex_destroy(&mutex_swap);
+    return NULL;
 }
 
 

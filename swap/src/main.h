@@ -3,15 +3,23 @@
 
 #include<utils/utils.h>
 
-typedef struct {
-    int fd_memoria;
-}t_memoria;
+extern t_log* swap_log;
+extern t_config* swap_config;
+extern int fd_memoria;
+extern char* LOG_LEVEL;
+extern char* SWAP_FILE_PATH;
+extern int SWAP_FILE_SIZE;
+extern int BLOCK_SIZE;
+extern char* IP_MEMORIA;
+extern char* PUERTO_MEMORIA;
 
-extern pthread_t hilo_swap;
+extern pthread_mutex_t mutex_swap;
 
 void iniciar_logger();
 void iniciar_config(char*);
 void iniciar_swap(char*);
 void* atender_memoria(void*);
+bool escribir_bloque(int numero_bloque, void* contenido);
+void* leer_bloque(int numero_bloque);
 
-#endif 
+#endif

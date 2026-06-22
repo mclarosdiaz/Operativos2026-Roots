@@ -569,10 +569,9 @@ char* mostrar_lista(char* init, t_list* lista, char*(*elemento_printer)(void*)) 
             agregar_a_paquete(paquete,&pid, sizeof(int));
             agregar_a_paquete(paquete,&dir_fisica_global, sizeof(int));
             agregar_a_paquete(paquete,&tamanio, sizeof(int));
-            agregar_a_paquete(paquete,datos, tamanio);
+            agregar_a_paquete(paquete,&datos, tamanio);
             enviar_paquete(paquete, fd_ks);
             eliminar_paquete(paquete);
-            free(datos);
             break;
         }
         case STDIN_MEM:{
@@ -817,6 +816,19 @@ void enviar_write(t_ms_cliente* ms,int offset,void* data,int tamanio){
     agregar_a_paquete(paquete, data, tamanio);
     enviar_paquete(paquete, ms->fd_ms);
     eliminar_paquete(paquete);
+
+    t_paquete* respuesta = recibir_paquete(ms->fd_ms);
+    if(respuesta == NULL){
+        log_error(mem_logger, "No se recibio respuesta del SWAP");
+        return;
+    }
+
+    if(respuesta->cod_op == MS_ERROR){
+        log_error(mem_logger, "SWAP reporto error al escribir bloque %d", offset);
+    }
+
+    eliminar_paquete(respuesta);
+
 }
 void mover_datos(int origen, int destino, int tamanio){
     while (tamanio > 0) {

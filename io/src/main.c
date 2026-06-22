@@ -17,7 +17,8 @@ int main(int argc, char* argv[]) {
     char* config = armar_path_completo("/home/utnso/tp-2026-1c-Roots/io/src/",archivo_config);
 
     iniciar_io(config);
-
+    free(config);
+    
     fd_kernel=crear_conexion(IP_KERNEL,PUERTO_KERNEL);
     if(fd_kernel==-1){
         log_error(io_log,"No se pudo hacer la conexion de IO a KERNEL");
