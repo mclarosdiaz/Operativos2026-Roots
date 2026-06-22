@@ -338,7 +338,9 @@ void *atender_cpu(void *arg)
         case DESALOJO:
         {
             int pid = deserializar_int(paquete);
+
             pthread_mutex_lock(&mutex_lista_proceso);
+
             for (int j = 0; j < list_size(lista_procesos); j++)
             {
                 t_proceso *procesoDesalojado = list_get(lista_procesos, j);
@@ -349,37 +351,43 @@ void *atender_cpu(void *arg)
                     sacar_proceso_por_pid(procesoDesalojado->pid, cola_exec);
                     pthread_mutex_unlock(&mutex_cola_exec);
 
+                    procesoDesalojado->estado = READY;
+
                     pthread_mutex_lock(&mutex_cola_ready);
                     queue_push(cola_ready, procesoDesalojado);
                     pthread_mutex_unlock(&mutex_cola_ready);
 
-                    sem_post(&sem_ready);
-                    procesoDesalojado->estado = READY;
-
                     if (strcmp(PLANIFICATION_ALGORITHM, "CMN") == 0)
                     {
                         pthread_mutex_lock(&mutex_lista_colasMulti);
+
                         for (int i = 0; i < list_size(lista_colasMulti); i++)
                         {
                             colas_multiNivel *cola = list_get(lista_colasMulti, i);
+
                             if (procesoDesalojado->prioridad == cola->prioridad)
                             {
                                 pthread_mutex_lock(&cola->mutex);
                                 queue_push(cola->cola, procesoDesalojado);
                                 pthread_mutex_unlock(&cola->mutex);
-
-                                pthread_mutex_lock(&mutex_procesos_exec);
-                                list_remove_element(procesos_exec, procesoDesalojado);
-                                pthread_mutex_unlock(&mutex_procesos_exec);
-
-                                sem_post(&esperando_respuesta);
+                                break;
                             }
                         }
+
                         pthread_mutex_unlock(&mutex_lista_colasMulti);
                     }
+
+                    conexion->esta_ocupada = false;
+                    conexion->procesoEjecutando = -1;
+
+                    sem_post(&sem_ready);
+
+                    break;
                 }
             }
+
             pthread_mutex_unlock(&mutex_lista_proceso);
+
             break;
         }
         case MUTEX_CREATE:
@@ -636,6 +644,14 @@ void *atender_cpu(void *arg)
         {
             bool bandera = true;
             int pid = conexion->procesoEjecutando;
+
+            if (pid == -1)
+            {
+                log_warning(kernel_log, "FIN_QUANTUM ignorado: la CPU ya fue liberada por otro motivo");
+                sem_post(&conexion->espera_FQ);
+                break;
+            }
+
             log_warning(kernel_log, "ME LLEGO FIN DE QUANTUM");
 
             pthread_mutex_lock(&mutex_lista_proceso);
@@ -673,7 +689,7 @@ void *atender_cpu(void *arg)
                                 pthread_mutex_unlock(&unaCola->mutex);
 
                                 pthread_mutex_lock(&mutex_procesos_exec);
-                                list_remove_element(unaCola->cola, proceso);
+                                list_remove_element(procesos_exec, proceso);
                                 pthread_mutex_unlock(&mutex_procesos_exec);
                             }
                         }

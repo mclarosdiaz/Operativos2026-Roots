@@ -92,102 +92,133 @@ void RR(t_cpu *cpu)
         cpu->procesoEjecutando = proceso->pid;
     }
 }
+
 void CMN(t_cpu *cpu)
 {
-    sem_wait(&sem_ready);
-
     colas_multiNivel *colaElegida = NULL;
+
+    if (!cpu->esta_ocupada)
+    {
+        sem_wait(&sem_ready);
+
+        pthread_mutex_lock(&mutex_lista_colasMulti);
+
+        for (int i = 0; i < list_size(lista_colasMulti); i++)
+        {
+            colas_multiNivel *cola = list_get(lista_colasMulti, i);
+
+            if (!queue_is_empty(cola->cola))
+            {
+                colaElegida = cola;
+                break;
+            }
+        }
+
+        pthread_mutex_unlock(&mutex_lista_colasMulti);
+
+        if (colaElegida == NULL)
+        {
+            log_error(kernel_log, "CMN: sem_ready activo pero no hay procesos en colas multinivel");
+            return;
+        }
+
+        if (strcmp(colaElegida->algoritmo, "FIFO") == 0)
+        {
+            FIFO_CMN(cpu, colaElegida);
+        }
+        else if (strcmp(colaElegida->algoritmo, "RR") == 0)
+        {
+            RR_CMN(cpu, colaElegida);
+        }
+        else
+        {
+            log_error(kernel_log, "CMN: algoritmo no reconocido: %s", colaElegida->algoritmo);
+        }
+
+        return;
+    }
+
+    t_proceso *procesoEjecutando = NULL;
+
+    pthread_mutex_lock(&mutex_procesos_exec);
+
+    for (int i = 0; i < list_size(procesos_exec); i++)
+    {
+        t_proceso *p = list_get(procesos_exec, i);
+
+        if (p->pid == cpu->procesoEjecutando)
+        {
+            procesoEjecutando = p;
+            break;
+        }
+    }
+
+    pthread_mutex_unlock(&mutex_procesos_exec);
+
+    if (procesoEjecutando == NULL)
+    {
+        return;
+    }
+
+    colas_multiNivel *colaDelProceso = NULL;
+    colas_multiNivel *colaMasPrioritaria = NULL;
 
     pthread_mutex_lock(&mutex_lista_colasMulti);
 
     for (int i = 0; i < list_size(lista_colasMulti); i++)
     {
-        colas_multiNivel *colaExplorada = list_get(lista_colasMulti, i);
+        colas_multiNivel *cola = list_get(lista_colasMulti, i);
 
-        if (!queue_is_empty(colaExplorada->cola))
+        if (cola->prioridad == procesoEjecutando->prioridad)
         {
-            colaElegida = colaExplorada;
+            colaDelProceso = cola;
+        }
+
+        if (cola->prioridad < procesoEjecutando->prioridad &&
+            !queue_is_empty(cola->cola))
+        {
+            colaMasPrioritaria = cola;
             break;
         }
     }
 
     pthread_mutex_unlock(&mutex_lista_colasMulti);
 
-    if (colaElegida == NULL)
+    if (colaMasPrioritaria != NULL)
     {
-        sem_post(&sem_ready);
+        pthread_mutex_lock(&mutex_procesos_exec);
+        list_remove_element(procesos_exec, procesoEjecutando);
+        pthread_mutex_unlock(&mutex_procesos_exec);
+
+        enviar_desalojo_por_prioridad(cpu);
         return;
     }
 
-    if (strcmp(colaElegida->algoritmo, "FIFO") == 0)
+    if (colaDelProceso != NULL &&
+        strcmp(colaDelProceso->algoritmo, "RR") == 0)
     {
-        FIFO_CMN(cpu, colaElegida);
-    }
-    else if (strcmp(colaElegida->algoritmo, "RR") == 0)
-    {
-        RR_CMN(cpu, colaElegida);
-    }
-    else
-    {
-        log_error(kernel_log, "El algoritmo de CMN no es reconocido");
-        sem_post(&sem_ready);
-    }
-}
-/* else
-{
-    pthread_mutex_lock(&mutex_procesos_exec);
-    for (int k = 0; k < list_size(procesos_exec); k++)
-    {
-        t_proceso *procesoExec = list_get(procesos_exec, k);
+        long long tiempo = tiempo_actual_ms() - cpu->tiempo_ejecutando;
 
-        if (procesoExec->pid == cpu->procesoEjecutando)
+        log_warning(kernel_log,
+                    "CMN RR: PID %d tiempo=%lld quantum=%d",
+                    procesoEjecutando->pid,
+                    tiempo,
+                    RR_QUANTUM);
+
+        if (tiempo >= RR_QUANTUM)
         {
-            colas_multiNivel *colaExec = list_get(lista_colasMulti, procesoExec->prioridad);
-            if (strcmp(colaExec->algoritmo, "RR") == 0)
-            {
-                RR_CMN(cpu, colaExec);
-            }
-            pthread_mutex_lock(&mutex_lista_colasMulti);
-            for (int i = 0; i < list_size(lista_colasMulti); i++)
-            {
-                colas_multiNivel *colaExplorada = list_get(lista_colasMulti, i);
+            pthread_mutex_lock(&mutex_procesos_exec);
+            list_remove_element(procesos_exec, procesoEjecutando);
+            pthread_mutex_unlock(&mutex_procesos_exec);
 
-                if (colaExec->prioridad > colaExplorada->prioridad)
-                {
-                    if (!queue_is_empty(colaExplorada->cola))
-                    {
-                        enviar_desalojo_por_prioridad(cpu);
-                        sem_wait(&esperando_respuesta);
-
-                        pthread_mutex_lock(&mutex_procesos_exec);
-                        list_remove_element(procesos_exec, procesoExec);
-                        pthread_mutex_unlock(&mutex_procesos_exec);
-
-                        cpu->esta_ocupada = false;
-                        cpu->procesoEjecutando = -1;
-
-                        if (strcmp(colaExplorada->algoritmo, "FIFO") == 0)
-                        {
-                            FIFO_CMN(cpu, colaExplorada);
-                            break;
-                        }
-                        else if (strcmp(colaExplorada->algoritmo, "RR") == 0)
-                        {
-                            RR_CMN(cpu, colaExplorada);
-                            break;
-                        }
-                        else
-                            log_error(kernel_log, "El argoritmo de la CMN, es no reconocido");
-                    }
-                }
-            }
-            pthread_mutex_unlock(&mutex_lista_colasMulti);
+            enviar_desalojo_fin_quantum(cpu);
+            return;
         }
     }
-    pthread_mutex_unlock(&mutex_procesos_exec);
+
+    return;
 }
-}
-*/
+
 void mandar_proceso_a_cpu(t_proceso *proceso, t_cpu *cpu)
 {
     t_paquete *paquete = crear_paquete(PROCESO);
@@ -203,7 +234,7 @@ void mandar_proceso_a_cpu(t_proceso *proceso, t_cpu *cpu)
 
     log_warning(kernel_log, "proceso con PID: %d se manda a ejecutar", proceso->pid);
 
-    log_info(kernel_log, "envie paquete con pid %d %d", cpu->procesoEjecutando, proceso->pid);
+    log_info(kernel_log, "envie paquete con pid %d", proceso->pid);
 }
 
 void enviar_desalojo_fin_quantum(t_cpu *cpu)
@@ -223,180 +254,66 @@ void enviar_desalojo_por_prioridad(t_cpu *cpu)
     enviar_paquete(paquete, cpu->fd_cpu);
     eliminar_paquete(paquete);
 }
-
 void FIFO_CMN(t_cpu *cpu, colas_multiNivel *cola)
 {
-    if (!cpu->esta_ocupada)
+    pthread_mutex_lock(&cola->mutex);
+
+    if (queue_is_empty(cola->cola))
     {
-        pthread_mutex_lock(&cola->mutex);
-        t_proceso *procesoCMN = queue_pop(cola->cola);
         pthread_mutex_unlock(&cola->mutex);
-
-        pthread_mutex_lock(&mutex_cola_ready);
-        sacar_proceso_por_pid(procesoCMN->pid, cola_ready);
-        pthread_mutex_unlock(&mutex_cola_ready);
-
-        mandar_proceso_a_cpu(procesoCMN, cpu);
-
-        pthread_mutex_lock(&mutex_cola_exec);
-        queue_push(cola_exec, procesoCMN);
-        pthread_mutex_unlock(&mutex_cola_exec);
-
-        pthread_mutex_lock(&mutex_procesos_exec);
-        list_add(procesos_exec, procesoCMN);
-        pthread_mutex_unlock(&mutex_procesos_exec);
+        return;
     }
-    else
-    {
-        bool cambio = true;
-       
-        for (int i = 0; i < list_size(lista_colasMulti); i++)
-        {
-            colas_multiNivel *colaN = list_get(lista_colasMulti, i);
 
-            if (colaN->prioridad < cola->prioridad)
-            {
-                if (!queue_is_empty(colaN->cola))
-                {
-                    enviar_desalojo_por_prioridad(cpu);
-                    sem_wait(&esperando_respuesta);
+    t_proceso *proceso = queue_pop(cola->cola);
 
-                    pthread_mutex_lock(&colaN->mutex);
-                    t_proceso *procesoAEjecutar = queue_pop(colaN->cola);
-                    pthread_mutex_unlock(&colaN->mutex);
+    pthread_mutex_unlock(&cola->mutex);
 
-                    mandar_proceso_a_cpu(procesoAEjecutar, cpu);
+    pthread_mutex_lock(&mutex_cola_ready);
+    sacar_proceso_por_pid(proceso->pid, cola_ready);
+    pthread_mutex_unlock(&mutex_cola_ready);
 
-                    cambio = false;
+    proceso->estado = EXEC;
 
-                    pthread_mutex_lock(&mutex_cola_exec);
-                    queue_push(cola_exec, procesoAEjecutar);
-                    pthread_mutex_unlock(&mutex_cola_exec);
+    pthread_mutex_lock(&mutex_cola_exec);
+    queue_push(cola_exec, proceso);
+    pthread_mutex_unlock(&mutex_cola_exec);
 
-                    pthread_mutex_lock(&mutex_procesos_exec);
-                    list_add(procesos_exec, procesoAEjecutar);
-                    pthread_mutex_unlock(&mutex_procesos_exec);
-                }
-            }
-        }
-       
-        if (cambio)
-        {
-            log_info(kernel_log, "no hubo cambio de cola por en fifo por prioridades");
-            sem_post(&sem_ready);
-        }
-    }
+    pthread_mutex_lock(&mutex_procesos_exec);
+    list_add(procesos_exec, proceso);
+    pthread_mutex_unlock(&mutex_procesos_exec);
+
+    mandar_proceso_a_cpu(proceso, cpu);
 }
 
 void RR_CMN(t_cpu *cpu, colas_multiNivel *cola)
 {
+    pthread_mutex_lock(&cola->mutex);
 
-    if (!cpu->esta_ocupada)
+    if (queue_is_empty(cola->cola))
     {
-        pthread_mutex_lock(&cola->mutex);
-        t_proceso *procesoCMN = queue_pop(cola->cola);
         pthread_mutex_unlock(&cola->mutex);
-
-        pthread_mutex_lock(&mutex_cola_ready);
-        sacar_proceso_por_pid(procesoCMN->pid, cola_ready);
-        pthread_mutex_unlock(&mutex_cola_ready);
-
-        mandar_proceso_a_cpu(procesoCMN, cpu);
-
-        pthread_mutex_lock(&mutex_cola_exec);
-        queue_push(cola_exec, procesoCMN);
-        pthread_mutex_unlock(&mutex_cola_exec);
-
-        cpu->esta_ocupada = true;
-        cpu->procesoEjecutando = procesoCMN->pid;
-
-        pthread_mutex_lock(&mutex_procesos_exec);
-        list_add(procesos_exec, procesoCMN);
-        pthread_mutex_unlock(&mutex_procesos_exec);
+        return;
     }
-    else
-    {
-        bool mandar = true;
-        bool control = true;
-        long long tiempo = tiempo_actual_ms() - cpu->tiempo_ejecutando;
-        if (tiempo >= RR_QUANTUM)
-        {
-            control = false;
-            enviar_desalojo_fin_quantum(cpu);
-            sem_wait(&cpu->espera_FQ);
-        }
 
-        for (int k = 0; k < list_size(lista_colasMulti); k++)
-        {
-            colas_multiNivel *colaNueva = list_get(lista_colasMulti, k);
+    t_proceso *proceso = queue_pop(cola->cola);
 
-            if (cola->prioridad > colaNueva->prioridad)
-            {
-                if (!queue_is_empty(colaNueva->cola))
-                {
-                    if (control)
-                    {
-                        enviar_desalojo_por_prioridad(cpu);
-                        sem_wait(&esperando_respuesta);
-                    }
+    pthread_mutex_unlock(&cola->mutex);
 
-                    pthread_mutex_lock(&colaNueva->mutex);
-                    t_proceso *nuevoproceso = queue_pop(colaNueva->cola);
-                    pthread_mutex_unlock(&colaNueva->mutex);
+    pthread_mutex_lock(&mutex_cola_ready);
+    sacar_proceso_por_pid(proceso->pid, cola_ready);
+    pthread_mutex_unlock(&mutex_cola_ready);
 
-                    mandar_proceso_a_cpu(nuevoproceso, cpu);
-                    mandar = false;
+    proceso->estado = EXEC;
 
-                    pthread_mutex_lock(&mutex_cola_exec);
-                    queue_push(cola_exec, nuevoproceso);
-                    pthread_mutex_unlock(&mutex_cola_exec);
+    pthread_mutex_lock(&mutex_cola_exec);
+    queue_push(cola_exec, proceso);
+    pthread_mutex_unlock(&mutex_cola_exec);
 
-                    pthread_mutex_lock(&mutex_procesos_exec);
-                    list_add(procesos_exec, nuevoproceso);
-                    pthread_mutex_unlock(&mutex_procesos_exec);
+    pthread_mutex_lock(&mutex_procesos_exec);
+    list_add(procesos_exec, proceso);
+    pthread_mutex_unlock(&mutex_procesos_exec);
 
-                    cpu->esta_ocupada = true;
-                    cpu->procesoEjecutando = nuevoproceso->pid;
-                    break;
-                }
-            }
-        }
-        if (mandar)
-        {
-            if (!queue_is_empty(cola->cola))
-            {
-                if (control)
-                {
-                    if (tiempo >= RR_QUANTUM)
-                    {
-                        enviar_desalojo_fin_quantum(cpu);
-                        sem_wait(&cpu->espera_FQ);
-                    }
-                    else
-                    {
-                        sem_post(&sem_ready);
-                        return;
-                    }
-                }
-                pthread_mutex_lock(&cola->mutex);
-                t_proceso *nuevoproceso = queue_pop(cola->cola);
-                pthread_mutex_unlock(&cola->mutex);
-
-                mandar_proceso_a_cpu(nuevoproceso, cpu);
-
-                pthread_mutex_lock(&mutex_cola_exec);
-                queue_push(cola_exec, nuevoproceso);
-                pthread_mutex_unlock(&mutex_cola_exec);
-
-                pthread_mutex_lock(&mutex_procesos_exec);
-                list_add(procesos_exec, nuevoproceso);
-                pthread_mutex_unlock(&mutex_procesos_exec);
-
-                cpu->esta_ocupada = true;
-                cpu->procesoEjecutando = nuevoproceso->pid;
-            }
-        }
-    }
+    mandar_proceso_a_cpu(proceso, cpu);
 }
 
 long long tiempo_actual_ms()
