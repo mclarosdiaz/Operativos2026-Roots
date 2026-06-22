@@ -1831,6 +1831,8 @@ void enviar_stdout_a_io(t_paquete *paquete_memoria, t_io *io)
 
     memcpy(&pid, paquete_memoria->buffer->stream + desplazamiento, sizeof(int));
     desplazamiento += sizeof(int);
+    // salteamos dir_fisica_global que KM manda pero no necesitamos
+    desplazamiento += sizeof(int);
 
     memcpy(&tamanio, paquete_memoria->buffer->stream + desplazamiento, sizeof(int));
     desplazamiento += sizeof(int);
@@ -1840,6 +1842,7 @@ void enviar_stdout_a_io(t_paquete *paquete_memoria, t_io *io)
     t_paquete *paquete_io = crear_paquete(STDOUT);
 
     agregar_a_paquete(paquete_io, &pid, sizeof(int));
+    agregar_a_paquete(paquete_io, &tamanio, sizeof(int));
     agregar_a_paquete(paquete_io, contenido, tamanio);
 
     enviar_paquete(paquete_io, io->fd_io);

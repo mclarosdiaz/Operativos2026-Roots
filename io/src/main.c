@@ -197,9 +197,11 @@ void funcion_stdout(int fd_kernel, t_paquete* paquete){
     int size = *size_ptr;
     free(size_ptr);
 
+    char* contenido = extraer_paquete(paquete, &desplazamiento, size);
     char* mensaje = malloc(size + 1);
-    memcpy(mensaje, extraer_paquete(paquete, &desplazamiento, size), size);
+    memcpy(mensaje, contenido, size);
     mensaje[size] = '\0';
+    free(contenido);
 
     log_info(io_log, "## PID: %d - Inicio de IO", pid);
 

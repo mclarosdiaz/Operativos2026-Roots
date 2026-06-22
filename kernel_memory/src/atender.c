@@ -569,9 +569,10 @@ char* mostrar_lista(char* init, t_list* lista, char*(*elemento_printer)(void*)) 
             agregar_a_paquete(paquete,&pid, sizeof(int));
             agregar_a_paquete(paquete,&dir_fisica_global, sizeof(int));
             agregar_a_paquete(paquete,&tamanio, sizeof(int));
-            agregar_a_paquete(paquete,&datos, tamanio);
+            agregar_a_paquete(paquete,datos, tamanio);
             enviar_paquete(paquete, fd_ks);
             eliminar_paquete(paquete);
+            free(datos);
             break;
         }
         case STDIN_MEM:{
