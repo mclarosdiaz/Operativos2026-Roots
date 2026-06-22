@@ -122,7 +122,7 @@ bool escribir_bloque(int numero_bloque, void* contenido) {
     int max_bloques = SWAP_FILE_SIZE / BLOCK_SIZE;
     if (numero_bloque < 0 || numero_bloque >= max_bloques) {
         log_error(swap_log, "Numero de bloque invalido: %d", numero_bloque);
-        return;
+        return false;
     }
 
     pthread_mutex_lock(&mutex_swap);
