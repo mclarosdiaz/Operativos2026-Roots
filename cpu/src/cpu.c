@@ -921,7 +921,7 @@ void syscall_stdout(char *registroDirLogica, char *registroTam)
         agregar_a_paquete(paquete, &valorReg, sizeof(uint32_t));
     }
     es8bits = true;
-    void *reg2 = obtener_registro(r, registroDirLogica, &es8bits);
+    void *reg2 = obtener_registro(r, registroTam, &es8bits);
     agregar_a_paquete(paquete, &es8bits, sizeof(bool));
     if (es8bits)
     {

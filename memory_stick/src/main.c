@@ -164,11 +164,13 @@ void *atender_kernel_memory()
         {
         case MS_WRITE:
         {
+            log_info(mem_stick_log,"estoy en MS_write");
             procesar_kernel_ms_write(paquete);
             break;
         }
         case MS_READ:
         {
+            log_info(mem_stick_log,"estoy en MS_READ");
             procesar_kernel_ms_read(paquete);
             break;
         }
