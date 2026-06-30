@@ -887,10 +887,10 @@ void leer(int dir_fisica_global, int tamanio, void* buffer_destino){
         
         pedir_read(ms, offset, a_leer);
         t_request* req_ms = buscar_request(ms->ms_puerto);
-        sem_wait(req_ms->sem_fin); 
-        pthread_mutex_lock(req_ms->lock);
+        sem_wait(&req_ms->sem_fin); 
+        pthread_mutex_lock(%req_ms->lock);
         memcpy(buffer_destino, req_ms->buffer, a_leer);
-        pthread_mutex_unlock(req_ms->lock);
+        pthread_mutex_unlock(%req_ms->lock);
 
        
         // avanzar
