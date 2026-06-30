@@ -14,7 +14,10 @@ pthread_mutex_t mutex_lista_ms;
 pthread_mutex_t mutex_memoria_total;
 int MEMORIA_TOTAL;
 int FD_KS;
+void* buffer_lectura;
 
+t_list* requests_en_curso;
+int next_request_id;
 
 //@brief tiene el mutex de la lista de huecos
 int espacio_huecos(){
@@ -235,6 +238,7 @@ void manejar_memory_stick(int fd_ms)
 
     while (1)
     {
+
         t_paquete *paquete_in = recibir_paquete(fd_ms);
 
         if (!paquete_in)
@@ -270,6 +274,12 @@ void manejar_memory_stick(int fd_ms)
 
             notificar_nueva_ms_a_cpus(ms);
 
+            t_request* req = malloc(sizeof(t_request));
+            req->id = puerto_ms;            
+            sem_init(&req->sem_fin,0,0);
+            pthread_mutex_init(&req->lock,NULL);
+            registrar_request(req);
+
             // notificar nueva memoria total a
             t_paquete *paquete = crear_paquete(AMPLIACION_MEMORIA);
 
@@ -285,6 +295,23 @@ void manejar_memory_stick(int fd_ms)
             pthread_mutex_unlock(&mutex_lista_huecos);
 
             break;
+        }
+        case MS_READ:{
+            t_request* req = buscar_request(ms->ms_puerto);
+            int desplazamiento = 0;
+            int leng = *(int *)extraer_paquete(paquete_in, &desplazamiento, sizeof(int));
+            pthread_mutex_lock(&req->lock);
+            if (req->buffer==NULL)
+            {
+                req->buffer = malloc(leng);
+                req->buffer = extraer_paquete(paquete_in, &desplazamiento,leng);
+            }else{
+                free(req->buffer);
+                req->buffer = malloc(leng);
+                req->buffer = extraer_paquete(paquete_in, &desplazamiento,leng);
+            }
+            pthread_mutex_unlock(&req->lock);
+            sem_post(&req->sem_fin);
         }
         default:
             log_warning(mem_logger, "Op desconocida de MS");
@@ -791,18 +818,13 @@ t_ms_cliente* buscar_ms(int dir_fisica_global) {
     }
     return NULL;
 }
-void* pedir_read(t_ms_cliente* ms,int direccion,int tamanio){
+void pedir_read(t_ms_cliente* ms,int direccion,int tamanio){
     t_paquete *paquete = crear_paquete(MS_READ);
     agregar_a_paquete(paquete, &direccion, sizeof(int));
     agregar_a_paquete(paquete, &tamanio, sizeof(int));
     enviar_paquete(paquete, ms->fd_ms);
     eliminar_paquete(paquete);
-    t_paquete *paquete_in = recibir_paquete(ms->fd_ms);
-    int desplazamiento = 0;
-    int leng = *(int *)extraer_paquete(paquete_in, &desplazamiento, sizeof(int));
-    void* data = extraer_paquete(paquete_in, &desplazamiento,leng);
-    eliminar_paquete(paquete_in);
-    return data;
+
 }
 
 int min(int a, int b) {
@@ -816,19 +838,6 @@ void enviar_write(t_ms_cliente* ms,int offset,void* data,int tamanio){
     agregar_a_paquete(paquete, data, tamanio);
     enviar_paquete(paquete, ms->fd_ms);
     eliminar_paquete(paquete);
-
-    t_paquete* respuesta = recibir_paquete(ms->fd_ms);
-    if(respuesta == NULL){
-        log_error(mem_logger, "No se recibio respuesta del SWAP");
-        return;
-    }
-
-    if(respuesta->cod_op == MS_ERROR){
-        log_error(mem_logger, "SWAP reporto error al escribir bloque %d", offset);
-    }
-
-    eliminar_paquete(respuesta);
-
 }
 void mover_datos(int origen, int destino, int tamanio){
     while (tamanio > 0) {
@@ -858,6 +867,7 @@ void mover_datos(int origen, int destino, int tamanio){
 }
 
 void leer(int dir_fisica_global, int tamanio, void* buffer_destino){
+    
     while (tamanio > 0) {
 
 
@@ -872,14 +882,17 @@ void leer(int dir_fisica_global, int tamanio, void* buffer_destino){
 
         int a_leer = min(tamanio, espacio_en_ms);
 
+        
+        
+        
+        pedir_read(ms, offset, a_leer);
+        t_request* req_ms = buscar_request(ms->ms_puerto);
+        sem_wait(req_ms->sem_fin); 
+        pthread_mutex_lock(req_ms->lock);
+        memcpy(buffer_destino, req_ms->buffer, a_leer);
+        pthread_mutex_unlock(req_ms->lock);
 
-        // leer de este MS
-        void* parcial = pedir_read(ms, offset, a_leer);
-
-
-        memcpy(buffer_destino, parcial, a_leer);
-
-
+       
         // avanzar
         dir_fisica_global += a_leer;
         buffer_destino += a_leer;
@@ -912,4 +925,59 @@ void escribir(int dir_fisica_global, int tamanio, void* buffer){
         buffer += a_escribir;
         tamanio -= a_escribir;
     }
+}
+
+int generar_id_request()
+{
+    pthread_mutex_lock(&mutex_id);
+
+    int id = next_request_id;
+    next_request_id++;
+
+    pthread_mutex_unlock(&mutex_id);
+
+    return id;
+}
+void registrar_request(t_request *req)
+{
+    pthread_mutex_lock(&mutex_requests);
+
+    list_add(requests_en_curso, req);
+
+    pthread_mutex_unlock(&mutex_requests);
+}
+t_request *buscar_request(int id)
+{
+    pthread_mutex_lock(&mutex_requests);
+
+    for (int i = 0; i < list_size(requests_en_curso); i++)
+    {
+        t_request *req = list_get(requests_en_curso, i);
+
+        if (req->id == id)
+        {
+            pthread_mutex_unlock(&mutex_requests);
+            return req;
+        }
+    }
+
+    pthread_mutex_unlock(&mutex_requests);
+    return NULL;
+}
+void eliminar_request(int id)
+{
+    pthread_mutex_lock(&mutex_requests);
+
+    for (int i = 0; i < list_size(requests_en_curso); i++)
+    {
+        t_request *req = list_get(requests_en_curso, i);
+
+        if (req->id == id)
+        {
+            list_remove_and_destroy_element(requests_en_curso, i,free);
+            break;
+        }
+    }
+
+    pthread_mutex_unlock(&mutex_requests);
 }

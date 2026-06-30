@@ -25,6 +25,8 @@ typedef struct
     int id;
 } t_ms_cliente;
 
+
+
 //aux 
 void solicitar_compactacion();
 void notificar_mss_a_cpu(int fd_cpu);
@@ -42,8 +44,9 @@ t_ms_cliente* buscar_ms(int dir_fisica_global);
 int min(int a, int b);
 
 
-void* pedir_read(t_ms_cliente* ms,int direccion,int tamanio);
+void pedir_read(t_ms_cliente* ms,int direccion,int tamanio);
 void enviar_write(t_ms_cliente* ms,int offset,void* data,int tamanio);
 
 //es posible que si modifica el origen y destino al ser parte del segmento se modifiquen?????????????????????? nocreo per bueno dejo el cometnradiroisdnf{oafsn a{ẃrqgrjgfbañerjgbreg nagnjoeajrgjbrejbkerakbhg}}
 void mover_datos(int origen, int destino, int tamanio);
+
