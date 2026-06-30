@@ -2,7 +2,7 @@
 
 t_list* lista_procesos_memoria;
 t_list* lista_huecos;
-
+pthread_mutex_t mutex_requests;
 void inicializar_logs(){
     mem_logger = log_create("mem.log", "Memory_LOG", 1, LOG_LEVEL_INFO);
     logex = log_create("logex.log", "LOGEX", 1, LOG_LEVEL_INFO);
@@ -42,8 +42,9 @@ void inicializar_kernel_memory(char* confg_path){
     lista_huecos = list_create();
     requests_en_curso = list_create();
 
-    next_request_id = 0;
     MEMORIA_TOTAL = 0;
+    pthread_mutex_init(&mutex_requests, NULL);
+
     pthread_mutex_init(&mutex_memoria_total, NULL);
 
     pthread_mutex_init(&mutex_lista_ms, NULL);

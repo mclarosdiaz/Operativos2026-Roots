@@ -198,7 +198,9 @@ void funcion_stdout(int fd_kernel, t_paquete* paquete){
     int size = *size_ptr;
     free(size_ptr);
 
-    char* contenido = extraer_paquete(paquete, &desplazamiento, size);
+    void* contenido = extraer_paquete(paquete, &desplazamiento, size);
+    log_info(io_log, "## llego este contendio  %s",contenido);
+
     char* mensaje = malloc(size + 1);
     memcpy(mensaje, contenido, size);
     mensaje[size] = '\0';

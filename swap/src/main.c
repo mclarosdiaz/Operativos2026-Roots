@@ -34,8 +34,8 @@ int main(int argc, char* argv[]) {
     enviar_paquete(paquete,fd_memoria);
     eliminar_paquete(paquete);
     log_info(swap_log,"## Conectado a Kernel Memory");
-
-    t_paquete* paquete_info = crear_paquete(MEMORY_STICK_DATA);
+    abort();
+    t_paquete* paquete_info = crear_paquete(MEMORY_STICK_DATA); //swap data
     agregar_a_paquete(paquete_info, &BLOCK_SIZE, sizeof(int));
     agregar_a_paquete(paquete_info, &SWAP_FILE_SIZE, sizeof(int));
     enviar_paquete(paquete_info, fd_memoria);

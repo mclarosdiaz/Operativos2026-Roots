@@ -399,15 +399,15 @@ void procesar_kernel_ms_read(t_paquete *paquete)
     t_paquete *respuesta =
         crear_paquete(MS_READ);
 
-    agregar_a_paquete(
-        respuesta,
-        datos,
-        size);
+    agregar_a_paquete(respuesta,&size,sizeof(int));
+    agregar_a_paquete(respuesta,datos,size);
 
     enviar_paquete(
         respuesta,
         fd_kernel_memory);
 
     eliminar_paquete(respuesta);
+
+    log_info(mem_stick_log,"envie paquete MSREAD");
     free(datos);
 }

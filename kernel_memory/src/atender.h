@@ -11,6 +11,24 @@ typedef struct
 
 typedef struct
 {
+    int numero_bloque;
+    t_segmento* segmento;
+} t_bloques_swap;
+t_list* lista_bloques;//list[t_bloques_swap]
+//guardar_segmento(t_segmento)
+/*lo saca de la lista del proceso 
+y le guarda el puntero en el tbloq 
+despues los intercambia sin hacer free al segmento
+*/
+
+typedef struct
+{
+    int fd_cliente;
+    op_code tipo;
+} t_cliente_args;
+
+typedef struct
+{
     int fd_cpu;
     
 } t_cpu_cliente;
@@ -25,8 +43,12 @@ typedef struct
     int id;
 } t_ms_cliente;
 
-
-
+typedef struct {
+    int id;
+    void* buffer;
+    sem_t sem_fin;
+    pthread_mutex_t lock;
+} t_request;
 //aux 
 void solicitar_compactacion();
 void notificar_mss_a_cpu(int fd_cpu);
@@ -50,3 +72,7 @@ void enviar_write(t_ms_cliente* ms,int offset,void* data,int tamanio);
 //es posible que si modifica el origen y destino al ser parte del segmento se modifiquen?????????????????????? nocreo per bueno dejo el cometnradiroisdnf{oafsn a{ẃrqgrjgfbañerjgbreg nagnjoeajrgjbrejbkerakbhg}}
 void mover_datos(int origen, int destino, int tamanio);
 
+
+void registrar_request(t_request *req);
+t_request *buscar_request(int id);
+void eliminar_request(int id);

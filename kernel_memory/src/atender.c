@@ -17,7 +17,6 @@ int FD_KS;
 void* buffer_lectura;
 
 t_list* requests_en_curso;
-int next_request_id;
 
 //@brief tiene el mutex de la lista de huecos
 int espacio_huecos(){
@@ -297,21 +296,27 @@ void manejar_memory_stick(int fd_ms)
             break;
         }
         case MS_READ:{
+            log_info(mem_logger,"llego un MSREAD");
+
             t_request* req = buscar_request(ms->ms_puerto);
             int desplazamiento = 0;
-            int leng = *(int *)extraer_paquete(paquete_in, &desplazamiento, sizeof(int));
+            int leng = *(int *)extraer_paquete(paquete_in, &desplazamiento, sizeof(int));            
+            void *data = extraer_paquete(paquete_in, &desplazamiento, leng);
+
+
             pthread_mutex_lock(&req->lock);
+
             if (req->buffer==NULL)
             {
                 req->buffer = malloc(leng);
-                req->buffer = extraer_paquete(paquete_in, &desplazamiento,leng);
+                memcpy(req->buffer, data,leng);
             }else{
-                free(req->buffer);
                 req->buffer = malloc(leng);
-                req->buffer = extraer_paquete(paquete_in, &desplazamiento,leng);
+                memcpy(req->buffer, data,leng);
             }
             pthread_mutex_unlock(&req->lock);
             sem_post(&req->sem_fin);
+            log_info(mem_logger,"postee sem READ");
         }
         default:
             log_warning(mem_logger, "Op desconocida de MS");
@@ -585,7 +590,7 @@ char* mostrar_lista(char* init, t_list* lista, char*(*elemento_printer)(void*)) 
             int tamanio = *(int *)extraer_paquete(paquete_in, &desplazamiento, sizeof(int));
             int dir_fisica_global = *(int *)extraer_paquete(paquete_in,&desplazamiento,sizeof(int));
             int pid = *(int *)extraer_paquete(paquete_in, &desplazamiento, sizeof(int));
-            log_info(mem_logger, "##Leyendo de %d proceso %d",dir_fisica_global,pid);
+            log_info(mem_logger, "##Leyendo tam: %d desde %d del proceso %d",tamanio,dir_fisica_global,pid);
             
             char* datos = malloc(tamanio);
             leer(dir_fisica_global,tamanio,datos);
@@ -594,8 +599,8 @@ char* mostrar_lista(char* init, t_list* lista, char*(*elemento_printer)(void*)) 
 
             t_paquete* paquete = crear_paquete(STDOUT_MEM);
             agregar_a_paquete(paquete,&pid, sizeof(int));
-            agregar_a_paquete(paquete,&dir_fisica_global, sizeof(int));
             agregar_a_paquete(paquete,&tamanio, sizeof(int));
+            agregar_a_paquete(paquete,&dir_fisica_global, sizeof(int));
             agregar_a_paquete(paquete,&datos, tamanio);
             enviar_paquete(paquete, fd_ks);
             eliminar_paquete(paquete);
@@ -840,7 +845,7 @@ void enviar_write(t_ms_cliente* ms,int offset,void* data,int tamanio){
     eliminar_paquete(paquete);
 }
 void mover_datos(int origen, int destino, int tamanio){
-    while (tamanio > 0) {
+    /* while (tamanio > 0) {
         t_ms_cliente* ms_origen = buscar_ms(origen);
         t_ms_cliente* ms_destino = buscar_ms(destino);
 
@@ -863,7 +868,7 @@ void mover_datos(int origen, int destino, int tamanio){
         origen += tam_copiar;
         destino += tam_copiar;
         tamanio -= tam_copiar;
-    }
+    } */
 }
 
 void leer(int dir_fisica_global, int tamanio, void* buffer_destino){
@@ -884,13 +889,19 @@ void leer(int dir_fisica_global, int tamanio, void* buffer_destino){
 
         
         
+        log_info(mem_logger,"pedi MSREAD");
         
         pedir_read(ms, offset, a_leer);
+        
         t_request* req_ms = buscar_request(ms->ms_puerto);
         sem_wait(&req_ms->sem_fin); 
-        pthread_mutex_lock(%req_ms->lock);
+        log_info(mem_logger,"pase sem request");
+
+        pthread_mutex_lock(&req_ms->lock);
         memcpy(buffer_destino, req_ms->buffer, a_leer);
-        pthread_mutex_unlock(%req_ms->lock);
+        pthread_mutex_unlock(&req_ms->lock);
+
+        log_info(mem_logger,"llego sempost read request$$");
 
        
         // avanzar
@@ -927,17 +938,7 @@ void escribir(int dir_fisica_global, int tamanio, void* buffer){
     }
 }
 
-int generar_id_request()
-{
-    pthread_mutex_lock(&mutex_id);
 
-    int id = next_request_id;
-    next_request_id++;
-
-    pthread_mutex_unlock(&mutex_id);
-
-    return id;
-}
 void registrar_request(t_request *req)
 {
     pthread_mutex_lock(&mutex_requests);

@@ -32,14 +32,8 @@ extern pthread_mutex_t mutex_lista_huecos;
 extern pthread_mutex_t mutex_lista_cpus;
 extern pthread_mutex_t mutex_lista_ms; 
 
-typedef struct {
-    int id;
-    void* buffer;
-    sem_t sem_fin;
-    pthread_mutex_t lock;
-} t_request;
+
 
 extern t_list* requests_en_curso;
-extern pthread_mutex_t mutex_id;
+
 extern pthread_mutex_t mutex_requests;
-extern int next_request_id;
