@@ -134,7 +134,14 @@ void* atender_kernel(void* arg){
 t_tipo convertir_char_a_tipo (char* tipo){
     if(strcmp(tipo,"SLEEP")== 0) return IO_SLEEP;
     if(strcmp(tipo,"STDIN")== 0) return IO_STDIN;
-    if(strcmp(tipo,"STDOUT")== 0) return IO_STDOUT;
+    if(strcmp(tipo,"STDOUT") == 0) 
+    {
+        log_info(io_log,"soy stdout");
+        return IO_STDOUT;}
+        else{
+            log_info(io_log,"no soy stdout");
+        }
+
     return -1;
 }
 
@@ -193,10 +200,12 @@ void funcion_stdout(int fd_kernel, t_paquete* paquete){
     int* pid_ptr = extraer_paquete(paquete, &desplazamiento, sizeof(int));
     int pid = *pid_ptr;
     free(pid_ptr);
+    log_info(io_log,"pid es %d",pid);
 
     int* size_ptr = extraer_paquete(paquete, &desplazamiento, sizeof(int));
     int size = *size_ptr;
     free(size_ptr);
+    log_info(io_log,"llego este size %d",size);
 
     void* contenido = extraer_paquete(paquete, &desplazamiento, size);
     log_info(io_log, "## llego este contendio  %s",contenido);

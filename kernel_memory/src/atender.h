@@ -15,8 +15,8 @@ typedef struct
     int pid;
     t_segmento* segmento;
 } t_bloque_swap;
-t_list* lista_bloques;//list[t_bloque_swap]
-t_list* lista_procesos_suspendidos;//list[t_proceso]
+//t_list* lista_bloques;//list[t_bloque_swap]
+//t_list* lista_procesos_suspendidos;//list[t_proceso]
 
 //guardar_segmento(t_segmento)
 /*lo saca de la lista del proceso 
@@ -84,11 +84,7 @@ void desuspender_proceso(int pid){
 */
 
 
-typedef struct
-{
-    int fd_cliente;
-    op_code tipo;
-} t_cliente_args;
+
 
 typedef struct
 {

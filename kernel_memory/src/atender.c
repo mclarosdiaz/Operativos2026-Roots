@@ -600,9 +600,10 @@ char* mostrar_lista(char* init, t_list* lista, char*(*elemento_printer)(void*)) 
             t_paquete* paquete = crear_paquete(STDOUT_MEM);
             agregar_a_paquete(paquete,&pid, sizeof(int));
             agregar_a_paquete(paquete,&tamanio, sizeof(int));
-            agregar_a_paquete(paquete,&dir_fisica_global, sizeof(int));
-            agregar_a_paquete(paquete,&datos, tamanio);
+            //agregar_a_paquete(paquete,&dir_fisica_global, sizeof(int));
+            agregar_a_paquete(paquete,datos, tamanio);
             enviar_paquete(paquete, fd_ks);
+            log_info(mem_logger,"envie paquete de STDOUT_MEM");
             eliminar_paquete(paquete);
             break;
         }

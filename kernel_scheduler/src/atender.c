@@ -1303,32 +1303,38 @@ void *atender_memory(void *arg)
         }
         case STDOUT_MEM:
         {
+            log_warning(kernel_log,"me llego STDOUT MEM");
             int desplazamiento4 = 0;
             int tamanio4 = 0;
             int dir_fisica;
             int pid = 0;
 
             deserializar_stdout(paquete, &desplazamiento4, &pid, &tamanio4, &dir_fisica);
-
+            log_warning(kernel_log,"deserialice");
             t_pedido *pedido1 = malloc(sizeof(t_pedido));
             pedido1->pid = pid;
             pedido1->tamanio = tamanio4;
             pedido1->dir_log = -1; // en realidad es fisica no se para que necesi9ta la direccion de nuevo
-
+            log_warning(kernel_log,"antes del mutex");
             pthread_mutex_lock(&mutex_lista_io);
+            log_warning(kernel_log,"despues del mutex");
             for (int i = 0; i < list_size(ios_conectadas); i++)
             {
                 t_io *io = list_get(ios_conectadas, i);
                 if (io->tipo == 3)
                 {
+                    log_warning(kernel_log,"if de tipo 3");
                     pthread_mutex_lock(&mutex_lista_proceso);
                     for (int j = 0; j < list_size(lista_procesos); j++)
                     {
+                        log_warning(kernel_log,"dentro del for de lista de procesos");
                         t_proceso *procesoBloquear = list_get(lista_procesos, j);
                         if (procesoBloquear->pid == pedido1->pid)
                         {
+                            log_warning(kernel_log,"en el if de pids== a pid");
                             if (io->libre)
                             {
+                                log_warning(kernel_log,"io libre");
                                 pthread_mutex_lock(&mutex_cola_exec);
                                 sacar_proceso_por_pid(procesoBloquear->pid, cola_exec);
                                 pthread_mutex_unlock(&mutex_cola_exec);
@@ -1348,6 +1354,7 @@ void *atender_memory(void *arg)
                             }
                             else
                             {
+                                log_warning(kernel_log,"no esta libre la io???");
                                 pthread_mutex_lock(&mutex_cola_exec);
                                 sacar_proceso_por_pid(procesoBloquear->pid, cola_exec);
                                 pthread_mutex_unlock(&mutex_cola_exec);
@@ -1365,6 +1372,7 @@ void *atender_memory(void *arg)
                         pthread_mutex_unlock(&mutex_lista_proceso);
                     }
                 }
+                log_warning(kernel_log,"pase el if");
             }
             pthread_mutex_unlock(&mutex_lista_io);
             break;
@@ -1831,11 +1839,13 @@ void enviar_stdout_a_io(t_paquete *paquete_memoria, t_io *io)
 
     memcpy(&pid, paquete_memoria->buffer->stream + desplazamiento, sizeof(int));
     desplazamiento += sizeof(int);
+    
     // salteamos dir_fisica_global que KM manda pero no necesitamos
-    desplazamiento += sizeof(int);
+    //desplazamiento += sizeof(int);
 
     memcpy(&tamanio, paquete_memoria->buffer->stream + desplazamiento, sizeof(int));
     desplazamiento += sizeof(int);
+    log_info(kernel_log,"tamanio es %d",tamanio);
 
     void *contenido = paquete_memoria->buffer->stream + desplazamiento;
 
@@ -1843,6 +1853,7 @@ void enviar_stdout_a_io(t_paquete *paquete_memoria, t_io *io)
 
     agregar_a_paquete(paquete_io, &pid, sizeof(int));
     agregar_a_paquete(paquete_io, &tamanio, sizeof(int));
+    log_info(kernel_log,"el contenido es %s",contenido);
     agregar_a_paquete(paquete_io, contenido, tamanio);
 
     enviar_paquete(paquete_io, io->fd_io);
