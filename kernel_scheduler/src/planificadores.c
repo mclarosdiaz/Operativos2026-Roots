@@ -55,6 +55,7 @@ void plani_corto()
 
 void plani_medio()
 {
+ chequeo_suspension();
 }
 
 void planificar_largo()
@@ -92,4 +93,49 @@ void enviar_proceso_a_memoria(t_proceso *proceso)
     enviar_paquete(paquete,fd_memoria);
     eliminar_paquete(paquete);
     log_info(kernel_log,"Envie paquete NUEVO a memoria");
+}
+
+
+void chequeo_suspension()
+{
+    while (1)
+    {
+        usleep(100 * 1000);
+
+        long long ahora = tiempo_actual_pb();
+
+        pthread_mutex_lock(&mutex_cola_block);
+
+        int tamanio = queue_size(cola_block);
+
+        for (int i = 0; i < tamanio; i++)
+        {
+            t_proceso *proceso = list_get(cola_block->elements, i);
+
+            long long tiempo_bloqueado = ahora - proceso->tiempo_block;
+
+            if (tiempo_bloqueado >= SUSPENSION_TIMEOUT)
+            {
+                sacar_proceso_por_pid(cola_block, proceso);
+
+                pthread_mutex_unlock(&mutex_cola_block);
+
+                proceso->estado = SUSP_BLOCK;
+
+                pthread_mutex_lock(&mutex_cola_suspBlock);
+                queue_push(cola_suspBlock, proceso);
+                pthread_mutex_unlock(&mutex_cola_suspBlock);
+
+                aviso_mem_suspension(proceso->pid, fd_memoria);
+
+                pthread_mutex_lock(&mutex_cola_block);
+
+                tamanio = queue_size(cola_block);
+                i = -1;
+            }
+        }
+        pthread_mutex_unlock(&mutex_cola_block);
+    }
+
+    return NULL;
 }

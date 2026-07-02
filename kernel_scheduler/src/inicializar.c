@@ -67,6 +67,8 @@ void inicializar_kernel(char *confg_path)
     pthread_mutex_init(&mutex_cola_new, NULL);
     pthread_mutex_init(&mutex_cola_exec, NULL);
     pthread_mutex_init(&mutex_pedidos, NULL);
+    pthread_mutex_init(&mutex_cola_suspReady, NULL);
+    pthread_mutex_init(&mutex_cola_suspBlock, NULL);
 
     cpus_conectadas = list_create();
     ios_conectadas = list_create();

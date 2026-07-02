@@ -12,6 +12,7 @@ void planificar_largo();
 void planificar_corto();
 void planificar_medio();
 void enviar_proceso_a_memoria(t_proceso*);
+void chequeo_suspension();
 
 
 #endif

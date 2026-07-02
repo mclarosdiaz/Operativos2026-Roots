@@ -52,6 +52,7 @@ typedef struct{
     char* path_archivo;
     int prioridad;
     t_estado estado;
+    long long tiempo_block;
 }t_proceso;
 
 typedef struct {
@@ -97,5 +98,7 @@ void enviar_stdout_a_io(t_paquete*, t_io*);
 void enviar_sigo_a_cpu(t_cpu* conexion);
 void push_ordenado_por_prioridad(t_queue*, t_proceso*);
 bool existe_proceso_en_cola(t_queue* , int );
-
+void aviso_mem_desuspension(int , int );
+void aviso_mem_suspension(int , int );
+long long tiempo_actual_pb();
 #endif

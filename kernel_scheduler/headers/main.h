@@ -15,6 +15,8 @@ extern t_queue* cola_new;
 extern t_queue* cola_ready;
 extern t_queue* cola_exec;
 extern t_queue* cola_block;
+extern t_queue* cola_suspBlock;
+extern t_queue* cola_suspReady;
 
 extern int fd_server;
 extern int fd_memoria;
@@ -53,6 +55,8 @@ extern pthread_mutex_t mutex_cola_exec;
 extern pthread_mutex_t mutex_lista_colasMulti;
 extern pthread_mutex_t mutex_procesos_exec;
 extern pthread_mutex_t mutex_pedidos;
+extern pthread_mutex_t mutex_cola_suspReady;
+extern pthread_mutex_t mutex_cola_suspBlock;
 
 //extern sem_t sem_espacio_mem;
 extern sem_t sem_new;
