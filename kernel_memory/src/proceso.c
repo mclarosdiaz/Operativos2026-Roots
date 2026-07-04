@@ -37,6 +37,20 @@ t_proceso *buscar_proceso(t_list *lista_proc, int id_proc)
     }
     return NULL;
 }
+
+bool proceso_esta_memoria(t_list* lista_proc, int id_proc)
+{
+    for (int i = 0; i < list_size(lista_proc); i++)
+    {
+        t_proceso *e = list_get(lista_proc, i);
+        if (e->PID == id_proc)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
 t_registrosProcesos *crear_registroProceso()
 {
     t_registrosProcesos *regx = malloc(sizeof(t_registrosProcesos));

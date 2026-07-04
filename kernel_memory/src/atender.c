@@ -546,8 +546,8 @@ char* mostrar_lista(char* init, t_list* lista, char*(*elemento_printer)(void*)) 
             {
                 if (hay_espacio_total(tamanio))
                 {
-                    pthread_mutex_unlock(&mutex_lista_huecos);
-                    //solicitar_compactacion();
+                    //pthread_mutex_unlock(&mutex_lista_huecos);
+                    solicitar_compactacion();
                     log_warning(mem_logger, "Segunda asignacion Segmento para p:%d",pid);
                     log_info(mem_logger,"%s",mostrar_lista("Huecos: ",lista_huecos,mostrar_hueco));
                     pthread_mutex_lock(&mutex_lista_huecos);  
@@ -573,12 +573,11 @@ char* mostrar_lista(char* init, t_list* lista, char*(*elemento_printer)(void*)) 
                     break;
                 }
             }
+            t_segmento *segmento = crear_segmento(hueco->inicio, tamanio);
+
             pthread_mutex_lock(&mutex_lista_huecos);
             ajustar_hueco(hueco, tamanio);
             pthread_mutex_unlock(&mutex_lista_huecos);
-
-
-            t_segmento *segmento = crear_segmento(hueco->inicio, tamanio);
 
             t_proceso *p = buscar_proceso(lista_procesos_memoria, pid);
             add_segmento_a(p, segmento,idSegmento);
@@ -846,7 +845,7 @@ void enviar_write(t_ms_cliente* ms,int offset,void* data,int tamanio){
     eliminar_paquete(paquete);
 }
 void mover_datos(int origen, int destino, int tamanio){
-    /* while (tamanio > 0) {
+    while (tamanio > 0) {
         t_ms_cliente* ms_origen = buscar_ms(origen);
         t_ms_cliente* ms_destino = buscar_ms(destino);
 
@@ -860,16 +859,29 @@ void mover_datos(int origen, int destino, int tamanio){
 
 
         int tam_copiar = min(tamanio, min(espacio_origen, espacio_destino));
+        
+        log_info(mem_logger,"pedi MSREAD en la movida de datos");
+        
+        pedir_read(ms_origen, dir_origen, tam_copiar);
+        
+        void* buffer =malloc(tam_copiar);
+        t_request* req_ms = buscar_request(ms_origen->ms_puerto);
+        sem_wait(&req_ms->sem_fin); 
+        log_info(mem_logger,"pase sem request");
 
+        pthread_mutex_lock(&req_ms->lock);
+        memcpy(buffer, req_ms->buffer, tam_copiar);
+        pthread_mutex_unlock(&req_ms->lock);
 
-        void* buffer = pedir_read(ms_origen, dir_origen, tam_copiar);
+        log_info(mem_logger,"llego sempost read request$$");
+
         enviar_write(ms_destino, dir_destino, buffer, tam_copiar);
 
 
         origen += tam_copiar;
         destino += tam_copiar;
         tamanio -= tam_copiar;
-    } */
+    }
 }
 
 void leer(int dir_fisica_global, int tamanio, void* buffer_destino){

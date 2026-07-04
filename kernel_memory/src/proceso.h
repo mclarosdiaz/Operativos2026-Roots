@@ -21,3 +21,5 @@ void add_segmento_a(t_proceso *proceso, t_segmento *segmento, int numero_segment
 void libera_segmento(int pid, int id_seg,t_list* lista_proc);
 //@brief busca en la lista el proceso segun el pid 
 t_proceso* buscar_proceso(t_list* lista_proc, int id_proc);
+//@brief lista_proc => lista de procesos en memoria
+bool proceso_esta_memoria(t_list* lista_proc, int id_proc);
