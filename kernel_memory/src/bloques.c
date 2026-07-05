@@ -9,21 +9,3 @@ t_bloque_swap* crear_bloque_swap(int pid, int numero_bloque, t_segmento* segment
     return bloque;
 }
 
-void liberar_bloques_swap(int pid,t_list* lista_bloques){
-    mutex_lock(&mutex_lista_bloques);
-    for (int i = 0; i < list_size(lista_bloques); ++i)
-    {
-        t_bloque_swap* bloque = list_get(lista_bloques,i);
-        if(bloque->pid == pid){
-            list_remove(lista_bloques,bloque);
-            free(bloque);
-            i--;
-        }
-    }
-    for (int i = 0; i < list_size(lista_bloques); ++i)
-    {
-        t_bloque_swap* bloque = list_get(lista_bloques,i);
-        bloque->numero_bloque = i;
-    }
-    mutex_unlock(&mutex_lista_bloques);
-}

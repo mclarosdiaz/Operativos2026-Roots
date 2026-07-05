@@ -35,7 +35,7 @@ int main(int argc, char* argv[]) {
     eliminar_paquete(paquete);
     log_info(swap_log,"## Conectado a Kernel Memory");
     abort();
-    t_paquete* paquete_info = crear_paquete(MEMORY_STICK_DATA); //swap data
+    t_paquete* paquete_info = crear_paquete(SWAP_DATA); //swap data
     agregar_a_paquete(paquete_info, &BLOCK_SIZE, sizeof(int));
     agregar_a_paquete(paquete_info, &SWAP_FILE_SIZE, sizeof(int));
     enviar_paquete(paquete_info, fd_memoria);
@@ -212,7 +212,7 @@ void* atender_memoria(void* arg){
         int cod_op = paquete->cod_op;
 
         switch (cod_op) {
-            case MS_WRITE: {
+            case SWAPW: {
                 int desplazamiento = 0;
 
                 int* num_bloque_ptr = extraer_paquete(paquete, &desplazamiento, sizeof(int));
@@ -237,7 +237,7 @@ void* atender_memoria(void* arg){
 
                 t_paquete* respuesta;
                 if(ok){
-                    respuesta = crear_paquete(MS_OK);
+                    respuesta = crear_paquete(SWAPW);
                 }else{
                     respuesta = crear_paquete(MS_ERROR);
                 }
@@ -248,7 +248,7 @@ void* atender_memoria(void* arg){
 
                 break;
             }
-            case MS_READ: {
+            case SWAPR: {
                 int desplazamiento = 0;
 
                 int* num_bloque_ptr = extraer_paquete(paquete, &desplazamiento, sizeof(int));
@@ -263,7 +263,7 @@ void* atender_memoria(void* arg){
                     continue;
                 }
 
-                t_paquete* respuesta = crear_paquete(MS_READ);
+                t_paquete* respuesta = crear_paquete(SWAPR);
                 agregar_a_paquete(respuesta, &BLOCK_SIZE, sizeof(int));
                 agregar_a_paquete(respuesta, datos, BLOCK_SIZE);
                 enviar_paquete(respuesta, fd_memoria);

@@ -41,6 +41,8 @@ void inicializar_kernel_memory(char* confg_path){
     lista_procesos_memoria = list_create();
     lista_huecos = list_create();
     requests_en_curso = list_create();
+    lista_bloques = list_create();
+    lista_procesos_suspendidos  = list_create();
 
     MEMORIA_TOTAL = 0;
     pthread_mutex_init(&mutex_requests, NULL);
@@ -51,6 +53,8 @@ void inicializar_kernel_memory(char* confg_path){
     pthread_mutex_init(&mutex_lista_cpus, NULL);
     pthread_mutex_init(&mutex_lista_huecos, NULL);
     pthread_mutex_init(&mutex_lista_procesos_memoria, NULL);
+    pthread_mutex_init(&mutex_lista_procesos_suspendidos, NULL);
+
 
     log_info(mem_logger,"KERNEL MEMORY ON");
 }

@@ -78,7 +78,11 @@ typedef enum
     MS_WRITE,
     CONTEXTO,
     CPU_NUEVA_MS,
-    TAM_MAX_SEG
+    TAM_MAX_SEG,
+    SWAPW,
+    SWAPR,
+    SWAP_DATA
+
 }op_code;
 
 typedef struct{

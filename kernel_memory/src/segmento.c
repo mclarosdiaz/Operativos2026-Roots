@@ -69,6 +69,12 @@ t_segmento* buscar_segmento(t_list* tabla_proc, int id_seg){
 
 }
 
+void realloc_segmento(t_segmento* segmento, int inicio){
+    
+    segmento->base = inicio;
+    segmento->limite = inicio + segmento->tamanio - 1;
+}
+
 void ajustar_hueco(t_hueco* hueco, int tamanio){
     hueco->inicio += tamanio;
     hueco->tamanio -= tamanio;

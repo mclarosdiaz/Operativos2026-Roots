@@ -5,11 +5,13 @@
 
 t_list *lista_memory_stick;
 t_list *lista_cpus;
-
+int BLOCK_SIZE;
+int SWAP_SIZE;
 pthread_mutex_t mutex_lista_procesos_memoria;
 pthread_mutex_t mutex_lista_huecos;
 pthread_mutex_t mutex_lista_cpus;
 pthread_mutex_t mutex_lista_ms;
+pthread_mutex_t mutex_lista_bloques;
 
 pthread_mutex_t mutex_memoria_total;
 int MEMORIA_TOTAL;
@@ -311,6 +313,7 @@ void manejar_memory_stick(int fd_ms)
                 req->buffer = malloc(leng);
                 memcpy(req->buffer, data,leng);
             }else{
+                free(req->buffer);
                 req->buffer = malloc(leng);
                 memcpy(req->buffer, data,leng);
             }
@@ -658,9 +661,14 @@ char* mostrar_lista(char* init, t_list* lista, char*(*elemento_printer)(void*)) 
 
 void manejar_SWAP(int fd_swp)
 {
-    int FD_SWAP = fd_swp;
+    FD_SWAP = fd_swp;
     log_info(mem_logger, "SWAP conectada fd=%d", FD_SWAP);
 
+    t_request* req = malloc(sizeof(t_request));
+    req->id = FD_SWAP;            
+    sem_init(&req->sem_fin,0,0);
+    pthread_mutex_init(&req->lock,NULL);
+    registrar_request(req);
     while (1)
     {
         t_paquete *paquete_in = recibir_paquete(FD_SWAP);
@@ -673,9 +681,47 @@ void manejar_SWAP(int fd_swp)
 
         switch (paquete_in->cod_op)
         {
-        case MEMORY_STICK_DATA:
+        case SWAP_DATA:
         {
+            int desplazamiento = 0;
+            BLOCK_SIZE=*(int *)extraer_paquete(paquete_in, &desplazamiento, sizeof(int));
+            SWAP_SIZE=*(int *)extraer_paquete(paquete_in, &desplazamiento, sizeof(int));
+            log_info(mem_logger,"RECIBI DATA SWAP TBLOQ = %d , TSWAP=%d",BLOCK_SIZE,SWAP_SIZE);
+            break;
+        }
+        case SWAPW:
+        {
+            log_info(mem_logger,"ESCRITURA EN SWAP EXITOSA");
+            break;
+        }
+        case SWAPR:
+        {
+            t_request* req = buscar_request(FD_SWAP);
+            int desplazamiento = 0;
+            int leng = *(int *)extraer_paquete(paquete_in, &desplazamiento, sizeof(int));            
+            void *data = extraer_paquete(paquete_in, &desplazamiento, leng);
 
+
+            pthread_mutex_lock(&req->lock);
+
+            if (req->buffer==NULL)
+            {
+                req->buffer = malloc(leng);
+                memcpy(req->buffer, data,leng);
+            }else{
+                free(req->buffer);
+                req->buffer = malloc(leng);
+                memcpy(req->buffer, data,leng);
+            }
+            pthread_mutex_unlock(&req->lock);
+            sem_post(&req->sem_fin);
+            log_info(mem_logger,"postee sem SREAD");
+            break;
+        }
+        case MS_ERROR:
+        {
+            log_error(mem_logger,"ERROR EN EXRITURA SEAP");
+            //TODO ABORT??
             break;
         }
         default:
@@ -700,13 +746,13 @@ void *atender_clientes(void *arg)
     {
     case CPU:
     {
-        // TODO
+        
         manejar_CPU(fd_cliente);
         break;
     }
     case MEMORY_STICK:
     {
-        // TODO
+        
         manejar_memory_stick(fd_cliente);
         break;
     }
@@ -994,4 +1040,173 @@ void eliminar_request(int id)
     }
 
     pthread_mutex_unlock(&mutex_requests);
+}
+
+
+void enviar_swap(int tamanio, void* buffer){
+    int a = 1 ;
+    t_paquete* paquete = crear_paquete(SWAPW);
+    agregar_a_paquete(paquete,&tamanio,sizeof(int));
+    agregar_a_paquete(paquete,buffer, tamanio);
+    enviar_paquete(paquete, FD_SWAP);
+    eliminar_paquete(paquete);
+}
+void leer_swap(int nbloque, void* buffer){
+    t_paquete* paquete = crear_paquete(SWAPR);
+    agregar_a_paquete(paquete,&nbloque, sizeof(int));
+    enviar_paquete(paquete, FD_SWAP);
+    eliminar_paquete(paquete);
+    log_info(mem_logger,"pedi a swap un bloque %d",nbloque);
+    
+    t_request* req_swap = buscar_request(FD_SWAP);
+    sem_wait(&req_swap->sem_fin); 
+    log_info(mem_logger,"pase sem request");
+    //TODO
+    //flag si hubo error ???
+
+    pthread_mutex_lock(&req_swap->lock);
+    memcpy(buffer, req_swap->buffer, a_leer);
+    pthread_mutex_unlock(&req_swap->lock);
+
+    log_info(mem_logger,"llego sempost read request$$");
+
+}
+void desuspender_proceso(int pid){
+    pthread_mutex_lock(&mutex_lista_procesos_memoria);
+    pthread_mutex_lock(&mutex_lista_procesos_suspendidos);
+    t_proceso* proc = buscar_proceso(lista_procesos_suspendidos, pid);
+    
+    // checkear si hay espacio total para todos los segmentos del proceso,
+    int tam_proceso =0;
+    for (int i = 0; i < list_size(proc->tabla_segmento); i++)
+    {
+        t_segmento* seg = (t_segmento*)list_get(proc->tabla_segmento, i);
+        tam_proceso+=seg->tamanio;
+    }
+    if (!hay_espacio_total(tam_proceso)){
+        abort();
+        //  TODO error a quien le corresponde llegar????? O FALLA ?? ?
+        return; 
+    }
+    
+    list_remove(lista_procesos_suspendidos,proc);
+    list_add(lista_procesos_memoria, proc);
+
+    for (int i = 0; i < list_size(proc->tabla_segmento); i++)
+    {
+        t_segmento* seg = (t_segmento*)list_get(proc->tabla_segmento, i);
+        t_bloque_swap* bloque = buscar_bloque_swap(lista_bloques, pid, seg->numero_segmento);
+        desuspender_segmento(seg, bloque->nbloque);
+    }
+    pthread_mutex_unlock(&mutex_lista_procesos_memoria);
+    pthread_mutex_unlock(&mutex_lista_procesos_suspendidos);
+    
+    liberar_bloques_swap(pid, lista_bloques);
+}
+void desuspender_segmento(t_segmento* seg,int nbloque){
+    pthread_mutex_lock(&mutex_lista_huecos);
+    t_hueco *hueco = buscar_hueco(seg->tamanio);
+    pthread_mutex_unlock(&mutex_lista_huecos);
+              
+    if (!hueco)
+    {
+        if (hay_espacio_total(seg->tamanio))
+        {
+            //pthread_mutex_unlock(&mutex_lista_huecos);
+            solicitar_compactacion();
+            log_warning(mem_logger, "Segunda asignacion Segmento para p:%d",pid);
+            log_info(mem_logger,"%s",mostrar_lista("Huecos: ",lista_huecos,mostrar_hueco));
+            pthread_mutex_lock(&mutex_lista_huecos);  
+            hueco = buscar_hueco(seg->tamanio);
+            pthread_mutex_unlock(&mutex_lista_huecos);
+            
+            if (!hueco){
+                abort(); //TODO??????????????????????????????????
+                // t_paquete* paquete = crear_paquete(ERROR_SEGMENTO);
+                // int a = 1;
+                // agregar_a_paquete(paquete,&a, sizeof(int));
+                // enviar_paquete(paquete, fd_ks);
+                // eliminar_paquete(paquete);
+            }
+        }
+        else
+        {
+            int a = 1 ;
+            t_paquete* paquete = crear_paquete(ERROR_SEGMENTO);
+            agregar_a_paquete(paquete,&a, sizeof(int));
+            enviar_paquete(paquete, FD_KS);
+            eliminar_paquete(paquete);
+            //abort();  TODO
+        }
+    }
+    realloc_segmento(seg,hueco->inicio);
+
+    pthread_mutex_lock(&mutex_lista_huecos);
+    ajustar_hueco(hueco, seg->tamanio);
+    pthread_mutex_unlock(&mutex_lista_huecos);
+
+    void* buffer = malloc(seg->tamanio);
+    leer_swap(nbloque,buffer);
+    escribir(seg->base, seg->tamanio, buffer);
+    free(buffer);
+
+}
+
+void suspender_proceso(int pid){
+    pthread_mutex_lock(&mutex_lista_procesos_memoria);
+    pthread_mutex_lock(&mutex_lista_procesos_suspendidos);
+    t_proceso* proc = buscar_proceso(lista_procesos_memoria, pid);
+    list_remove(lista_procesos_memoria,proc);
+    list_add(lista_procesos_suspendidos, proc);
+    
+    for (int i = 0; i < list_size(proc->tabla_segmento); i++)
+    {
+        t_segmento* seg = (t_segmento*)list_get(proc->tabla_segmento,i);
+        suspender_segmento(seg);
+        t_bloque_swap* bloque = crear_bloque_swap(pid,list_size(lista_bloques), seg);
+        list_add(lista_bloques, bloque);
+    }
+    mergear_huecos();
+    pthread_mutex_unlock(&mutex_lista_procesos_memoria);
+    pthread_mutex_unlock(&mutex_lista_procesos_suspendidos);
+    
+}
+void suspender_segmento(t_segmento* seg)
+{
+    pthread_mutex_lock(&mutex_lista_huecos);
+    t_hueco *nuevo = crear_hueco(seg->base, seg->tamanio);
+    list_add(lista_huecos, nuevo);
+    pthread_mutex_unlock(&mutex_lista_huecos);
+    void* buffer = malloc(seg->tamanio);
+    leer(seg->base, seg->tamanio, buffer);
+    //TODO hay que dividir en bloques ???????
+    /* if (seg->tamanio > BLOCK_SIZE){
+        for(int i = 0;i<ceil(seg->tamanio/BLOCK_SIZE);++i){
+            enviar_swap(BLOCK_SIZE, buffer);
+            buffer+=BLOCK_SIZE
+        }
+        free(buffer);    
+    }
+    */
+    enviar_swap(seg->tamanio, buffer);
+    free(buffer);
+}
+void liberar_bloques_swap(int pid,t_list* lista_bloques){
+    pthread_mutex_lock(&mutex_lista_bloques);
+    for (int i = 0; i < list_size(lista_bloques); ++i)
+    {
+        t_bloque_swap* bloque = list_get(lista_bloques,i);
+        if(bloque->pid == pid){
+            list_remove(lista_bloques,bloque);
+            free(bloque);
+            i--;
+        }
+    }
+    for (int i = 0; i < list_size(lista_bloques); ++i)
+    {
+        //hay que modificar el swap?
+        //t_bloque_swap* bloque = list_get(lista_bloques,i);
+        //bloque->numero_bloque = i;
+    }
+    pthread_mutex_unlock(&mutex_lista_bloques);
 }
