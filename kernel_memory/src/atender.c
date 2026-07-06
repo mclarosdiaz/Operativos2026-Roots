@@ -34,8 +34,9 @@ int espacio_huecos(){
 
 bool hay_espacio_total(int tamanio_segmento)
 {
-    log_info(mem_logger,"el espacio de hueco es %d y el tam de segmento es %d",espacio_huecos(),tamanio_segmento);
-    return (espacio_huecos() - tamanio_segmento) >= 0;
+    int total_huecos = espacio_huecos();
+    log_warning(mem_logger,"el espacio de hueco es %d y el tam total requerido es %d",total_huecos,tamanio_segmento);
+    return (total_huecos - tamanio_segmento) >= 0;
 }
 
 void notificar_mss_a_cpu(int fd_cpu)
@@ -152,6 +153,7 @@ void manejar_CPU(int fd_cpu)
                 int pid = *(int *)extraer_paquete(paquete_in, &des, sizeof(int));
                 int pc = *(int *)extraer_paquete(paquete_in, &des, sizeof(int));
                 char *aux_buff = devolver_instruccion(pid, pc);
+                usleep(INSTRUCTION_DELAY);
 
                 t_paquete *paquete = crear_paquete(INSTRUCCION);
                 int longtud = strlen(aux_buff)+1;
@@ -352,36 +354,20 @@ void solicitar_compactacion()
 {
     log_info(mem_logger, "## Inicio de compactacion");
 
-    //--------------------------------------------------------
-    // 1) AVISAR KS
-    //--------------------------------------------------------
-    // t_paquete* paquete = crear_paquete(INICIAR_COMPACTACION);
-    // enviar_paquete(paquete, FD_KS);
-    // eliminar_paquete(paquete);
-    //--------------------------------------------------------
-    // 2) ESPERAR OK DEL KS
-    //--------------------------------------------------------
-    // t_paquete* respuesta = recibir_paquete(FD_KS);
-    // if (!respuesta || respuesta->cod_op != COMPACTACION_OK)
-    // {
-    //     log_error(mem_logger, "Error esperando OK compactacion");
+    int a = 1;
+    t_paquete* paquete = crear_paquete(INICIAR_COMPACTACION);
+    agregar_a_paquete(paquete,&a, sizeof(int));
+    enviar_paquete(paquete, FD_KS);
+    eliminar_paquete(paquete);
 
-    //     if (respuesta)
-    //         eliminar_paquete(respuesta);
+    // 2) ESPERAR OK DEL KS ???
+    // case COMPACTACION_OK: {sem_post(&sem_compactacion);break;} //en el atender del KS
+    // sem_wait(&sem_compactacion);
 
-    //     return;
-    // }
-    // eliminar_paquete(respuesta);
-    //--------------------------------------------------------
     // 3) LOCKS
-    //--------------------------------------------------------
-    // pthread_mutex_lock(&mutex_lista_procesos_memoria);
-    // pthread_mutex_lock(&mutex_lista_huecos);
-    // pthread_mutex_lock(&mutex_lista_ms);
-
-    //--------------------------------------------------------
-    // 4) LISTA AUXILIAR DE SEGMENTOS
-    //--------------------------------------------------------
+    pthread_mutex_lock(&mutex_lista_procesos_memoria);
+    pthread_mutex_lock(&mutex_lista_huecos);
+    pthread_mutex_lock(&mutex_lista_ms);
 
     t_list* lista_segmentos = list_create();
 
@@ -403,16 +389,10 @@ void solicitar_compactacion()
         }
     }
 
-    //--------------------------------------------------------
-    // 5) ORDENAR POR BASE
-    //--------------------------------------------------------
-
-
+    // ORDENAR LISTA POR BASE
     list_sort(lista_segmentos, ordenar_por_base);
 
-    //--------------------------------------------------------
-    // 6) COMPACTAR
-    //--------------------------------------------------------
+    // COMPACTAR
 
     int proxima_base_libre = 0;
 
@@ -441,7 +421,7 @@ void solicitar_compactacion()
         proxima_base_libre += seg->tamanio;
     }
 
-    // 7) RECONSTRUIR HUECOS
+    // RECONSTRUIR HUECOS
 
     list_clean_and_destroy_elements(lista_huecos,free);
 
@@ -452,18 +432,13 @@ void solicitar_compactacion()
         add_nuevo_hueco(proxima_base_libre,espacio_libre);
     }
 
+    usleep(COMPACTION_DELAY);
+    // 9) UNLOCKS
+    pthread_mutex_unlock(&mutex_lista_ms);
+    pthread_mutex_unlock(&mutex_lista_huecos);
+    pthread_mutex_unlock(&mutex_lista_procesos_memoria);
     //--------------------------------------------------------
-    // 8) DELAY
-    //--------------------------------------------------------
-    // usleep((*COMPACTION_DELAY) * 1000);
-    // //--------------------------------------------------------
-    // // 9) UNLOCKS
-    // //--------------------------------------------------------
-    // pthread_mutex_unlock(&mutex_lista_ms);
-    // pthread_mutex_unlock(&mutex_lista_huecos);
-    // pthread_mutex_unlock(&mutex_lista_procesos_memoria);
-    //--------------------------------------------------------
-    // 10) AVISAR FIN
+    // 10) AVISAR FIN ???
     //--------------------------------------------------------
     // t_paquete* fin = crear_paquete(FIN_COMPACTACION);
     // enviar_paquete(fin, FD_KS);
@@ -499,7 +474,20 @@ char* mostrar_lista(char* init, t_list* lista, char*(*elemento_printer)(void*)) 
     }
     return result;
 }
- void manejar_kernel_scheduler(int fd_ks)
+bool hay_espacio_para_unswap(int pid){
+    // checkear si hay espacio total para todos los segmentos del proceso suspendido
+    pthread_mutex_lock(&mutex_lista_procesos_suspendidos);
+    int tam_proceso =0;
+    t_proceso* proc = buscar_proceso(lista_procesos_suspendidos, pid);
+    for (int i = 0; i < list_size(proc->tabla_segmento); i++)
+    {
+        t_segmento* seg = (t_segmento*)list_get(proc->tabla_segmento, i);
+        tam_proceso+=seg->tamanio;
+    }
+    pthread_mutex_unlock(&mutex_lista_procesos_suspendidos);
+    return hay_espacio_total(tam_proceso);   
+}
+void manejar_kernel_scheduler(int fd_ks)
 {
     FD_KS = fd_ks;
     log_info(mem_logger, "KS conectada fd=%d", FD_KS);
@@ -620,6 +608,20 @@ char* mostrar_lista(char* init, t_list* lista, char*(*elemento_printer)(void*)) 
           
 
             log_info(mem_logger, "##finalizo proceso %d",pid);
+            break;
+        }
+        case MEM_DISPONIBLE:
+        {
+            int desplazamiento = 0;
+            int pid = *(int *)extraer_paquete(paquete_in,&desplazamiento,sizeof(int));
+            log_info(mem_logger, "##Recibi MEMORIA DISPONIBLE");
+            
+            int result = hay_espacio_para_unswap(pid) ? 0 : 1;
+            t_paquete* paquete = crear_paquete(MEM_DISPONIBLE);
+            agregar_a_paquete(paquete,&pid, sizeof(int));
+            agregar_a_paquete(paquete,&result, sizeof(int));
+            enviar_paquete(paquete, fd_ks);
+            eliminar_paquete(paquete);
             break;
         }
         case MEM_ALLOC:
@@ -1102,24 +1104,13 @@ void leer_swap(int nbloque, void* buffer){
     log_info(mem_logger,"llego sempost read request$$");
 
 }
+
+
 void desuspender_proceso(int pid){
     pthread_mutex_lock(&mutex_lista_procesos_memoria);
     pthread_mutex_lock(&mutex_lista_procesos_suspendidos);
     t_proceso* proc = buscar_proceso(lista_procesos_suspendidos, pid);
-    
-    // checkear si hay espacio total para todos los segmentos del proceso,
-    int tam_proceso =0;
-    for (int i = 0; i < list_size(proc->tabla_segmento); i++)
-    {
-        t_segmento* seg = (t_segmento*)list_get(proc->tabla_segmento, i);
-        tam_proceso+=seg->tamanio;
-    }
-    if (!hay_espacio_total(tam_proceso)){
-        abort();
-        //  TODO error a quien le corresponde llegar????? O FALLA ?? ?
-        return; 
-    }
-    
+          
     if(!list_remove_element(lista_procesos_suspendidos,proc)) log_error(mem_logger,"PROCESO NO ESTABA EN LISTA DE SUSPENDIDOS");
     list_add(lista_procesos_memoria, proc);
 
@@ -1259,12 +1250,12 @@ void liberar_bloques_swap(int pid,t_list* lista_bloques){
             i--;
         }
     }
-    for (int i = 0; i < list_size(lista_bloques); ++i)
-    {
-        //TODO()
-        //hay que modificar el swap?
-        //t_bloque_swap* bloque = list_get(lista_bloques,i);
-        //bloque->numero_bloque = i;
-    }
+    // for (int i = 0; i < list_size(lista_bloques); ++i)
+    // {
+    //     //TODO()
+    //     //hay que modificar el swap?
+    //     //t_bloque_swap* bloque = list_get(lista_bloques,i);
+    //     //bloque->numero_bloque = i;
+    // }
     pthread_mutex_unlock(&mutex_lista_bloques);
 }
