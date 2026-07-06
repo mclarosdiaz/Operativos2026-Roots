@@ -533,61 +533,32 @@ char* mostrar_lista(char* init, t_list* lista, char*(*elemento_printer)(void*)) 
             free(proc_path);
             break;
         }
-        case MEM_ALLOC:
+        case SUSPENSION:
         {
             int desplazamiento = 0;
-            int idSegmento = *(int *)extraer_paquete(paquete_in,&desplazamiento,sizeof(int));
-            int tamanio = *(int *)extraer_paquete(paquete_in, &desplazamiento, sizeof(int));
             int pid = *(int *)extraer_paquete(paquete_in, &desplazamiento, sizeof(int));
+            log_warning(mem_logger, "INICIO SUSPENDO PROCESO %d",pid);
+
+            suspender_proceso(pid);
+
+            t_paquete* paquete = crear_paquete(SUSPENSION);
+            agregar_a_paquete(paquete,&pid, sizeof(int));
+            enviar_paquete(paquete, fd_ks);
+            log_info(mem_logger,"envie paquete de SUSPENSION");
+            break;
+        }
+        case DESUSPENSION:
+        {
+            int desplazamiento = 0;
+            int pid = *(int *)extraer_paquete(paquete_in, &desplazamiento, sizeof(int));
+            log_warning(mem_logger, "INICIO desSUSPENDO PROCESO %d",pid);
+
+            desuspender_proceso(pid);
             
-            //mutex hueco ?
-            pthread_mutex_lock(&mutex_lista_huecos);
-            t_hueco *hueco = buscar_hueco(tamanio);
-            pthread_mutex_unlock(&mutex_lista_huecos);
-
-            log_warning(mem_logger, "ME LLEGO NUEVO Segmento para p:%d",pid);
-                        
-            if (!hueco)
-            {
-                if (hay_espacio_total(tamanio))
-                {
-                    //pthread_mutex_unlock(&mutex_lista_huecos);
-                    solicitar_compactacion();
-                    log_warning(mem_logger, "Segunda asignacion Segmento para p:%d",pid);
-                    log_info(mem_logger,"%s",mostrar_lista("Huecos: ",lista_huecos,mostrar_hueco));
-                    pthread_mutex_lock(&mutex_lista_huecos);  
-                    hueco = buscar_hueco(tamanio);
-                    pthread_mutex_unlock(&mutex_lista_huecos);
-                    
-                    if (!hueco){
-                        t_paquete* paquete = crear_paquete(ERROR_SEGMENTO);
-                        int a = 1;
-                        agregar_a_paquete(paquete,&a, sizeof(int));
-                        enviar_paquete(paquete, fd_ks);
-                        eliminar_paquete(paquete);
-                        break;
-                    }
-                }
-                else
-                {
-                    int a = 1 ;
-                    t_paquete* paquete = crear_paquete(ERROR_SEGMENTO);
-                    agregar_a_paquete(paquete,&a, sizeof(int));
-                    enviar_paquete(paquete, fd_ks);
-                    eliminar_paquete(paquete);
-                    break;
-                }
-            }
-            log_info(mem_logger,"Hueco elegido %s",mostrar_hueco(hueco));
-            t_segmento *segmento = crear_segmento(hueco->inicio, tamanio);
-
-            pthread_mutex_lock(&mutex_lista_huecos);
-            ajustar_hueco(hueco, tamanio);
-            pthread_mutex_unlock(&mutex_lista_huecos);
-
-            t_proceso *p = buscar_proceso(lista_procesos_memoria, pid);
-            add_segmento_a(p, segmento,idSegmento);
-
+            t_paquete* paquete = crear_paquete(DESUSPENSION);
+            agregar_a_paquete(paquete,&pid, sizeof(int));
+            enviar_paquete(paquete, fd_ks);
+            log_info(mem_logger,"envie paquete de desSUSPENDO");
             break;
         }
         case STDOUT_MEM:{
@@ -649,6 +620,63 @@ char* mostrar_lista(char* init, t_list* lista, char*(*elemento_printer)(void*)) 
           
 
             log_info(mem_logger, "##finalizo proceso %d",pid);
+            break;
+        }
+        case MEM_ALLOC:
+        {
+            int desplazamiento = 0;
+            int idSegmento = *(int *)extraer_paquete(paquete_in,&desplazamiento,sizeof(int));
+            int tamanio = *(int *)extraer_paquete(paquete_in, &desplazamiento, sizeof(int));
+            int pid = *(int *)extraer_paquete(paquete_in, &desplazamiento, sizeof(int));
+            
+            //mutex hueco ?
+            pthread_mutex_lock(&mutex_lista_huecos);
+            t_hueco *hueco = buscar_hueco(tamanio);
+            pthread_mutex_unlock(&mutex_lista_huecos);
+
+            log_warning(mem_logger, "ME LLEGO NUEVO Segmento para p:%d",pid);
+                        
+            if (!hueco)
+            {
+                if (hay_espacio_total(tamanio))
+                {
+                    //pthread_mutex_unlock(&mutex_lista_huecos);
+                    solicitar_compactacion();
+                    log_warning(mem_logger, "Segunda asignacion Segmento para p:%d",pid);
+                    log_info(mem_logger,"%s",mostrar_lista("Huecos: ",lista_huecos,mostrar_hueco));
+                    pthread_mutex_lock(&mutex_lista_huecos);  
+                    hueco = buscar_hueco(tamanio);
+                    pthread_mutex_unlock(&mutex_lista_huecos);
+                    
+                    if (!hueco){
+                        t_paquete* paquete = crear_paquete(ERROR_SEGMENTO);
+                        int a = 1;
+                        agregar_a_paquete(paquete,&a, sizeof(int));
+                        enviar_paquete(paquete, fd_ks);
+                        eliminar_paquete(paquete);
+                        break;
+                    }
+                }
+                else
+                {
+                    int a = 1 ;
+                    t_paquete* paquete = crear_paquete(ERROR_SEGMENTO);
+                    agregar_a_paquete(paquete,&a, sizeof(int));
+                    enviar_paquete(paquete, fd_ks);
+                    eliminar_paquete(paquete);
+                    break;
+                }
+            }
+            log_info(mem_logger,"Hueco elegido %s",mostrar_hueco(hueco));
+            t_segmento *segmento = crear_segmento(hueco->inicio, tamanio);
+
+            pthread_mutex_lock(&mutex_lista_huecos);
+            ajustar_hueco(hueco, tamanio);
+            pthread_mutex_unlock(&mutex_lista_huecos);
+
+            t_proceso *p = buscar_proceso(lista_procesos_memoria, pid);
+            add_segmento_a(p, segmento,idSegmento);
+
             break;
         }
         default:
