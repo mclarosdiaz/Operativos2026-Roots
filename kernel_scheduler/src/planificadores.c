@@ -41,6 +41,7 @@ void plani_largo()
 
 void plani_corto()
 {
+    if(!compactacion){
     for (int i = 0; i < list_size(cpus_conectadas); i++)
     {
         t_cpu *cpu = list_get(cpus_conectadas, i);
@@ -50,6 +51,7 @@ void plani_corto()
             RR(cpu);
         if(strcmp(PLANIFICATION_ALGORITHM, "CMN")==0) 
             CMN(cpu);
+    }
     }
 }
 

@@ -1,6 +1,8 @@
 #include "../headers/atender.h"
 #include <sys/time.h>
 
+bool compactacion;
+
 pthread_mutex_t mutex_lista_cpu;
 pthread_mutex_t mutex_lista_io;
 pthread_mutex_t mutex_lista_proceso;
@@ -627,6 +629,7 @@ void *atender_cpu(void *arg)
                                     pthread_mutex_lock(&mutex_cola_suspReady);
                                     queue_push(cola_suspReady, chequeo);
                                     pthread_mutex_unlock(&mutex_cola_suspReady);
+                                    chequeo->tiempo_suspReady = tiempo_actual_pb();
                                     log_info(kernel_log, "proceso %d: esta en suspReady", chequeo->pid);
                                     chequeo->estado = SUSP_RAEDY;
                                     aviso_mem_desuspension(chequeo->pid, fd_memoria); // esta funcion manda pid a memoria para que sepa que se desuspendio un proceso
@@ -820,8 +823,11 @@ void *atender_cpu(void *arg)
                         }
                     }
 
-                    conexion->esta_ocupada = false;
                     sem_post(&sem_ready);
+
+                    conexion->esta_ocupada = false;
+
+                    recorrer_cola_susReady(cola_suspReady);
                 }
             }
             break;
@@ -840,6 +846,7 @@ void *atender_cpu(void *arg)
             proceso->path_archivo = path;
             proceso->estado = NEW;
             proceso->tiempo_block = 0;
+            proceso->tiempo_suspReady = 0;
 
             pthread_mutex_lock(&mutex_lista_proceso);
             list_add(lista_procesos, proceso);
@@ -989,7 +996,7 @@ void *atender_cpu(void *arg)
             break;
         }
         }
-        eliminar_paquete(paquete); // esto hay q ponerlo en cada uno
+        eliminar_paquete(paquete);
     }
 }
 
@@ -1052,6 +1059,7 @@ void *atender_io(void *arg)
                         pthread_mutex_lock(&mutex_cola_suspReady);
                         queue_push(cola_suspReady, chequeo);
                         pthread_mutex_unlock(&mutex_cola_suspReady);
+                        chequeo->tiempo_suspReady = tiempo_actual_pb();
                         log_info(kernel_log, "proceso %d: esta en suspReady", chequeo->pid);
                         chequeo->estado = SUSP_RAEDY;
                         aviso_mem_desuspension(chequeo->pid, fd_memoria);
@@ -1133,6 +1141,7 @@ void *atender_io(void *arg)
                         pthread_mutex_lock(&mutex_cola_suspReady);
                         queue_push(cola_suspReady, chequeo);
                         pthread_mutex_unlock(&mutex_cola_suspReady);
+                        chequeo->tiempo_suspReady = tiempo_actual_pb();
                         log_info(kernel_log, "proceso %d: esta en suspReady", chequeo->pid);
                         chequeo->estado = SUSP_RAEDY;
                         aviso_mem_desuspension(chequeo->pid, fd_memoria);
@@ -1209,6 +1218,7 @@ void *atender_io(void *arg)
                         pthread_mutex_lock(&mutex_cola_suspReady);
                         queue_push(cola_suspReady, chequeo);
                         pthread_mutex_unlock(&mutex_cola_suspReady);
+                        chequeo->tiempo_suspReady = tiempo_actual_pb();
                         log_info(kernel_log, "proceso %d: esta en suspReady", chequeo->pid);
                         chequeo->estado = SUSP_RAEDY;
                         aviso_mem_desuspension(chequeo->pid, fd_memoria);
@@ -1352,6 +1362,7 @@ void *atender_memory(void *arg)
                             pthread_mutex_lock(&mutex_cola_suspReady);
                             queue_push(cola_suspReady, chequeo);
                             pthread_mutex_unlock(&mutex_cola_suspReady);
+                            chequeo->tiempo_suspReady = tiempo_actual_pb();
                             log_info(kernel_log, "proceso %d: esta en suspReady", chequeo->pid);
                             chequeo->estado = SUSP_RAEDY;
                             aviso_mem_desuspension(chequeo->pid, fd_memoria);
@@ -1376,6 +1387,20 @@ void *atender_memory(void *arg)
             int des = 0;
             int tamanio = *(int *)extraer_paquete(paquete, &des, sizeof(int));
             log_info(kernel_log, "Se amplio la memoria %d", tamanio);
+            recorrer_cola_susReady(cola_suspReady);
+            break;
+        }
+        case INICIAR_COMPACTACION:
+        {
+            compactacion = true;
+            t_paquete *paquete = crear_paquete(INICIAR_COMPACTACION);
+            enviar_desalojo_total(paquete, cpus_conectadas);
+            recorrer_cola_susReady(cola_suspReady);
+            break;
+        }
+        case FIN_COMPACTACION:
+        {
+            compactacion = false;
             break;
         }
         case STDOUT_MEM:
@@ -1484,14 +1509,45 @@ void *atender_memory(void *arg)
             }
             break;
         }
+        case MEM_DISPONIBLE:
+        {
+            int pid = deserializar_int(paquete);
+            int resultado = deserializar_int(paquete);
+            if (resultado)
+            {
+                for (int i = 0; i < list_size(lista_procesos); i++)
+                {
+                    t_proceso *proceso = list_get(lista_procesos, i);
+                    if (proceso->pid == pid)
+                    {
+                        pthread_mutex_lock(&mutex_cola_suspReady);
+                        sacar_proceso_por_pid(pid, cola_suspReady);
+                        pthread_mutex_unlock(&mutex_cola_suspReady);
+
+                        pthread_mutex_lock(&cola_ready);
+                        queue_push(cola_ready, proceso);
+                        pthread_mutex_unlock(&cola_ready);
+
+                        proceso->estado = READY;
+                        sem_post(&sem_ready);
+                        recorrer_cola_susReady(cola_suspReady);
+                    }
+                }
+            }
+            else
+            {
+                log_info(kernel_log, "No hay espacio en memoria para desuspender proceso %d, pid");
+            }
+            break;
+        }
         default:
         {
             log_error(kernel_log, "RECIBI ALGO DESCONOCIDO DE MEMORY");
-            break;
-            eliminar_paquete(paquete); // esto va en cada uno
             // return;
+            break;
         }
         }
+        eliminar_paquete(paquete);
     }
 }
 
@@ -1627,6 +1683,24 @@ void enviar_desalojo_total(t_paquete *paquete, t_list *lista_cpus)
         agregar_a_paquete(paquete, &aviso, sizeof(int));
         enviar_paquete(paquete, cpu->fd_cpu);
         eliminar_paquete(paquete);
+        usleep(10000);
+        for (int j = 0; j < list_size(lista_procesos); j++)
+        {
+            t_proceso *procesoN = list_get(lista_procesos, j);
+            if (cpu->procesoEjecutando == procesoN->pid)
+            {
+                pthread_mutex_lock(&mutex_cola_exec);
+                sacar_proceso_por_pid(procesoN->pid, cola_exec);
+                pthread_mutex_unlock(&mutex_cola_exec);
+
+                pthread_mutex_lock(&mutex_cola_ready);
+                queue_push(cola_ready, procesoN);
+                pthread_mutex_unlock(&mutex_cola_ready);
+
+                cpu->esta_ocupada = false;
+                sem_post(&sem_ready);
+            }
+        }
     }
     return;
 }
@@ -2033,4 +2107,60 @@ void aviso_mem_suspension(int pid, int fd)
     agregar_a_paquete(paquete, pid, sizeof(int));
     enviar_paquete(paquete, fd);
     eliminar_paquete(paquete);
+}
+
+void consultar_por_memoria(int pid, int fd)
+{
+    t_paquete *paquete = crear_paquete(MEM_DISPONIBLE);
+    agregar_a_paquete(paquete, &pid, sizeof(int));
+    enviar_paquete(paquete, fd);
+    eliminar_paquete(paquete);
+    log_info(kernel_log, "envie paquete consultando memoria para pid %d", pid);
+}
+
+void recorrer_cola_susReady(t_queue *cola)
+{
+    if (queue_is_empty(cola))
+    {
+        log_info(kernel_log, "no hay ningun proceso en cola SUSPENDIO_READY");
+        return;
+    }
+
+    t_proceso *procesoElegido = NULL;
+    int indiceElegido = -1;
+
+    int tamanio = queue_size(cola);
+
+    pthread_mutex_lock(&mutex_cola_suspReady);
+    for (int i = 0; i < tamanio; i++)
+    {
+        t_proceso *procesoActual = list_get(cola->elements, i);
+
+        if (procesoElegido == NULL)
+        {
+            procesoElegido = procesoActual;
+            indiceElegido = i;
+        }
+        else
+        {
+            bool tieneMayorPrioridad = procesoActual->prioridad < procesoElegido->prioridad;
+
+            bool mismaPrioridadYMasTiempoSuspendido =
+                procesoActual->prioridad == procesoElegido->prioridad &&
+                procesoActual->tiempo_suspReady > procesoElegido->tiempo_suspReady;
+
+            if (tieneMayorPrioridad || mismaPrioridadYMasTiempoSuspendido)
+            {
+                procesoElegido = procesoActual;
+                indiceElegido = i;
+            }
+        }
+    }
+    pthread_mutex_unlock(&mutex_cola_suspReady);
+
+    if (indiceElegido != -1)
+    {
+        consultar_por_memoria(procesoElegido->pid, fd_memoria);
+    }
+    return;
 }

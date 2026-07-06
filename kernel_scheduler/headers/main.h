@@ -24,6 +24,8 @@ extern int memoria_disponible;
 extern int prioridad;
 extern int prioridadVieja;
 
+extern bool compactacion;
+
 extern char* archivo_config; 
 //extern char* archivo_procesoInicial;
 extern char* config;

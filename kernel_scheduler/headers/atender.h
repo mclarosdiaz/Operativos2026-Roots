@@ -53,6 +53,7 @@ typedef struct{
     int prioridad;
     t_estado estado;
     long long tiempo_block;
+    long long tiempo_suspReady;
 }t_proceso;
 
 typedef struct {
@@ -101,4 +102,6 @@ bool existe_proceso_en_cola(t_queue* , int );
 void aviso_mem_desuspension(int , int );
 void aviso_mem_suspension(int , int );
 long long tiempo_actual_pb();
+void consultar_por_memoria(int pid, int fd);
+void recorrer_cola_susReady(t_queue *cola);
 #endif
