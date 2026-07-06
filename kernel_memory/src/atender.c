@@ -1,6 +1,5 @@
 #include "atender.h"
-#include <commons/collections/list.h>
-#include <commons/log.h>
+
 #include <stdlib.h>
 
 t_list *lista_memory_stick;
@@ -11,11 +10,11 @@ pthread_mutex_t mutex_lista_procesos_memoria;
 pthread_mutex_t mutex_lista_huecos;
 pthread_mutex_t mutex_lista_cpus;
 pthread_mutex_t mutex_lista_ms;
-pthread_mutex_t mutex_lista_bloques;
 
 pthread_mutex_t mutex_memoria_total;
 int MEMORIA_TOTAL;
 int FD_KS;
+int FD_SWAP;
 void* buffer_lectura;
 
 t_list* requests_en_curso;
@@ -474,6 +473,9 @@ void solicitar_compactacion()
     list_destroy(lista_segmentos);
 }
 char* mostrar_hueco(void* elem) {
+    if(elem == NULL){
+        return "Hueco Null WTF";
+    }
     t_hueco* hueco = (t_hueco*)elem;
     char* result = malloc(100); 
     if (result) {
@@ -576,6 +578,7 @@ char* mostrar_lista(char* init, t_list* lista, char*(*elemento_printer)(void*)) 
                     break;
                 }
             }
+            log_info(mem_logger,"Hueco elegido %s",mostrar_hueco(hueco));
             t_segmento *segmento = crear_segmento(hueco->inicio, tamanio);
 
             pthread_mutex_lock(&mutex_lista_huecos);
@@ -1065,7 +1068,7 @@ void leer_swap(int nbloque, void* buffer){
     //flag si hubo error ???
 
     pthread_mutex_lock(&req_swap->lock);
-    memcpy(buffer, req_swap->buffer, a_leer);
+    memcpy(buffer, req_swap->buffer, BLOCK_SIZE);
     pthread_mutex_unlock(&req_swap->lock);
 
     log_info(mem_logger,"llego sempost read request$$");
@@ -1089,13 +1092,13 @@ void desuspender_proceso(int pid){
         return; 
     }
     
-    list_remove(lista_procesos_suspendidos,proc);
+    if(!list_remove_element(lista_procesos_suspendidos,proc)) log_error(mem_logger,"PROCESO NO ESTABA EN LISTA DE SUSPENDIDOS");
     list_add(lista_procesos_memoria, proc);
 
     for (int i = 0; i < list_size(proc->tabla_segmento); i++)
     {
         t_segmento* seg = (t_segmento*)list_get(proc->tabla_segmento, i);
-        t_bloque_swap* bloque = buscar_bloque_swap(lista_bloques, pid, seg->numero_segmento);
+        t_bloque_swap* bloque = buscar_bloque_swap( pid, seg->numero_segmento,lista_bloques,mutex_lista_bloques);
         desuspender_segmento(seg, bloque->nbloque);
     }
     pthread_mutex_unlock(&mutex_lista_procesos_memoria);
@@ -1103,6 +1106,31 @@ void desuspender_proceso(int pid){
     
     liberar_bloques_swap(pid, lista_bloques);
 }
+
+t_bloque_swap* crear_bloque_swap(int pid, int numero_bloque, t_segmento* segmento){
+    t_bloque_swap* bloque = malloc(sizeof(t_bloque_swap));
+    bloque->nbloque = numero_bloque;
+    bloque->segmento = segmento;
+    bloque->pid = pid;
+    return bloque;
+}
+t_bloque_swap* buscar_bloque_swap(int pid, int numero_segmento,t_list* lista_bloques,pthread_mutex_t mutex){
+    pthread_mutex_lock(&mutex);
+    for (int i = 0; i < list_size(lista_bloques); i++)
+    {
+        t_bloque_swap*x = list_get(lista_bloques,i);
+        if (x->pid == pid && x->segmento->numero_segmento ==numero_segmento)
+        {
+            pthread_mutex_unlock(&mutex);
+            return x;
+        }
+    }
+    pthread_mutex_unlock(&mutex);
+    return NULL;
+}
+
+
+
 void desuspender_segmento(t_segmento* seg,int nbloque){
     pthread_mutex_lock(&mutex_lista_huecos);
     t_hueco *hueco = buscar_hueco(seg->tamanio);
@@ -1114,7 +1142,6 @@ void desuspender_segmento(t_segmento* seg,int nbloque){
         {
             //pthread_mutex_unlock(&mutex_lista_huecos);
             solicitar_compactacion();
-            log_warning(mem_logger, "Segunda asignacion Segmento para p:%d",pid);
             log_info(mem_logger,"%s",mostrar_lista("Huecos: ",lista_huecos,mostrar_hueco));
             pthread_mutex_lock(&mutex_lista_huecos);  
             hueco = buscar_hueco(seg->tamanio);
@@ -1125,7 +1152,7 @@ void desuspender_segmento(t_segmento* seg,int nbloque){
                 // t_paquete* paquete = crear_paquete(ERROR_SEGMENTO);
                 // int a = 1;
                 // agregar_a_paquete(paquete,&a, sizeof(int));
-                // enviar_paquete(paquete, fd_ks);
+                // enviar_paquete(paquete, FD_KS);
                 // eliminar_paquete(paquete);
             }
         }
@@ -1139,6 +1166,7 @@ void desuspender_segmento(t_segmento* seg,int nbloque){
             //abort();  TODO
         }
     }
+    log_info(mem_logger,"Hueco elegido %s",mostrar_hueco(hueco));
     realloc_segmento(seg,hueco->inicio);
 
     pthread_mutex_lock(&mutex_lista_huecos);
@@ -1156,7 +1184,8 @@ void suspender_proceso(int pid){
     pthread_mutex_lock(&mutex_lista_procesos_memoria);
     pthread_mutex_lock(&mutex_lista_procesos_suspendidos);
     t_proceso* proc = buscar_proceso(lista_procesos_memoria, pid);
-    list_remove(lista_procesos_memoria,proc);
+    
+    if(!list_remove_element(lista_procesos_memoria,proc)) log_error(mem_logger,"PROCESO NO ESTABA EN LISTA DE SUSPENDIDOS");
     list_add(lista_procesos_suspendidos, proc);
     
     for (int i = 0; i < list_size(proc->tabla_segmento); i++)
@@ -1197,13 +1226,14 @@ void liberar_bloques_swap(int pid,t_list* lista_bloques){
     {
         t_bloque_swap* bloque = list_get(lista_bloques,i);
         if(bloque->pid == pid){
-            list_remove(lista_bloques,bloque);
+            list_remove(lista_bloques,i);
             free(bloque);
             i--;
         }
     }
     for (int i = 0; i < list_size(lista_bloques); ++i)
     {
+        //TODO()
         //hay que modificar el swap?
         //t_bloque_swap* bloque = list_get(lista_bloques,i);
         //bloque->numero_bloque = i;

@@ -2,6 +2,10 @@
 
 t_list* lista_procesos_memoria;
 t_list* lista_huecos;
+t_list* lista_bloques;
+t_list* lista_procesos_suspendidos;
+pthread_mutex_t mutex_lista_procesos_suspendidos;
+pthread_mutex_t mutex_lista_bloques;
 pthread_mutex_t mutex_requests;
 void inicializar_logs(){
     mem_logger = log_create("mem.log", "Memory_LOG", 1, LOG_LEVEL_INFO);

@@ -1,7 +1,8 @@
 #include "main.h"
 //#include "../tast/src/main.h"
+#include <commons/collections/list.h>
+#include <commons/log.h>
 #include "proceso.h"
-#include "bloques.h"
 
 typedef struct
 {
@@ -9,17 +10,22 @@ typedef struct
     op_code tipo;
 } t_cliente_args;
 
-
-//abort();
+//TODO;
 // tamaño maximo de segmento lo tengo qeu controloar?
 // si el proceso supera ese tamaño, no se puede crear?
 // el tamaño de los segmentos no cambia no ? 
 // el numero de los segmentos no cambia no ? 
-//abort();
-
+typedef struct
+{
+    int nbloque;
+    int pid;
+    t_segmento* segmento;
+} t_bloque_swap;
+t_bloque_swap* crear_bloque_swap(int pid, int numero_bloque, t_segmento* segmento);
+t_bloque_swap* buscar_bloque_swap(int pid, int numero_segmento,t_list* lista_bloques,pthread_mutex_t mutex);
 
 void suspender_proceso(int pid); 
-void desuspender_segmento(t_segmento* seg);
+void desuspender_segmento(t_segmento* seg,int nbloque);
 void desuspender_proceso(int pid);
 void suspender_segmento(t_segmento* seg);
 void enviar_swap(int tamanio, void* buffer);
@@ -67,7 +73,8 @@ int min(int a, int b);
 
 void pedir_read(t_ms_cliente* ms,int direccion,int tamanio);
 void enviar_write(t_ms_cliente* ms,int offset,void* data,int tamanio);
-
+void escribir(int dir_fisica_global, int tamanio, void* buffer);
+void leer(int dir_fisica_global, int tamanio, void* buffer_destino);
 //es posible que si modifica el origen y destino al ser parte del segmento se modifiquen?????????????????????? nocreo per bueno dejo el cometnradiroisdnf{oafsn a{ẃrqgrjgfbañerjgbreg nagnjoeajrgjbrejbkerakbhg}}
 void mover_datos(int origen, int destino, int tamanio);
 
