@@ -96,7 +96,8 @@ void RR(t_cpu *cpu)
 void CMN(t_cpu *cpu)
 {
     colas_multiNivel *colaElegida = NULL;
-
+    //log_warning(kernel_log,"voy a hacer lock");
+    pthread_mutex_lock(&cpu->mutex);
     if (!cpu->esta_ocupada)
     {
         sem_wait(&sem_ready);
@@ -124,19 +125,23 @@ void CMN(t_cpu *cpu)
 
         if (strcmp(colaElegida->algoritmo, "FIFO") == 0)
         {
+            // pthread_mutex_unlock(&cpu->mutex);
             FIFO_CMN(cpu, colaElegida);
         }
         else if (strcmp(colaElegida->algoritmo, "RR") == 0)
         {
+            // pthread_mutex_unlock(&cpu->mutex);
             RR_CMN(cpu, colaElegida);
         }
         else
         {
             log_error(kernel_log, "CMN: algoritmo no reconocido: %s", colaElegida->algoritmo);
         }
-
+        pthread_mutex_unlock(&cpu->mutex);
         return;
     }
+    pthread_mutex_unlock(&cpu->mutex);
+    
 
     t_proceso *procesoEjecutando = NULL;
 
@@ -199,11 +204,11 @@ void CMN(t_cpu *cpu)
     {
         long long tiempo = tiempo_actual_ms() - cpu->tiempo_ejecutando;
 
-        log_warning(kernel_log,
-                    "CMN RR: PID %d tiempo=%lld quantum=%d",
-                    procesoEjecutando->pid,
-                    tiempo,
-                    RR_QUANTUM);
+        //log_warning(kernel_log,
+        //            "CMN RR: PID %d tiempo=%lld quantum=%d",
+          //          procesoEjecutando->pid,
+            //        tiempo,
+              //      RR_QUANTUM);
 
         if (tiempo >= RR_QUANTUM)
         {
@@ -220,21 +225,20 @@ void CMN(t_cpu *cpu)
 }
 
 void mandar_proceso_a_cpu(t_proceso *proceso, t_cpu *cpu)
-{
+{   
     t_paquete *paquete = crear_paquete(PROCESO);
-
+    //pthread_mutex_lock(&cpu->mutex);
     cpu->tiempo_ejecutando = tiempo_actual_ms();
     cpu->esta_ocupada = true;
     proceso->estado = EXEC;
     cpu->procesoEjecutando = proceso->pid;
+    //pthread_mutex_unlock(&cpu->mutex);
 
     agregar_a_paquete(paquete, &proceso->pid, sizeof(int));
+    log_error(kernel_log,"MANDANDO PID %d a fd %d",proceso->pid,cpu->fd_cpu);
     enviar_paquete(paquete, cpu->fd_cpu);
     eliminar_paquete(paquete);
-
     log_warning(kernel_log, "proceso con PID: %d se manda a ejecutar", proceso->pid);
-    
-    log_info(kernel_log, "envie paquete con pid %d", proceso->pid);
 }
 
 void enviar_desalojo_fin_quantum(t_cpu *cpu)
@@ -269,6 +273,7 @@ void FIFO_CMN(t_cpu *cpu, colas_multiNivel *cola)
     pthread_mutex_unlock(&cola->mutex);
 
     pthread_mutex_lock(&mutex_cola_ready);
+    log_info(kernel_log,"cola ready");
     sacar_proceso_por_pid(proceso->pid, cola_ready);
     pthread_mutex_unlock(&mutex_cola_ready);
 
@@ -300,6 +305,7 @@ void RR_CMN(t_cpu *cpu, colas_multiNivel *cola)
     pthread_mutex_unlock(&cola->mutex);
 
     pthread_mutex_lock(&mutex_cola_ready);
+    log_info(kernel_log,"colar ready");
     sacar_proceso_por_pid(proceso->pid, cola_ready);
     pthread_mutex_unlock(&mutex_cola_ready);
 

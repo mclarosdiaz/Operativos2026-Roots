@@ -32,6 +32,7 @@ void enviar_swap(int tamanio, void* buffer);
 void leer_swap(int nbloque, void* buffer);
 void liberar_bloques_swap(int pid,t_list* lista_bloques);
 bool hay_espacio_para_unswap(int pid);
+char* mostrar_segmento(void* elem);
 typedef struct
 {
     int fd_cpu;

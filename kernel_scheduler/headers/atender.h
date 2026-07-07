@@ -27,6 +27,7 @@ typedef struct{
     long long tiempo_ejecutando;
     sem_t desalojo_mutex;
     sem_t espera_FQ;
+    pthread_mutex_t mutex;
 }t_cpu;
 
 typedef struct{

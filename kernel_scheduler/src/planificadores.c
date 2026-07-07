@@ -118,7 +118,8 @@ void chequeo_suspension()
 
             if (tiempo_bloqueado >= SUSPENSION_TIMEOUT)
             {
-                sacar_proceso_por_pid(cola_block, proceso);
+                log_info(kernel_log,"cola block");
+                sacar_proceso_por_pid(proceso, cola_block);
 
                 pthread_mutex_unlock(&mutex_cola_block);
 
@@ -127,6 +128,7 @@ void chequeo_suspension()
                 pthread_mutex_lock(&mutex_cola_suspBlock);
                 queue_push(cola_suspBlock, proceso);
                 pthread_mutex_unlock(&mutex_cola_suspBlock);
+                log_info(kernel_log, "Proceso %d suspendido por tiempo de bloqueo", proceso->pid);
 
                 aviso_mem_suspension(proceso->pid, fd_memoria);
 

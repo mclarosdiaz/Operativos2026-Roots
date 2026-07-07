@@ -255,6 +255,12 @@ void *atender_kernel_scheduler(void *arg)
             sem_post(&sem_sigo);
             break;
         }
+        case INICIAR_COMPACTACION:{
+            log_info(cpu_log, "LLEGO UN INICIAR COMPACTACION");
+            huboInterrupcion = true;
+            tipoInterrupcion = 4; // BSOD =1, FIN_QUANTUM=2, MUTEX_OCUPADO=3
+            break;
+        }
         case -1:
         {
             log_error(cpu_log, "DESCONEXIÓN DE KERNEL SCHEDULER");
@@ -262,7 +268,7 @@ void *atender_kernel_scheduler(void *arg)
             break;
         }
         default:
-            log_warning(cpu_log, "Operación desconocida de KERNEL SCHEDULER");
+            log_warning(cpu_log, "Operación desconocida de KERNEL SCHEDULER %d",cod_op);
             break;
         }
         eliminar_paquete(paquete);
@@ -527,8 +533,8 @@ void check_interrupt()
         }
         else
         {
-            log_error(cpu_log, "NO RECONOZCO EL TIPO DE INTERRUPCION");
-            exit(EXIT_FAILURE);
+            log_error(cpu_log, "el tipo de interrupcion seguramente sea 4 ");
+            
         }
 
         t_paquete *paqueteMemory = crear_paquete(ACTUALIZAR_CONTEXTO);

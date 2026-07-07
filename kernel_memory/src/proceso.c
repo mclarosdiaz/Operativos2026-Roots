@@ -85,7 +85,7 @@ void libera_segmento(int pid, int id_seg, t_list *lista_proc)
 {
     pthread_mutex_lock(&mutex_lista_huecos);
     t_proceso *p = buscar_proceso(lista_proc, pid);
-
+    log_info(mem_logger,"id de segmento a buscar es %d",id_seg);
     t_segmento *entrada = buscar_segmento(p->tabla_segmento, id_seg);
     if(entrada==NULL)
     {

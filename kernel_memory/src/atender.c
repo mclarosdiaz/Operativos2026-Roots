@@ -369,7 +369,8 @@ void solicitar_compactacion()
     pthread_mutex_lock(&mutex_lista_huecos);
     pthread_mutex_lock(&mutex_lista_ms);
 
-    t_list* lista_segmentos = list_create();
+    //lista de todos los segmentos de todos los procesos 
+    t_list* lista_todos_segmentos = list_create();
 
     for (int i = 0; i < list_size(lista_procesos_memoria); i++)
     {
@@ -385,20 +386,20 @@ void solicitar_compactacion()
             if (!entrada_seg)
                 continue;
 
-            list_add(lista_segmentos, entrada_seg);
+            list_add(lista_todos_segmentos, entrada_seg);
         }
     }
 
     // ORDENAR LISTA POR BASE
-    list_sort(lista_segmentos, ordenar_por_base);
+    list_sort(lista_todos_segmentos, ordenar_por_base);
 
     // COMPACTAR
 
     int proxima_base_libre = 0;
 
-    for (int i = 0; i < list_size(lista_segmentos); i++)
+    for (int i = 0; i < list_size(lista_todos_segmentos); i++)
     {
-        t_segmento* seg = list_get(lista_segmentos, i);
+        t_segmento* seg = list_get(lista_todos_segmentos, i);
 
         if (!seg)
             continue;
@@ -445,7 +446,7 @@ void solicitar_compactacion()
     // eliminar_paquete(fin);
 
     log_info(mem_logger, "## Fin de compactacion");
-    list_destroy(lista_segmentos);
+    list_destroy(lista_todos_segmentos);
 }
 char* mostrar_hueco(void* elem) {
     if(elem == NULL){
@@ -456,6 +457,18 @@ char* mostrar_hueco(void* elem) {
     if (result) {
         sprintf(result, "Hueco{inicio:%d, tamanio:%d, limite:%d}\n", 
             hueco->inicio, hueco->tamanio, hueco->limite);
+    }
+    return result;
+}
+char* mostrar_segmento(void* elem) {
+    if(elem == NULL){
+        return "Seg Null WTF";
+    }
+    t_segmento* e = (t_segmento*)elem;
+    char* result = malloc(100); 
+    if (result) {
+        sprintf(result, "Seg{id:%d, inicio:%d, tamanio:%d, limite:%d}\n", 
+            e->numero_segmento,e->base, e->tamanio, e->limite);
     }
     return result;
 }
@@ -676,8 +689,11 @@ void manejar_kernel_scheduler(int fd_ks)
             pthread_mutex_lock(&mutex_lista_huecos);
             ajustar_hueco(hueco, tamanio);
             pthread_mutex_unlock(&mutex_lista_huecos);
-
+            log_warning(mem_logger,"proceso a buscar es %d ",pid);
             t_proceso *p = buscar_proceso(lista_procesos_memoria, pid);
+            if(p==NULL){
+                log_error(mem_logger,"P ES NULL EN 682");
+            }
             add_segmento_a(p, segmento,idSegmento);
 
             break;

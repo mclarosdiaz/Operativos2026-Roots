@@ -34,7 +34,6 @@ int main(int argc, char* argv[]) {
     enviar_paquete(paquete,fd_memoria);
     eliminar_paquete(paquete);
     log_info(swap_log,"## Conectado a Kernel Memory");
-    abort();
     t_paquete* paquete_info = crear_paquete(SWAP_DATA); //swap data
     agregar_a_paquete(paquete_info, &BLOCK_SIZE, sizeof(int));
     agregar_a_paquete(paquete_info, &SWAP_FILE_SIZE, sizeof(int));
@@ -48,7 +47,7 @@ int main(int argc, char* argv[]) {
     if(pthread_create(&hilo_swap, NULL, atender_memoria, fd_memoria_ptr) != 0){
         log_error(swap_log, "No se pudo crear el hilo aceptador");
         free(fd_memoria_ptr);
-        exit(EXIT_FAILURE);
+        
     }
     pthread_join(hilo_swap, NULL);
 
@@ -223,14 +222,14 @@ void* atender_memoria(void* arg){
                 int tamanio = *tamanio_ptr;
                 free(tamanio_ptr);
 
-                if(tamanio != BLOCK_SIZE){
+                if(tamanio > BLOCK_SIZE){
                     log_error(swap_log,"MS_WRITE invalido. Se esperaba %d bytes y se recibieron %d",BLOCK_SIZE,tamanio);
                     t_paquete* respuesta = crear_paquete(MS_ERROR);
                     enviar_paquete(respuesta, fd_memoria);
                     eliminar_paquete(respuesta);
                     break;
                 }
-                void* contenido = extraer_paquete(paquete, &desplazamiento, BLOCK_SIZE);
+                void* contenido = extraer_paquete(paquete, &desplazamiento, tamanio);
 
                 bool ok = escribir_bloque(numero_bloque, contenido);
                 free(contenido);
