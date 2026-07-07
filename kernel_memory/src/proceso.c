@@ -87,7 +87,18 @@ void libera_segmento(int pid, int id_seg, t_list *lista_proc)
     t_proceso *p = buscar_proceso(lista_proc, pid);
 
     t_segmento *entrada = buscar_segmento(p->tabla_segmento, id_seg);
-
+    if(entrada==NULL)
+    {
+        log_error(mem_logger,"LA ENTRADA ES NULL");
+    }
+    if(entrada->base==NULL)
+    {
+        log_error(mem_logger,"LA BASE ES NULL");
+    }
+    if(entrada->tamanio==NULL)
+    {
+        log_error(mem_logger,"EL TAM ES NULL");
+    }
     // Crear hueco nuevo
     t_hueco *nuevo = crear_hueco(entrada->base, entrada->tamanio);
 

@@ -590,6 +590,7 @@ void manejar_kernel_scheduler(int fd_ks)
             int des=0;
             int idSegemento=*(int *)extraer_paquete(paquete_in,&des,sizeof(int));
             int pid=*(int *)extraer_paquete(paquete_in,&des,sizeof(int));
+            log_warning(mem_logger,"EL PID QUE ME LLEGO EN EL PAQUETE ES %d",pid);
             libera_segmento(pid,idSegemento,lista_procesos_memoria);
             break;
         }

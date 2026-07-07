@@ -15,6 +15,7 @@ int valorLeidoEnMoveIn;
 int tipoInterrupcion; // BSOD =1, FIN_QUANTUM=2, MUTEX_OCUPADO=3
 int next_request_id = 1;
 t_tabla_segmentos *tablaDeSegmentos;
+int contador;
 
 int main(int argc, char *argv[])
 {
@@ -57,6 +58,8 @@ int main(int argc, char *argv[])
     log_info(cpu_log, "pase semaforo");
     conectar_memorias(IP_MEMORY_STICKS, puertos, cantidad_puertos);
     log_warning(cpu_log, "ESTOY ESPERANDO EL PRIMER PC");
+    contador--;
+    log_error(cpu_log,"la cantidad del contador es %d",contador);
     sem_wait(&sem_interrupcion);
     log_warning(cpu_log, "PASE SEMAFORO ANTES DEL CICLO DE INSTRUCCION");
     while (1)
@@ -97,6 +100,7 @@ void enviar_id()
 }
 void inicializar_cpu(char *config)
 {
+    contador=0;
     inicializar_config(config);
     lista_ms = list_create();
     requests_en_curso = list_create();
@@ -240,6 +244,8 @@ void *atender_kernel_scheduler(void *arg)
             int *pidAux = extraer_paquete(paquete, &desplazamiento, sizeof(int));
             PID = *pidAux;
             log_info(cpu_log, "el pid que me llego es %d", PID);
+            contador++;
+            log_error(cpu_log,"la cantidad del contador es %d",contador);
             sem_post(&sem_interrupcion);
             break;
         }
@@ -538,6 +544,8 @@ void check_interrupt()
         agregar_a_paquete(paquete, &anteriorPid, sizeof(int));
         enviar_paquete(paquete, fd_kernel_scheduler);
         eliminar_paquete(paquete);
+        contador--;
+        log_error(cpu_log,"la cantidad del contador es %d",contador);
         sem_wait(&sem_interrupcion);
     }
 }
@@ -1066,6 +1074,8 @@ void enviar_segfault()
     enviar_paquete(paquete, fd_kernel_scheduler);
     eliminar_paquete(paquete);
     anteriorPid = PID;
+    contador--;
+    log_error(cpu_log,"la cantidad del contador es %d",contador);
     sem_wait(&sem_interrupcion);
 }
 int tamanio_registro(char *reg)
@@ -1576,6 +1586,8 @@ void meBloqueo()
     if (!huboInterrupcion)
     {
         log_warning(cpu_log, "no hubo interrupcion, asi que me bloqueo yo");
+        contador--;
+        log_error(cpu_log,"la cantidad del contador es %d",contador);
         sem_wait(&sem_interrupcion);
         log_warning(cpu_log, "pase de aca cheeee");
         enSyscall = false;

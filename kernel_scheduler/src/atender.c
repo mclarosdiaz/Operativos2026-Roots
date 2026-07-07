@@ -788,9 +788,14 @@ void *atender_cpu(void *arg)
         {
             t_paquete *paqueteMemFree = crear_paquete(MEM_FREE);
             paqueteMemFree = paquete;
+            
+            if(conexion->procesoEjecutando == -1){
+                log_error(kernel_log,"El proceso ejecutando es -1");
+                abort();
+            }
             agregar_a_paquete(paqueteMemFree, &conexion->procesoEjecutando, sizeof(int));
             enviar_paquete(paqueteMemFree, fd_memoria);
-            // eliminar_paquete(paqueteMemFree);
+            eliminar_paquete(paqueteMemFree);
             for (int i = 0; i < list_size(lista_procesos); i++)
             {
                 t_proceso *proceso2 = list_get(lista_procesos, i);

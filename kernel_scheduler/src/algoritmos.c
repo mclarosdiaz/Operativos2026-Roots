@@ -233,7 +233,7 @@ void mandar_proceso_a_cpu(t_proceso *proceso, t_cpu *cpu)
     eliminar_paquete(paquete);
 
     log_warning(kernel_log, "proceso con PID: %d se manda a ejecutar", proceso->pid);
-
+    
     log_info(kernel_log, "envie paquete con pid %d", proceso->pid);
 }
 

@@ -58,13 +58,17 @@ t_hueco* buscar_hueco(int tamanio_segmento_nuevo){
 }
 
 t_segmento* buscar_segmento(t_list* tabla_proc, int id_seg){
+    log_info(mem_logger,"voy a buscar el num de segmento %d en un tabla de tam %d",id_seg,list_size(tabla_proc));
     for (int i = 0; i <list_size(tabla_proc); i++)
     {
         t_segmento* e = list_get(tabla_proc,i);
+        log_info(mem_logger,"el id de segmento actual es %d",e->numero_segmento);
         if(e->numero_segmento == id_seg){
+            log_warning(mem_logger,"LO ENCONTRE");
             return e;
         }
     }
+    log_warning(mem_logger,"NO LO ENCONTRE A %d",id_seg);
     return NULL;
 
 }

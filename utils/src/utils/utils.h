@@ -81,7 +81,10 @@ typedef enum
     TAM_MAX_SEG,
     SWAPW,
     SWAPR,
-    SWAP_DATA
+    SWAP_DATA,
+    MEM_DISPONIBLE,
+    INICIAR_COMPACTACION,
+    FIN_COMPACTACION
 
 }op_code;
 

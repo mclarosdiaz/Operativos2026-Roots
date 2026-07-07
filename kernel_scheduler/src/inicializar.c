@@ -110,6 +110,8 @@ void inicializar_kernel(char *confg_path)
     cola_exec = queue_create();
     cola_ready = queue_create();
     cola_block = queue_create();
+    cola_suspReady = queue_create();
+    cola_suspBlock = queue_create();
 
     sem_init(&sem_new, 0, 0);
     sem_init(&sem_ready, 0, 0);
