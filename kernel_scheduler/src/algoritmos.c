@@ -8,7 +8,7 @@ void FIFO(t_cpu *cpu)
 
     if (!queue_is_empty(cola_ready))
     {
-
+                
         if (!cpu->esta_ocupada)
         {
             log_warning(kernel_log, "entre en el if de FIFO, cpu no esta ocupada");
@@ -119,6 +119,7 @@ void CMN(t_cpu *cpu)
 
         if (colaElegida == NULL)
         {
+            pthread_mutex_unlock(&cpu->mutex);
             log_error(kernel_log, "CMN: sem_ready activo pero no hay procesos en colas multinivel");
             return;
         }

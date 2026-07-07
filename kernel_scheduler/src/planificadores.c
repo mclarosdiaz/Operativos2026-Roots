@@ -70,10 +70,10 @@ void planificar_largo()
 
 void planificar_medio()
 {
-    while (1)
-    {
+    // while (1)
+    // {
         plani_medio();
-    }
+    // }
 }
 
 
