@@ -63,6 +63,7 @@ typedef struct {
     char* nombre;
     t_queue* cola_espera;
     bool herenciaDePrioridades;
+    int prioridadViejaProceso;
 }t_mutex;
 
 typedef struct{

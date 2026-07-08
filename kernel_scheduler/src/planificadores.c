@@ -14,7 +14,7 @@ void plani_largo()
             enviar_proceso_a_memoria(proceso0);
         }
         if(strcmp(PLANIFICATION_ALGORITHM, "CMN")== 0){
-
+            pthread_mutex_lock(&mutex_lista_colasMulti);
             for(int i = 0; i<list_size(lista_colasMulti); i++){
                 colas_multiNivel* encolarCola = list_get(lista_colasMulti,i);
                 if(proceso0->prioridad == encolarCola->prioridad){
@@ -23,6 +23,7 @@ void plani_largo()
                     pthread_mutex_unlock(&encolarCola->mutex);
                 }
             }
+            pthread_mutex_unlock(&mutex_lista_colasMulti); //hola
         }
         log_warning(kernel_log, "voy a hacer pop");
         pthread_mutex_lock(&mutex_cola_new);
@@ -119,7 +120,8 @@ void chequeo_suspension()
             if (tiempo_bloqueado >= SUSPENSION_TIMEOUT)
             {
                 log_info(kernel_log,"cola block");
-                sacar_proceso_por_pid(proceso, cola_block);
+             
+                sacar_proceso_por_pid(proceso->pid, cola_block);
 
                 pthread_mutex_unlock(&mutex_cola_block);
 

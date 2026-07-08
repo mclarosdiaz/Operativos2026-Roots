@@ -69,6 +69,9 @@ void inicializar_kernel(char *confg_path)
     pthread_mutex_init(&mutex_pedidos, NULL);
     pthread_mutex_init(&mutex_cola_suspReady, NULL);
     pthread_mutex_init(&mutex_cola_suspBlock, NULL);
+    pthread_mutex_init(&mutex_lista_colasMulti,NULL);
+    pthread_mutex_init(&mutex_procesos_exec,NULL);
+
 
     cpus_conectadas = list_create();
     ios_conectadas = list_create();
@@ -101,11 +104,6 @@ void inicializar_kernel(char *confg_path)
             prioridad++;
         }
     }
-    pthread_mutex_init(&mutex_cola_ready, NULL);
-    pthread_mutex_init(&mutex_cola_block, NULL);
-    pthread_mutex_init(&mutex_cola_new, NULL);
-    pthread_mutex_init(&mutex_cola_exec, NULL);
-
     cola_new = queue_create();
     cola_exec = queue_create();
     cola_ready = queue_create();

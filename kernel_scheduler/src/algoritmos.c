@@ -21,12 +21,13 @@ void FIFO(t_cpu *cpu)
             queue_push(cola_exec, proceso);
             log_error(kernel_log, "tamanio cola_EXEC %d", queue_size(cola_exec));
             pthread_mutex_unlock(&mutex_cola_exec);
+            log_info(kernel_log, "## (%d) Pasa del estado READY al estado EXEC",proceso->pid);
 
             mandar_proceso_a_cpu(proceso, cpu);
         }
         else
         {
-            log_info(kernel_log, "cpu esta ocupada");
+            //log_info(kernel_log, "cpu esta ocupada");
             sem_post(&sem_ready);
         }
     }
@@ -65,6 +66,7 @@ void RR(t_cpu *cpu)
                 pthread_mutex_lock(&mutex_cola_exec);
                 queue_push(cola_exec, proceso1);
                 pthread_mutex_unlock(&mutex_cola_exec);
+                log_info(kernel_log, "## (%d) Pasa del estado READY al estado EXEC",proceso1->pid);
 
                 cpu->esta_ocupada = true;
                 cpu->procesoEjecutando = proceso1->pid;
@@ -85,6 +87,7 @@ void RR(t_cpu *cpu)
         pthread_mutex_lock(&mutex_cola_exec);
         queue_push(cola_exec, proceso);
         pthread_mutex_unlock(&mutex_cola_exec);
+        log_info(kernel_log, "## (%d) Pasa del estado READY al estado EXEC",proceso->pid);
 
         mandar_proceso_a_cpu(proceso, cpu);
 
@@ -205,11 +208,11 @@ void CMN(t_cpu *cpu)
     {
         long long tiempo = tiempo_actual_ms() - cpu->tiempo_ejecutando;
 
-        //log_warning(kernel_log,
-        //            "CMN RR: PID %d tiempo=%lld quantum=%d",
-          //          procesoEjecutando->pid,
-            //        tiempo,
-              //      RR_QUANTUM);
+        log_warning(kernel_log,
+                    "CMN RR: PID %d tiempo=%lld quantum=%d",
+                    procesoEjecutando->pid,
+                   tiempo,
+                    RR_QUANTUM);
 
         if (tiempo >= RR_QUANTUM)
         {
@@ -284,6 +287,8 @@ void FIFO_CMN(t_cpu *cpu, colas_multiNivel *cola)
     queue_push(cola_exec, proceso);
     pthread_mutex_unlock(&mutex_cola_exec);
 
+    log_info(kernel_log, "## (%d) Pasa del estado READY al estado EXEC",proceso->pid);
+
     pthread_mutex_lock(&mutex_procesos_exec);
     list_add(procesos_exec, proceso);
     pthread_mutex_unlock(&mutex_procesos_exec);
@@ -315,6 +320,7 @@ void RR_CMN(t_cpu *cpu, colas_multiNivel *cola)
     pthread_mutex_lock(&mutex_cola_exec);
     queue_push(cola_exec, proceso);
     pthread_mutex_unlock(&mutex_cola_exec);
+    log_info(kernel_log, "## (%d) Pasa del estado READY al estado EXEC",proceso->pid);
 
     pthread_mutex_lock(&mutex_procesos_exec);
     list_add(procesos_exec, proceso);

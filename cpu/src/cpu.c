@@ -598,6 +598,7 @@ void decode(char *instruccion)
         execute_set(primerOperador, segundoOperador);
         log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
         RegistroEsPc(primerOperador);
+      
     }
     else if (strcmp(token, "MOV_IN") == 0)
     {
@@ -1574,6 +1575,10 @@ void RegistroEsPc(char *operador)
     if (strcmp(operador, "pc") != 0)
     {
         PC++;
+    }
+    else
+    {
+        PC=r->pc;
     }
 }
 void meBloqueo()
