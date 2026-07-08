@@ -19,6 +19,7 @@ pthread_mutex_t mutex_pedidos;
 pthread_mutex_t mutex_cola_suspReady;
 pthread_mutex_t mutex_cola_suspBlock;
 
+
 t_list *cpus_conectadas;
 t_list *ios_conectadas;
 t_list *lista_procesos;
@@ -1545,6 +1546,7 @@ void *atender_memory(void *arg)
         }
         case INICIAR_COMPACTACION:
         {
+            log_info(kernel_log,"INICIO COMPACTACION");
             compactacion = true;
             t_paquete *paquete = crear_paquete(INICIAR_COMPACTACION);
             enviar_desalojo_total(paquete, cpus_conectadas);
@@ -1875,6 +1877,7 @@ void enviar_desalojo_total(t_paquete *paquete, t_list *lista_cpus)
             }
         }
     }
+    log_info(kernel_log,"TERMINE COMPACTACION");
     return;
 }
 

@@ -10,6 +10,7 @@ pthread_mutex_t mutex_lista_procesos_memoria;
 pthread_mutex_t mutex_lista_huecos;
 pthread_mutex_t mutex_lista_cpus;
 pthread_mutex_t mutex_lista_ms;
+pthread_mutex_t mutex_compactacion;
 
 pthread_mutex_t mutex_memoria_total;
 int MEMORIA_TOTAL;
@@ -323,7 +324,7 @@ void manejar_memory_stick(int fd_ms)
             log_info(mem_logger,"postee sem READ");
         }
         default:
-            log_warning(mem_logger, "Op desconocida de MS");
+            log_warning(mem_logger, "Op desconocida de MS %d",paquete_in->cod_op);
             break;
         }
 
@@ -352,7 +353,9 @@ bool ordenar_por_base(void* a, void* b)
 }
 void realizar_compactacion()
 {
+
     log_info(mem_logger, "## Inicio de compactacion");
+    log_info(mem_logger,"%s", mostrar_lista("Huecos Pre comp: ",lista_huecos,mostrar_hueco));
 
     int a = 1;
     t_paquete* paquete = crear_paquete(INICIAR_COMPACTACION);
@@ -416,8 +419,7 @@ void realizar_compactacion()
 
         seg->base = proxima_base_libre;
 
-        seg->limite =
-        seg->base + seg->tamanio - 1;
+        seg->limite = seg->base + seg->tamanio - 1;
 
         proxima_base_libre += seg->tamanio;
     }
@@ -446,7 +448,7 @@ void realizar_compactacion()
     // eliminar_paquete(fin);
     log_info(mem_logger, "## Listas de control");
     log_info(mem_logger,"%s", mostrar_lista("Huecos: ",lista_huecos,mostrar_hueco));
-    log_info(mem_logger,"%s", mostrar_lista("Segmentos: ",lista_todos_segmentos,mostrar_segmento));
+    //log_info(mem_logger,"%s", mostrar_lista("Segmentos: ",lista_todos_segmentos,mostrar_segmento));
     log_info(mem_logger,"%s", mostrar_lista("Procesos en memoria: ",lista_procesos_memoria,mostrar_proceso));
     log_info(mem_logger, "## Fin de compactacion");
     list_destroy(lista_todos_segmentos);
@@ -458,7 +460,7 @@ char* mostrar_proceso(void* elem) {
     t_proceso* p = (t_proceso*)elem;
     char* result = malloc(100); 
     if (result) {
-        sprintf(result, "Proceso.PID:%d\n      limite:%d\n",
+        sprintf(result, "Proceso.PID:%d\n      limite:%s\n",
         p->PID,mostrar_lista("Tabla Segmentos proc: ",p->tabla_segmento,mostrar_segmento));
     }
     return result;
@@ -672,6 +674,7 @@ void manejar_kernel_scheduler(int fd_ks)
                 if (hay_espacio_total(tamanio))
                 {
                     //pthread_mutex_unlock(&mutex_lista_huecos);
+                    pthread_mutex_lock(&mutex_compactacion);
                     realizar_compactacion();
                     log_warning(mem_logger, "Segunda asignacion Segmento para p:%d",pid);
                     log_info(mem_logger,"%s",mostrar_lista("Huecos: ",lista_huecos,mostrar_hueco));
@@ -680,6 +683,7 @@ void manejar_kernel_scheduler(int fd_ks)
                     pthread_mutex_unlock(&mutex_lista_huecos);
                     
                     if (!hueco){
+                        pthread_mutex_unlock(&mutex_compactacion);
                         t_paquete* paquete = crear_paquete(ERROR_SEGMENTO);
                         int a = 1;
                         agregar_a_paquete(paquete,&a, sizeof(int));
@@ -687,6 +691,7 @@ void manejar_kernel_scheduler(int fd_ks)
                         eliminar_paquete(paquete);
                         break;
                     }
+                    pthread_mutex_unlock(&mutex_compactacion);
                 }
                 else
                 {

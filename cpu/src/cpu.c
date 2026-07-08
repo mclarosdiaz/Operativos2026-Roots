@@ -769,10 +769,12 @@ void execute_set(char *primeroOperador, char *segundoOperador)
         if (es8bits)
         {
             *(uint8_t *)reg = (uint8_t)valor;
+            log_info(cpu_log,"el valor en reg es %d",*(uint8_t *)reg);
         }
         else
         {
             *(uint32_t *)reg = (uint32_t)valor;
+            log_info(cpu_log,"el valor en reg es %d",*(uint32_t *)reg);
         }
     }
 }
@@ -1064,7 +1066,7 @@ void *obtener_registro(t_registrosProcesos *r, char *nombre, int *es8bits)
             *es8bits = 0;
         return &r->DI;
     }
-    if (strcmp(nombre, "pc") == 0)
+    if (strcmp(nombre, "PC") == 0)
     {
         if (es8bits)
             *es8bits = 0;
@@ -1572,12 +1574,14 @@ void eliminar_request(int id)
 
 void RegistroEsPc(char *operador)
 {
-    if (strcmp(operador, "pc") != 0)
+    if (strcmp(operador, "PC") != 0)
     {
+        log_info(cpu_log,"no toque pc");
         PC++;
     }
     else
     {
+        log_info(cpu_log,"toquetee pc, asi que ahora lo actualizo a %d",r->pc);
         PC=r->pc;
     }
 }
