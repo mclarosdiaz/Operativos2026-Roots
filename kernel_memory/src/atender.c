@@ -350,7 +350,7 @@ bool ordenar_por_base(void* a, void* b)
 
     return sa->base < sb->base;
 }
-void solicitar_compactacion()
+void realizar_compactacion()
 {
     log_info(mem_logger, "## Inicio de compactacion");
 
@@ -444,9 +444,24 @@ void solicitar_compactacion()
     // t_paquete* fin = crear_paquete(FIN_COMPACTACION);
     // enviar_paquete(fin, FD_KS);
     // eliminar_paquete(fin);
-
+    log_info(mem_logger, "## Listas de control");
+    log_info(mem_logger,"%s", mostrar_lista("Huecos: ",lista_huecos,mostrar_hueco));
+    log_info(mem_logger,"%s", mostrar_lista("Segmentos: ",lista_todos_segmentos,mostrar_segmento));
+    log_info(mem_logger,"%s", mostrar_lista("Procesos en memoria: ",lista_procesos_memoria,mostrar_proceso));
     log_info(mem_logger, "## Fin de compactacion");
     list_destroy(lista_todos_segmentos);
+}
+char* mostrar_proceso(void* elem) {
+    if(elem == NULL){
+        return "proces Null WTF";
+    }
+    t_proceso* p = (t_proceso*)elem;
+    char* result = malloc(100); 
+    if (result) {
+        sprintf(result, "Proceso.PID:%d\n      limite:%d\n",
+        p->PID,mostrar_lista("Tabla Segmentos proc: ",p->tabla_segmento,mostrar_segmento));
+    }
+    return result;
 }
 char* mostrar_hueco(void* elem) {
     if(elem == NULL){
@@ -657,7 +672,7 @@ void manejar_kernel_scheduler(int fd_ks)
                 if (hay_espacio_total(tamanio))
                 {
                     //pthread_mutex_unlock(&mutex_lista_huecos);
-                    solicitar_compactacion();
+                    realizar_compactacion();
                     log_warning(mem_logger, "Segunda asignacion Segmento para p:%d",pid);
                     log_info(mem_logger,"%s",mostrar_lista("Huecos: ",lista_huecos,mostrar_hueco));
                     pthread_mutex_lock(&mutex_lista_huecos);  
@@ -1177,7 +1192,7 @@ void desuspender_segmento(t_segmento* seg,int nbloque){
         if (hay_espacio_total(seg->tamanio))
         {
             //pthread_mutex_unlock(&mutex_lista_huecos);
-            solicitar_compactacion();
+            realizar_compactacion();
             log_info(mem_logger,"%s",mostrar_lista("Huecos: ",lista_huecos,mostrar_hueco));
             pthread_mutex_lock(&mutex_lista_huecos);  
             hueco = buscar_hueco(seg->tamanio);

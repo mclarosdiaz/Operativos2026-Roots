@@ -32,7 +32,10 @@ void enviar_swap(int tamanio, void* buffer);
 void leer_swap(int nbloque, void* buffer);
 void liberar_bloques_swap(int pid,t_list* lista_bloques);
 bool hay_espacio_para_unswap(int pid);
+char* mostrar_lista(char* init, t_list* lista, char*(*elemento_printer)(void*));
+char* mostrar_hueco(void* elem);
 char* mostrar_segmento(void* elem);
+char* mostrar_proceso(void* elem);
 typedef struct
 {
     int fd_cpu;
@@ -56,7 +59,7 @@ typedef struct {
     pthread_mutex_t lock;
 } t_request;
 //aux 
-void solicitar_compactacion();
+void realizar_compactacion();
 void notificar_mss_a_cpu(int fd_cpu);
 void notificar_nueva_ms_a_cpus(t_ms_cliente*);
 void notificar_segmentomax_a_cpu(int fd_cpu);
