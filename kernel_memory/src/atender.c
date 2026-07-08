@@ -1236,7 +1236,10 @@ void suspender_proceso(int pid){
     pthread_mutex_lock(&mutex_lista_procesos_suspendidos);
     t_proceso* proc = buscar_proceso(lista_procesos_memoria, pid);
     
-    if(!list_remove_element(lista_procesos_memoria,proc)) log_error(mem_logger,"PROCESO NO ESTABA EN LISTA DE SUSPENDIDOS");
+    if(!list_remove_element(lista_procesos_memoria,proc)){
+        log_error(mem_logger,"PROCESO %d NO ESTABA EN LISTA DE MEMORIA");
+        abort();
+    }
     list_add(lista_procesos_suspendidos, proc);
     
     for (int i = 0; i < list_size(proc->tabla_segmento); i++)
