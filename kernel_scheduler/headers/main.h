@@ -23,6 +23,7 @@ extern int fd_memoria;
 extern int memoria_disponible;
 extern int prioridad;
 extern int prioridadVieja;
+extern int cpus;
 
 extern bool compactacion;
 
@@ -59,6 +60,7 @@ extern pthread_mutex_t mutex_procesos_exec;
 extern pthread_mutex_t mutex_pedidos;
 extern pthread_mutex_t mutex_cola_suspReady;
 extern pthread_mutex_t mutex_cola_suspBlock;
+extern pthread_mutex_t mutex_flag_cpus;
 
 //extern sem_t sem_espacio_mem;
 extern sem_t sem_new;

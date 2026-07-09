@@ -159,7 +159,8 @@ bool escribir_bloque(int numero_bloque, void *contenido)
                   numero_bloque, escritos, BLOCK_SIZE);
         return false;
     }
-    log_info(swap_log, "## Escritura del bloque: %d", numero_bloque);
+    log_info(swap_log, "## Escritura del bloque: %d ", numero_bloque);
+    log_info(swap_log,"contenido es %s",contenido);
     return true;
 }
 
@@ -209,7 +210,7 @@ void *leer_bloque(int numero_bloque)
     pthread_mutex_unlock(&mutex_swap);
 
     log_info(swap_log, "## Lectura del bloque: %d", numero_bloque);
-
+    log_info(swap_log,"lei esto %s",buffer);
     return buffer;
 }
 
@@ -253,7 +254,7 @@ void *atender_memoria(void *arg)
                 break;
             }
             void *contenido = extraer_paquete(paquete, &desplazamiento, tamanio);
-
+            log_info(swap_log,"conteniodo a escribir es %s",contenido);
             bool ok = escribir_bloque(numero_bloque, contenido);
             free(contenido);
 

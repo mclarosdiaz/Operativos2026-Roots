@@ -71,6 +71,7 @@ void inicializar_kernel(char *confg_path)
     pthread_mutex_init(&mutex_cola_suspBlock, NULL);
     pthread_mutex_init(&mutex_lista_colasMulti,NULL);
     pthread_mutex_init(&mutex_procesos_exec,NULL);
+    pthread_mutex_init(&mutex_flag_cpus,NULL);
 
 
     cpus_conectadas = list_create();

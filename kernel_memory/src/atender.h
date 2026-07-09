@@ -27,8 +27,8 @@ t_bloque_swap* buscar_bloque_swap(int pid, int numero_segmento,t_list* lista_blo
 void suspender_proceso(int pid); 
 void desuspender_segmento(t_segmento* seg,int nbloque);
 void desuspender_proceso(int pid);
-void suspender_segmento(t_segmento* seg);
-void enviar_swap(int tamanio, void* buffer);
+void suspender_segmento(t_segmento *seg,int nbloque);
+void enviar_swap(int nbloque, int tamanio, void* buffer);
 void leer_swap(int nbloque, void* buffer);
 void liberar_bloques_swap(int pid,t_list* lista_bloques);
 bool hay_espacio_para_unswap(int pid);

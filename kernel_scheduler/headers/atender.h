@@ -106,4 +106,15 @@ void aviso_mem_suspension(int , int );
 long long tiempo_actual_pb();
 void consultar_por_memoria(int pid, int fd);
 void recorrer_cola_susReady(t_queue *cola);
+
+/* typedef struct{
+    int pid;
+    char* path_archivo;
+    int prioridad;
+    t_estado estado;
+    long long tiempo_block;
+    long long tiempo_suspReady;
+}t_proceso;* */
+
+
 #endif

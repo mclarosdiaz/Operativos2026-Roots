@@ -1,6 +1,35 @@
 #include "../headers/planificadores.h"
 #include "../headers/atender.h"
-
+char *mostrar_proc(void *elem)
+{
+    if (elem == NULL)
+    {
+        return "Seg Null WTF";
+    }
+    t_proceso *e = (t_proceso *)elem;
+    char *result = malloc(100);
+    if (result)
+    {
+        sprintf(result, "Proc_k{PID:%d}\n",e->pid);
+    }
+    return result;
+}
+char *mostrar_lista(char *init, t_list *lista, char *(*elemento_printer)(void *))
+{
+    if (list_size(lista) == 0)
+    {
+        return "lista vacia";
+    }
+    char *result = malloc(100);
+    sprintf(result, "%s\n", init);
+    for (int i = 0; i < list_size(lista); ++i)
+    {
+        char *temp = elemento_printer(list_get(lista, i));
+        strcat(result, temp);
+        // free(temp);
+    }
+    return result;
+}
 void plani_largo()
 {
     log_warning(kernel_log, "estoy esperando nuevo proceso de la cola de new");
@@ -136,11 +165,16 @@ void chequeo_suspension()
 
             if (tiempo_bloqueado >= SUSPENSION_TIMEOUT)
             {
+                log_info(kernel_log, "%s",mostrar_lista("Elems c_block pre coso: ",cola_block->elements,mostrar_proc));                
                 log_info(kernel_log, "cola block");
-
+                
+                int cant=list_size(cola_block->elements);
+                log_info(kernel_log,"la cant en la cola de block pre es %d",cant);
                 sacar_proceso_por_pid(proceso->pid, cola_block);
-
+                cant=list_size(cola_block->elements);
+                log_info(kernel_log,"la cant en la cola de block post es %d",cant);
                 pthread_mutex_unlock(&mutex_cola_block);
+                log_info(kernel_log, "%s",mostrar_lista("Elems c_block pos coso:  ",cola_block->elements,mostrar_proc));  
 
                 proceso->estado = SUSP_BLOCK;
 

@@ -17,6 +17,7 @@ extern pthread_mutex_t mutex_buffer_lectura;
 extern int tamanioCompactacion;
 extern int pidCompactacion;
 extern int idSegmentoCompactacion;
+extern bool compactacion_por_suspencion;
 
 extern int BLOCK_SIZE;
 extern int SWAP_SIZE;

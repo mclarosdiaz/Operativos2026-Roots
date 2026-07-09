@@ -262,7 +262,8 @@ void *atender_kernel_scheduler(void *arg)
         case INICIAR_COMPACTACION:{
             
             log_info(cpu_log, "LLEGO UN INICIAR COMPACTACION");
-            if(PID==-1 || enSyscall){
+            tabla_desactualizada=true;
+            if( PID==-1 || enSyscall){
                 t_paquete* respuesta= crear_paquete(INICIAR_COMPACTACION);
                 agregar_a_paquete(respuesta,&PID,sizeof(int));
                 enviar_paquete(respuesta,fd_kernel_scheduler);

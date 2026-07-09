@@ -6,14 +6,14 @@ void FIFO(t_cpu *cpu)
 
     sem_wait(&sem_ready);
 
-    if(compactacion)
-        {
-            sem_post(&sem_ready);
-            return;
-        }
+    if (compactacion)
+    {
+        sem_post(&sem_ready);
+        return;
+    }
     if (!queue_is_empty(cola_ready))
     {
-                
+
         if (!cpu->esta_ocupada)
         {
             log_warning(kernel_log, "entre en el if de FIFO, cpu no esta ocupada");
@@ -26,13 +26,13 @@ void FIFO(t_cpu *cpu)
             queue_push(cola_exec, proceso);
             log_error(kernel_log, "tamanio cola_EXEC %d", queue_size(cola_exec));
             pthread_mutex_unlock(&mutex_cola_exec);
-            log_info(kernel_log, "## (%d) Pasa del estado READY al estado EXEC",proceso->pid);
+            log_info(kernel_log, "## (%d) Pasa del estado READY al estado EXEC", proceso->pid);
 
             mandar_proceso_a_cpu(proceso, cpu);
         }
         else
         {
-            //log_info(kernel_log, "cpu esta ocupada");
+            // log_info(kernel_log, "cpu esta ocupada");
             sem_post(&sem_ready);
         }
     }
@@ -46,11 +46,11 @@ void FIFO(t_cpu *cpu)
 void RR(t_cpu *cpu)
 {
     sem_wait(&sem_ready);
-    if(compactacion)
-        {
-            sem_post(&sem_ready);
-            return;
-        }
+    if (compactacion)
+    {
+        sem_post(&sem_ready);
+        return;
+    }
     long long tiempo = tiempo_actual_ms() - cpu->tiempo_ejecutando;
     // log_warning(kernel_log, "tiempo transcurrido general: %lld", tiempo_actual_ms());
     // log_warning(kernel_log, "tiempo transcurrido de cpu: %lld del pid %d", cpu->tiempo_ejecutando,cpu->procesoEjecutando);
@@ -64,10 +64,10 @@ void RR(t_cpu *cpu)
             enviar_desalojo_fin_quantum(cpu);
             sem_wait(&cpu->espera_FQ);
             if (compactacion)
-{
-    sem_post(&sem_ready);
-    return;
-}
+            {
+                sem_post(&sem_ready);
+                return;
+            }
             if (!queue_is_empty(cola_ready))
             {
                 log_error(kernel_log, "tamaño de la cola ready %d", queue_size(cola_ready));
@@ -80,7 +80,7 @@ void RR(t_cpu *cpu)
                 pthread_mutex_lock(&mutex_cola_exec);
                 queue_push(cola_exec, proceso1);
                 pthread_mutex_unlock(&mutex_cola_exec);
-                log_info(kernel_log, "## (%d) Pasa del estado READY al estado EXEC",proceso1->pid);
+                log_info(kernel_log, "## (%d) Pasa del estado READY al estado EXEC", proceso1->pid);
 
                 cpu->esta_ocupada = true;
                 cpu->procesoEjecutando = proceso1->pid;
@@ -101,7 +101,7 @@ void RR(t_cpu *cpu)
         pthread_mutex_lock(&mutex_cola_exec);
         queue_push(cola_exec, proceso);
         pthread_mutex_unlock(&mutex_cola_exec);
-        log_info(kernel_log, "## (%d) Pasa del estado READY al estado EXEC",proceso->pid);
+        log_info(kernel_log, "## (%d) Pasa del estado READY al estado EXEC", proceso->pid);
 
         mandar_proceso_a_cpu(proceso, cpu);
 
@@ -112,22 +112,22 @@ void RR(t_cpu *cpu)
 
 void CMN(t_cpu *cpu)
 {
-    if(compactacion)
-        {
-            return;
-        }
+    if (compactacion)
+    {
+        return;
+    }
     colas_multiNivel *colaElegida = NULL;
-    //log_warning(kernel_log,"voy a hacer lock");
+    // log_warning(kernel_log,"voy a hacer lock");
     pthread_mutex_lock(&cpu->mutex);
     if (!cpu->esta_ocupada)
     {
         sem_wait(&sem_ready);
         if (compactacion)
-{
-    sem_post(&sem_ready);
-    pthread_mutex_unlock(&cpu->mutex);
-    return;
-}
+        {
+            sem_post(&sem_ready);
+            pthread_mutex_unlock(&cpu->mutex);
+            return;
+        }
 
         pthread_mutex_lock(&mutex_lista_colasMulti);
 
@@ -169,7 +169,6 @@ void CMN(t_cpu *cpu)
         return;
     }
     pthread_mutex_unlock(&cpu->mutex);
-    
 
     t_proceso *procesoEjecutando = NULL;
 
@@ -235,7 +234,7 @@ void CMN(t_cpu *cpu)
         log_warning(kernel_log,
                     "CMN RR: PID %d tiempo=%lld quantum=%d",
                     procesoEjecutando->pid,
-                   tiempo,
+                    tiempo,
                     RR_QUANTUM);
 
         if (tiempo >= RR_QUANTUM)
@@ -253,17 +252,17 @@ void CMN(t_cpu *cpu)
 }
 
 void mandar_proceso_a_cpu(t_proceso *proceso, t_cpu *cpu)
-{   
+{
     t_paquete *paquete = crear_paquete(PROCESO);
-    //pthread_mutex_lock(&cpu->mutex);
+    // pthread_mutex_lock(&cpu->mutex);
     cpu->tiempo_ejecutando = tiempo_actual_ms();
     cpu->esta_ocupada = true;
     proceso->estado = EXEC;
     cpu->procesoEjecutando = proceso->pid;
-    //pthread_mutex_unlock(&cpu->mutex);
+    // pthread_mutex_unlock(&cpu->mutex);
 
     agregar_a_paquete(paquete, &proceso->pid, sizeof(int));
-    log_error(kernel_log,"MANDANDO PID %d a fd %d",proceso->pid,cpu->fd_cpu);
+    log_error(kernel_log, "MANDANDO PID %d a fd %d", proceso->pid, cpu->fd_cpu);
     enviar_paquete(paquete, cpu->fd_cpu);
     eliminar_paquete(paquete);
     log_warning(kernel_log, "proceso con PID: %d se manda a ejecutar", proceso->pid);
@@ -288,19 +287,19 @@ void enviar_desalojo_por_prioridad(t_cpu *cpu)
 }
 void FIFO_CMN(t_cpu *cpu, colas_multiNivel *cola)
 {
-    if(compactacion)
-        {
-            sem_post(&sem_ready);
-            return;
-        }
+    if (compactacion)
+    {
+        sem_post(&sem_ready);
+        return;
+    }
     pthread_mutex_lock(&cola->mutex);
 
     if (queue_is_empty(cola->cola))
     {
-    
-           pthread_mutex_unlock(&cola->mutex);
-    sem_post(&sem_ready);
-          return;
+
+        pthread_mutex_unlock(&cola->mutex);
+        sem_post(&sem_ready);
+        return;
     }
 
     t_proceso *proceso = queue_pop(cola->cola);
@@ -308,7 +307,7 @@ void FIFO_CMN(t_cpu *cpu, colas_multiNivel *cola)
     pthread_mutex_unlock(&cola->mutex);
 
     pthread_mutex_lock(&mutex_cola_ready);
-    log_info(kernel_log,"cola ready");
+    log_info(kernel_log, "cola ready");
     sacar_proceso_por_pid(proceso->pid, cola_ready);
     pthread_mutex_unlock(&mutex_cola_ready);
 
@@ -318,7 +317,7 @@ void FIFO_CMN(t_cpu *cpu, colas_multiNivel *cola)
     queue_push(cola_exec, proceso);
     pthread_mutex_unlock(&mutex_cola_exec);
 
-    log_info(kernel_log, "## (%d) Pasa del estado READY al estado EXEC",proceso->pid);
+    log_info(kernel_log, "## (%d) Pasa del estado READY al estado EXEC", proceso->pid);
 
     pthread_mutex_lock(&mutex_procesos_exec);
     list_add(procesos_exec, proceso);
@@ -330,17 +329,17 @@ void FIFO_CMN(t_cpu *cpu, colas_multiNivel *cola)
 void RR_CMN(t_cpu *cpu, colas_multiNivel *cola)
 {
 
-    if(compactacion)
-        {
-            sem_post(&sem_ready);
-            return;
-        }
+    if (compactacion)
+    {
+        sem_post(&sem_ready);
+        return;
+    }
     pthread_mutex_lock(&cola->mutex);
 
     if (queue_is_empty(cola->cola))
     {
         pthread_mutex_unlock(&cola->mutex);
-    sem_post(&sem_ready);
+        sem_post(&sem_ready);
         return;
     }
 
@@ -349,7 +348,7 @@ void RR_CMN(t_cpu *cpu, colas_multiNivel *cola)
     pthread_mutex_unlock(&cola->mutex);
 
     pthread_mutex_lock(&mutex_cola_ready);
-    log_info(kernel_log,"colar ready");
+    log_info(kernel_log, "colar ready");
     sacar_proceso_por_pid(proceso->pid, cola_ready);
     pthread_mutex_unlock(&mutex_cola_ready);
 
@@ -358,7 +357,7 @@ void RR_CMN(t_cpu *cpu, colas_multiNivel *cola)
     pthread_mutex_lock(&mutex_cola_exec);
     queue_push(cola_exec, proceso);
     pthread_mutex_unlock(&mutex_cola_exec);
-    log_info(kernel_log, "## (%d) Pasa del estado READY al estado EXEC",proceso->pid);
+    log_info(kernel_log, "## (%d) Pasa del estado READY al estado EXEC", proceso->pid);
 
     pthread_mutex_lock(&mutex_procesos_exec);
     list_add(procesos_exec, proceso);
@@ -374,4 +373,3 @@ long long tiempo_actual_ms()
     // log_warning(kernel_log,"el tiempo actual es %lld",tv.tv_sec * 1000LL + tv.tv_usec / 1000LL);
     return tv.tv_sec * 1000LL + tv.tv_usec / 1000LL;
 }
-
