@@ -15,6 +15,8 @@ t_log *mem_logger;
 t_log *logex;
 t_config *mem_config;
 
+sem_t sem_respuesta_kernel;
+
 int main(int argc, char *argv[])
 {
     if (argc < 2)
@@ -27,6 +29,7 @@ int main(int argc, char *argv[])
     char *archivo_config = argv[1];
     char *config = armar_path_completo("/home/utnso/tp-2026-1c-Roots/kernel_memory/config", archivo_config);
     //printf("HOLA");
+    sem_init(&sem_respuesta_kernel,0,0);
     inicializar_kernel_memory(config);
 
     log_info(mem_logger, "PUERTO_ESCUCHA = %s", PUERTO_ESCUCHA);

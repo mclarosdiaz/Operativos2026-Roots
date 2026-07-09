@@ -6,6 +6,11 @@ void FIFO(t_cpu *cpu)
 
     sem_wait(&sem_ready);
 
+    if(compactacion)
+        {
+            sem_post(&sem_ready);
+            return;
+        }
     if (!queue_is_empty(cola_ready))
     {
                 
@@ -41,7 +46,11 @@ void FIFO(t_cpu *cpu)
 void RR(t_cpu *cpu)
 {
     sem_wait(&sem_ready);
-
+    if(compactacion)
+        {
+            sem_post(&sem_ready);
+            return;
+        }
     long long tiempo = tiempo_actual_ms() - cpu->tiempo_ejecutando;
     // log_warning(kernel_log, "tiempo transcurrido general: %lld", tiempo_actual_ms());
     // log_warning(kernel_log, "tiempo transcurrido de cpu: %lld del pid %d", cpu->tiempo_ejecutando,cpu->procesoEjecutando);
@@ -54,6 +63,11 @@ void RR(t_cpu *cpu)
 
             enviar_desalojo_fin_quantum(cpu);
             sem_wait(&cpu->espera_FQ);
+            if (compactacion)
+{
+    sem_post(&sem_ready);
+    return;
+}
             if (!queue_is_empty(cola_ready))
             {
                 log_error(kernel_log, "tamaño de la cola ready %d", queue_size(cola_ready));
@@ -98,12 +112,22 @@ void RR(t_cpu *cpu)
 
 void CMN(t_cpu *cpu)
 {
+    if(compactacion)
+        {
+            return;
+        }
     colas_multiNivel *colaElegida = NULL;
     //log_warning(kernel_log,"voy a hacer lock");
     pthread_mutex_lock(&cpu->mutex);
     if (!cpu->esta_ocupada)
     {
         sem_wait(&sem_ready);
+        if (compactacion)
+{
+    sem_post(&sem_ready);
+    pthread_mutex_unlock(&cpu->mutex);
+    return;
+}
 
         pthread_mutex_lock(&mutex_lista_colasMulti);
 
@@ -264,12 +288,19 @@ void enviar_desalojo_por_prioridad(t_cpu *cpu)
 }
 void FIFO_CMN(t_cpu *cpu, colas_multiNivel *cola)
 {
+    if(compactacion)
+        {
+            sem_post(&sem_ready);
+            return;
+        }
     pthread_mutex_lock(&cola->mutex);
 
     if (queue_is_empty(cola->cola))
     {
-        pthread_mutex_unlock(&cola->mutex);
-        return;
+    
+           pthread_mutex_unlock(&cola->mutex);
+    sem_post(&sem_ready);
+          return;
     }
 
     t_proceso *proceso = queue_pop(cola->cola);
@@ -298,11 +329,18 @@ void FIFO_CMN(t_cpu *cpu, colas_multiNivel *cola)
 
 void RR_CMN(t_cpu *cpu, colas_multiNivel *cola)
 {
+
+    if(compactacion)
+        {
+            sem_post(&sem_ready);
+            return;
+        }
     pthread_mutex_lock(&cola->mutex);
 
     if (queue_is_empty(cola->cola))
     {
         pthread_mutex_unlock(&cola->mutex);
+    sem_post(&sem_ready);
         return;
     }
 

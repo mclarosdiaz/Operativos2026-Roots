@@ -14,6 +14,9 @@ extern t_log *logex;
 extern t_config *mem_config;
 extern void* buffer_lectura;
 extern pthread_mutex_t mutex_buffer_lectura; 
+extern int tamanioCompactacion;
+extern int pidCompactacion;
+extern int idSegmentoCompactacion;
 
 extern int BLOCK_SIZE;
 extern int SWAP_SIZE;
@@ -41,3 +44,5 @@ extern pthread_mutex_t mutex_lista_bloques;
 extern t_list* requests_en_curso;
 
 extern pthread_mutex_t mutex_requests;
+
+extern sem_t sem_respuesta_kernel;

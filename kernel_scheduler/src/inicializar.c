@@ -113,6 +113,7 @@ void inicializar_kernel(char *confg_path)
 
     sem_init(&sem_new, 0, 0);
     sem_init(&sem_ready, 0, 0);
+    
     /* sem_init(&espera_FQ, 0, 0); */
 
     log_info(kernel_log, "KERNEL INICIALIZADA CORRECTAMENTE");

@@ -16,6 +16,8 @@ int tipoInterrupcion; // BSOD =1, FIN_QUANTUM=2, MUTEX_OCUPADO=3
 int next_request_id = 1;
 t_tabla_segmentos *tablaDeSegmentos;
 int contador;
+bool compactacion;
+bool tabla_desactualizada;
 
 int main(int argc, char *argv[])
 {
@@ -108,6 +110,7 @@ void inicializar_cpu(char *config)
     cantidad_puertos = 0;
     huboInterrupcion = false;
     enSyscall = false;
+    tabla_desactualizada=false;
     cantidad_memorias = 0;
     PC = -1;
     PID = -1;
@@ -134,6 +137,7 @@ void inicializar_cpu(char *config)
     sem_init(&sem_sigo, 0, 0);
     sem_init(&sem_tam_max_segmento, 0, 0);
     sem_init(&sem_pedido_lectura, 0, 0);
+    sem_init(&sem_tabla,0,0);
     pthread_mutex_init(&mutex_requests, NULL);
     pthread_mutex_init(&mutex_id, NULL);
     log_info(cpu_log, "CPU INICIALIZADO CORRECTAMENTE");
@@ -240,7 +244,7 @@ void *atender_kernel_scheduler(void *arg)
         case PROCESO:
         {
             log_info(cpu_log, "Me llego un PID");
-            int *desplazamiento = 0;
+            int desplazamiento = 0;
             int *pidAux = extraer_paquete(paquete, &desplazamiento, sizeof(int));
             PID = *pidAux;
             log_info(cpu_log, "el pid que me llego es %d", PID);
@@ -256,9 +260,18 @@ void *atender_kernel_scheduler(void *arg)
             break;
         }
         case INICIAR_COMPACTACION:{
+            
             log_info(cpu_log, "LLEGO UN INICIAR COMPACTACION");
+            if(PID==-1 || enSyscall){
+                t_paquete* respuesta= crear_paquete(INICIAR_COMPACTACION);
+                agregar_a_paquete(respuesta,&PID,sizeof(int));
+                enviar_paquete(respuesta,fd_kernel_scheduler);
+                huboInterrupcion=false;
+                break;
+            }
             huboInterrupcion = true;
             tipoInterrupcion = 4; // BSOD =1, FIN_QUANTUM=2, MUTEX_OCUPADO=3
+           
             break;
         }
         case -1:
@@ -348,7 +361,7 @@ void *atender_kernel_memory(void *arg)
         {
 
             log_info(cpu_log, "Recibi el tam maximo del segmento");
-            int *desplazamiento = 0;
+            int desplazamiento = 0;
             int *puntero_a_int = extraer_paquete(paquete, &desplazamiento, sizeof(int));
             tamMaxSegmento = *puntero_a_int;
             log_warning(cpu_log, "tam max de segmento es %d", tamMaxSegmento);
@@ -358,7 +371,7 @@ void *atender_kernel_memory(void *arg)
         case CONTEXTO:
         {
             log_info(cpu_log, "Recibi el contexto del proceso con PID: %d", PID);
-            int *desplazamiento = 0;
+            int desplazamiento = 0;
             r = extraer_paquete(paquete, &desplazamiento, sizeof(t_registrosProcesos));
             PC = r->pc; // esto tiene que estar dentro de r
             sem_post(&sem_contexto);
@@ -367,7 +380,7 @@ void *atender_kernel_memory(void *arg)
         case INSTRUCCION:
         {
             log_info(cpu_log, "recibi instruccion");
-            int *des = 0;
+            int des = 0;
             int tam = *(int *)extraer_paquete(paquete, &des, sizeof(int));
             instruccion_recibida = extraer_paquete(paquete, &des, tam);
             log_info(cpu_log, "lo que recibi fue %s", instruccion_recibida);
@@ -531,10 +544,13 @@ void check_interrupt()
         {
             paquete = crear_paquete(MUTEX_OCUPADO);
         }
+        else if(tipoInterrupcion==4)
+        {
+            paquete= crear_paquete(INICIAR_COMPACTACION);
+        }
         else
         {
             log_error(cpu_log, "el tipo de interrupcion seguramente sea 4 ");
-            
         }
 
         t_paquete *paqueteMemory = crear_paquete(ACTUALIZAR_CONTEXTO);
@@ -602,6 +618,11 @@ void decode(char *instruccion)
     }
     else if (strcmp(token, "MOV_IN") == 0)
     {
+        if(tabla_desactualizada)
+        {
+            actualizarTablaDeSegmentos();
+            tabla_desactualizada=false;
+        }
         char *registroDatos = strtok(NULL, " ");
         execute_move_in(registroDatos);
         log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
@@ -610,6 +631,11 @@ void decode(char *instruccion)
     }
     else if (strcmp(token, "MOV_OUT") == 0)
     {
+        if(tabla_desactualizada)
+        {
+            actualizarTablaDeSegmentos();
+            tabla_desactualizada=false;
+        }
         char *registroDatos = strtok(NULL, " ");
         execute_move_out(registroDatos);
         log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
@@ -645,6 +671,11 @@ void decode(char *instruccion)
     }
     else if (strcmp(token, "COPY_MEM") == 0)
     {
+        if(tabla_desactualizada)
+        {
+            actualizarTablaDeSegmentos();
+            tabla_desactualizada=false;
+        }
         char *registroTamanio = strtok(NULL, " ");
         execute_copy_mem(registroTamanio);
         log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
@@ -687,8 +718,11 @@ void decode(char *instruccion)
         // free(idSegmento);
         // free(tam);
         PC++;
+        
         meBloqueo();
-        actualizarTablaDeSegmentos();
+        //actualizarTablaDeSegmentos();
+        tabla_desactualizada=true;
+
     }
     else if (strcmp(token, "MEM_FREE") == 0)
     {
@@ -699,7 +733,8 @@ void decode(char *instruccion)
         // free(idSegmento);
         PC++;
         meBloqueo();
-        actualizarTablaDeSegmentos();
+        //actualizarTablaDeSegmentos();
+        tabla_desactualizada=true;
     }
     else if (strcmp(token, "SLEEP") == 0)
     {
@@ -769,12 +804,12 @@ void execute_set(char *primeroOperador, char *segundoOperador)
         if (es8bits)
         {
             *(uint8_t *)reg = (uint8_t)valor;
-            log_info(cpu_log,"el valor en reg es %d",*(uint8_t *)reg);
+            //log_info(cpu_log,"el valor en reg es %d",*(uint8_t *)reg);
         }
         else
         {
             *(uint32_t *)reg = (uint32_t)valor;
-            log_info(cpu_log,"el valor en reg es %d",*(uint32_t *)reg);
+            //log_info(cpu_log,"el valor en reg es %d",*(uint32_t *)reg);
         }
     }
 }
@@ -828,11 +863,11 @@ void execute_jnz(char *primerOperador, char *instruccionAEjecutar)
 {
     int valor = atoi(instruccionAEjecutar);
 
-    log_info(cpu_log, "Salto =%d", valor);
+    //log_info(cpu_log, "Salto =%d", valor);
     int es8bits = 1;
     void *reg = obtener_registro(r, primerOperador, &es8bits);
-    log_info(cpu_log, "Valor REg =%d", (uint8_t)reg);
-    log_info(cpu_log, "es8bits", es8bits);
+    //log_info(cpu_log, "Valor REg =%d", (uint8_t)reg);
+    //log_info(cpu_log, "es8bits", es8bits);
 
     if (reg != NULL)
     {
@@ -1576,12 +1611,12 @@ void RegistroEsPc(char *operador)
 {
     if (strcmp(operador, "PC") != 0)
     {
-        log_info(cpu_log,"no toque pc");
+        //log_info(cpu_log,"no toque pc");
         PC++;
     }
     else
     {
-        log_info(cpu_log,"toquetee pc, asi que ahora lo actualizo a %d",r->pc);
+        //log_info(cpu_log,"toquetee pc, asi que ahora lo actualizo a %d",r->pc);
         PC=r->pc;
     }
 }
@@ -1589,6 +1624,7 @@ void meBloqueo()
 {
     enSyscall = true;
     anteriorPid = PID;
+    //PID=-1;
 
     t_paquete *paqueteMemory = crear_paquete(ACTUALIZAR_CONTEXTO);
     agregar_a_paquete(paqueteMemory, &anteriorPid, sizeof(int));
@@ -1606,7 +1642,7 @@ void meBloqueo()
         sem_wait(&sem_interrupcion);
         log_warning(cpu_log, "pase de aca cheeee");
         enSyscall = false;
-        huboInterrupcion = false;
+        //huboInterrupcion = false;
         tipoInterrupcion = -1;
     }
     else

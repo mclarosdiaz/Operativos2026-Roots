@@ -3,27 +3,31 @@
 
 void plani_largo()
 {
-    log_warning(kernel_log,"estoy esperando nuevo proceso de la cola de new");
+    log_warning(kernel_log, "estoy esperando nuevo proceso de la cola de new");
     sem_wait(&sem_new);
     log_warning(kernel_log, "pase el sem new");
-    
+
     if (!queue_is_empty(cola_new))
     {
-        t_proceso* proceso0 = queue_peek(cola_new);
-        if(proceso0->pid == 0 ){
+        t_proceso *proceso0 = queue_peek(cola_new);
+        if (proceso0->pid == 0)
+        {
             enviar_proceso_a_memoria(proceso0);
         }
-        if(strcmp(PLANIFICATION_ALGORITHM, "CMN")== 0){
+        if (strcmp(PLANIFICATION_ALGORITHM, "CMN") == 0)
+        {
             pthread_mutex_lock(&mutex_lista_colasMulti);
-            for(int i = 0; i<list_size(lista_colasMulti); i++){
-                colas_multiNivel* encolarCola = list_get(lista_colasMulti,i);
-                if(proceso0->prioridad == encolarCola->prioridad){
+            for (int i = 0; i < list_size(lista_colasMulti); i++)
+            {
+                colas_multiNivel *encolarCola = list_get(lista_colasMulti, i);
+                if (proceso0->prioridad == encolarCola->prioridad)
+                {
                     pthread_mutex_lock(&encolarCola->mutex);
                     queue_push(encolarCola->cola, proceso0);
                     pthread_mutex_unlock(&encolarCola->mutex);
                 }
             }
-            pthread_mutex_unlock(&mutex_lista_colasMulti); //hola
+            pthread_mutex_unlock(&mutex_lista_colasMulti); // hola
         }
         log_warning(kernel_log, "voy a hacer pop");
         pthread_mutex_lock(&mutex_cola_new);
@@ -42,23 +46,38 @@ void plani_largo()
 
 void plani_corto()
 {
-    if(!compactacion){
+    if (compactacion)
+    {
+       return;
+    }
     for (int i = 0; i < list_size(cpus_conectadas); i++)
     {
+        if(compactacion)
+        {
+            return;
+        }
         t_cpu *cpu = list_get(cpus_conectadas, i);
         if (strcmp(PLANIFICATION_ALGORITHM, "FIFO") == 0)
+        {
+           
             FIFO(cpu);
+        }
         if (strcmp(PLANIFICATION_ALGORITHM, "RR") == 0)
+        {
+            
             RR(cpu);
-        if(strcmp(PLANIFICATION_ALGORITHM, "CMN")==0) 
+        }
+        if (strcmp(PLANIFICATION_ALGORITHM, "CMN") == 0)
+        {
+            
             CMN(cpu);
-    }
+        }
     }
 }
 
 void plani_medio()
 {
- chequeo_suspension();
+    chequeo_suspension();
 }
 
 void planificar_largo()
@@ -73,10 +92,9 @@ void planificar_medio()
 {
     // while (1)
     // {
-        plani_medio();
+    plani_medio();
     // }
 }
-
 
 void planificar_corto()
 {
@@ -93,11 +111,10 @@ void enviar_proceso_a_memoria(t_proceso *proceso)
     int tam = strlen(proceso->path_archivo);
     agregar_a_paquete(paquete, &tam, sizeof(int));
     agregar_a_paquete(paquete, proceso->path_archivo, tam);
-    enviar_paquete(paquete,fd_memoria);
+    enviar_paquete(paquete, fd_memoria);
     eliminar_paquete(paquete);
-    log_info(kernel_log,"Envie paquete NUEVO a memoria");
+    log_info(kernel_log, "Envie paquete NUEVO a memoria");
 }
-
 
 void chequeo_suspension()
 {
@@ -119,8 +136,8 @@ void chequeo_suspension()
 
             if (tiempo_bloqueado >= SUSPENSION_TIMEOUT)
             {
-                log_info(kernel_log,"cola block");
-             
+                log_info(kernel_log, "cola block");
+
                 sacar_proceso_por_pid(proceso->pid, cola_block);
 
                 pthread_mutex_unlock(&mutex_cola_block);
