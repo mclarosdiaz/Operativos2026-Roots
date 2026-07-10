@@ -27,6 +27,9 @@ extern pthread_mutex_t mutex_memoria_total;
 extern int FD_KS;
 extern int FD_SWAP;
 
+extern sem_t sem_desuspender;
+extern sem_t sem_desuspender_compactacion;
+
 extern t_list* lista_procesos_memoria;
 extern t_list* lista_huecos;
 extern t_list* lista_memory_stick;

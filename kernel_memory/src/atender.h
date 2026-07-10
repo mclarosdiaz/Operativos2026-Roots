@@ -25,11 +25,11 @@ t_bloque_swap* crear_bloque_swap(int pid, int numero_bloque, t_segmento* segment
 t_bloque_swap* buscar_bloque_swap(int pid, int numero_segmento,t_list* lista_bloques,pthread_mutex_t mutex);
 
 void suspender_proceso(int pid); 
-void desuspender_segmento(t_segmento* seg,int nbloque);
-void desuspender_proceso(int pid);
+void desuspender_segmento(t_segmento* seg,int nbloque,int pid);
+void desuspender_proceso();
 void suspender_segmento(t_segmento *seg,int nbloque);
 void enviar_swap(int nbloque, int tamanio, void* buffer);
-void leer_swap(int nbloque, void* buffer);
+void leer_swap(int nbloque,int tam, void* buffer);
 void liberar_bloques_swap(int pid,t_list* lista_bloques);
 bool hay_espacio_para_unswap(int pid);
 char* mostrar_lista(char* init, t_list* lista, char*(*elemento_printer)(void*));

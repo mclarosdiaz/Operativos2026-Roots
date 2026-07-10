@@ -11,16 +11,19 @@ pthread_mutex_t mutex_lista_huecos;
 pthread_mutex_t mutex_lista_cpus;
 pthread_mutex_t mutex_lista_ms;
 pthread_mutex_t mutex_compactacion;
-
+int PID_DESUSPENDER =-1;
 pthread_mutex_t mutex_memoria_total;
 int MEMORIA_TOTAL;
 int FD_KS;
 int FD_SWAP;
 void *buffer_lectura;
+sem_t sem_desuspender;
+sem_t sem_desuspender_compactacion;
 
 int tamanioCompactacion;
 int pidCompactacion;
 int idSegmentoCompactacion;
+int nbloqueGlobal = -1;
 
 t_list *requests_en_curso;
 
@@ -52,6 +55,7 @@ void notificar_mss_a_cpu(int fd_cpu)
     log_info(mem_logger, "Ms hasta ahora = %d", cantidad);
     t_ms_cliente *ms_s = malloc(sizeof(t_ms_cliente) * cantidad);
     log_warning(mem_logger, "enviadno info de ms_s a nueva cpu");
+    
     for (int i = 0; i < cantidad; i++)
     {
         log_warning(mem_logger, "la cantidad de la lista es %d", cantidad);
@@ -264,7 +268,7 @@ void manejar_memory_stick(int fd_ms)
             int desplazamiento = 0;
             int tam_mem = *(int *)extraer_paquete(paquete_in, &desplazamiento, sizeof(int));
             int puerto_ms = *(int *)extraer_paquete(paquete_in, &desplazamiento, sizeof(int));
-
+            
             ms->ms_puerto = puerto_ms;
             log_info(mem_logger, "puerto : %d", puerto_ms);
             ms->tamanio = tam_mem;
@@ -308,7 +312,7 @@ void manejar_memory_stick(int fd_ms)
         case MS_READ:
         {
             log_info(mem_logger, "llego un MSREAD");
-
+            
             t_request *req = buscar_request(ms->ms_puerto);
             int desplazamiento = 0;
             int leng = *(int *)extraer_paquete(paquete_in, &desplazamiento, sizeof(int));
@@ -596,13 +600,9 @@ void manejar_kernel_scheduler(int fd_ks)
             int desplazamiento = 0;
             int pid = *(int *)extraer_paquete(paquete_in, &desplazamiento, sizeof(int));
             log_warning(mem_logger, "INICIO desSUSPENDO PROCESO %d", pid);
-
-            desuspender_proceso(pid);
-
-            t_paquete *paquete = crear_paquete(DESUSPENSION);
-            agregar_a_paquete(paquete, &pid, sizeof(int));
-            enviar_paquete(paquete, fd_ks);
-            log_info(mem_logger, "envie paquete de desSUSPENDO");
+            PID_DESUSPENDER = pid;
+            sem_post(&sem_desuspender);
+            //desuspender_proceso(pid);
             break;
         }
         case STDOUT_MEM:
@@ -758,9 +758,8 @@ void manejar_kernel_scheduler(int fd_ks)
             pthread_mutex_lock(&mutex_lista_huecos);
             t_hueco *hueco = buscar_hueco(tamanioCompactacion);
             pthread_mutex_unlock(&mutex_lista_huecos);
-
-
-            if (!hueco)
+            
+            if (!hueco) //ESTP MP DEBEROA PÄSAR
             {
                 pthread_mutex_unlock(&mutex_compactacion);
                 t_paquete *paquete = crear_paquete(ERROR_SEGMENTO);
@@ -768,36 +767,47 @@ void manejar_kernel_scheduler(int fd_ks)
                 agregar_a_paquete(paquete, &a, sizeof(int));
                 enviar_paquete(paquete, fd_ks);
                 eliminar_paquete(paquete);
-                break;
+                abort();
             }
 
             log_info(mem_logger, "Hueco elegido %s", mostrar_hueco(hueco));
-            t_segmento *segmento = crear_segmento(hueco->inicio, tamanioCompactacion);
 
-            pthread_mutex_lock(&mutex_lista_huecos);
-            ajustar_hueco(hueco, tamanioCompactacion);
-            pthread_mutex_unlock(&mutex_lista_huecos);
+            
 
             log_warning(mem_logger, "proceso a buscar es %d ", pidCompactacion);
-            // if (compactacion_por_suspencion && pidCompactacion == -1){
-            //     log_info(mem_logger, "Hueco elegido %s", mostrar_hueco(hueco));
-            //     realloc_segmento(segmento, hueco->inicio);
+            if (compactacion_por_suspencion && nbloqueGlobal!=-1 && pidCompactacion!=-1){
+                t_proceso *p = buscar_proceso(lista_procesos_memoria, pidCompactacion);
+                t_segmento *segmento =buscar_segmento(p->tabla_segmento,idSegmentoCompactacion);
+
+                realloc_segmento(segmento, hueco->inicio);
                 
-            //     pthread_mutex_lock(&mutex_lista_huecos);
-            //     ajustar_hueco(hueco, segmento->tamanio);
-            //     pthread_mutex_unlock(&mutex_lista_huecos);
-            // }
-            // else 
-            if(compactacion_por_suspencion == false && pidCompactacion != -1){
+                pthread_mutex_lock(&mutex_lista_huecos);
+                ajustar_hueco(hueco, segmento->tamanio);
+                pthread_mutex_unlock(&mutex_lista_huecos);
+
+                void *buffer = malloc(segmento->tamanio);
+                leer_swap(nbloqueGlobal,segmento->tamanio,buffer);
+                log_info(mem_logger, "##Recibi de swap bloque %d de seg %d contenido %s", nbloqueGlobal, segmento->numero_segmento,buffer);
+                escribir(segmento->base, segmento->tamanio, buffer);
+                nbloqueGlobal=-1;
+                free(buffer);
+                sem_post(&sem_desuspender_compactacion);
+            }
+            else if(compactacion_por_suspencion == false && pidCompactacion!=-1 && nbloqueGlobal==-1){
+                pthread_mutex_lock(&mutex_lista_huecos);
+                ajustar_hueco(hueco, tamanioCompactacion);
+                pthread_mutex_unlock(&mutex_lista_huecos);
+
                 t_proceso *p = buscar_proceso(lista_procesos_memoria, pidCompactacion);
                 if (p == NULL)
                 {
-                    log_error(mem_logger, "P ES NULL EN 682");
+                    log_error(mem_logger, "P ES NULL EN 805");
                 }
+                t_segmento *segmento = crear_segmento(hueco->inicio, tamanioCompactacion);
                 add_segmento_a(p, segmento, idSegmentoCompactacion);
             }
             else{
-                log_error(mem_logger, "compactacion_por_suspencion es false y pidCompactacion es -1");
+                log_error(mem_logger, "nb %d pid %d cps %d",nbloqueGlobal,pidCompactacion,compactacion_por_suspencion);
                 abort();
             }
             pthread_mutex_unlock(&mutex_compactacion);
@@ -1020,8 +1030,7 @@ t_ms_cliente *buscar_ms(int dir_fisica_global)
     for (int i = 0; i < list_size(lista_memory_stick); ++i)
     {
         t_ms_cliente *ms = list_get(lista_memory_stick, i);
-        if (dir_fisica_global >= ms->dir_inicio &&
-            dir_fisica_global < ms->dir_inicio + ms->tamanio)
+        if (dir_fisica_global >= ms->dir_inicio && dir_fisica_global < ms->dir_inicio + ms->tamanio)
             return ms;
     }
     return NULL;
@@ -1198,7 +1207,7 @@ void enviar_swap(int nbloque,int tamanio, void *buffer)
     enviar_paquete(paquete, FD_SWAP);
     eliminar_paquete(paquete);
 }
-void leer_swap(int nbloque, void *buffer)
+void leer_swap(int nbloque,int tam, void *buffer)
 {
     t_paquete *paquete = crear_paquete(SWAPR);
     agregar_a_paquete(paquete, &nbloque, sizeof(int));
@@ -1212,32 +1221,44 @@ void leer_swap(int nbloque, void *buffer)
     
     
     pthread_mutex_lock(&req_swap->lock);
-    memcpy(buffer, req_swap->buffer, BLOCK_SIZE);
+    memcpy(buffer, req_swap->buffer, tam);
     pthread_mutex_unlock(&req_swap->lock);
 
     log_info(mem_logger, "llego sempost read request swap");
 }
 
-void desuspender_proceso(int pid)
+void desuspender_proceso()
 {
-    pthread_mutex_lock(&mutex_lista_procesos_memoria);
-    pthread_mutex_lock(&mutex_lista_procesos_suspendidos);
-    t_proceso *proc = buscar_proceso(lista_procesos_suspendidos, pid);
+    log_info(mem_logger, "PRE WHILE DESPROC");
+    while(1){
+        sem_wait(&sem_desuspender);
+        int pid = PID_DESUSPENDER;
+        log_info(mem_logger, "DESUSPENDO HILO PROC  %d",pid);
+        pthread_mutex_lock(&mutex_lista_procesos_memoria);
+        pthread_mutex_lock(&mutex_lista_procesos_suspendidos);
+        t_proceso *proc = buscar_proceso(lista_procesos_suspendidos, pid);
 
-    if (!list_remove_element(lista_procesos_suspendidos, proc))
-        log_error(mem_logger, "PROCESO NO ESTABA EN LISTA DE SUSPENDIDOS");
-    list_add(lista_procesos_memoria, proc);
+        if (!list_remove_element(lista_procesos_suspendidos, proc)){
+            log_error(mem_logger, "PROCESO NO ESTABA EN LISTA DE SUSPENDIDOS");
+            abort();
+        }
+        list_add(lista_procesos_memoria, proc);
+        pthread_mutex_unlock(&mutex_lista_procesos_memoria);
+        pthread_mutex_unlock(&mutex_lista_procesos_suspendidos);
+        log_info(mem_logger, "DesSUSPENDO seg %d",pid);
+        for (int i = 0; i < list_size(proc->tabla_segmento); i++)
+        {
+            t_segmento *seg = (t_segmento *)list_get(proc->tabla_segmento, i);
+            t_bloque_swap *bloque = buscar_bloque_swap(pid, seg->numero_segmento, lista_bloques, mutex_lista_bloques);
+            desuspender_segmento(seg, bloque->nbloque,pid);
+        }
 
-    for (int i = 0; i < list_size(proc->tabla_segmento); i++)
-    {
-        t_segmento *seg = (t_segmento *)list_get(proc->tabla_segmento, i);
-        t_bloque_swap *bloque = buscar_bloque_swap(pid, seg->numero_segmento, lista_bloques, mutex_lista_bloques);
-        desuspender_segmento(seg, bloque->nbloque);
-    }
-    pthread_mutex_unlock(&mutex_lista_procesos_memoria);
-    pthread_mutex_unlock(&mutex_lista_procesos_suspendidos);
-
-    liberar_bloques_swap(pid, lista_bloques);
+        liberar_bloques_swap(pid, lista_bloques);
+        t_paquete *paquete = crear_paquete(DESUSPENSION);
+        agregar_a_paquete(paquete, &pid, sizeof(int));
+        enviar_paquete(paquete, FD_KS);
+        log_info(mem_logger, "Termine desuspencion de %d envie paquete de desSUSPENDO",pid);
+}
 }
 
 t_bloque_swap *crear_bloque_swap(int pid, int numero_bloque, t_segmento *segmento)
@@ -1264,7 +1285,7 @@ t_bloque_swap *buscar_bloque_swap(int pid, int numero_segmento, t_list *lista_bl
     return NULL;
 }
 
-void desuspender_segmento(t_segmento *seg, int nbloque)
+void desuspender_segmento(t_segmento *seg, int nbloque,int pidc)
 {
     pthread_mutex_lock(&mutex_lista_huecos);
     t_hueco *hueco = buscar_hueco(seg->tamanio);
@@ -1277,13 +1298,16 @@ void desuspender_segmento(t_segmento *seg, int nbloque)
             avisar_compactacion();
             // pthread_mutex_unlock(&mutex_lista_huecos);
             // realizar_compactacion();
-            // pthread_mutex_lock(&mutex_compactacion);
-            // tamanioCompactacion = seg->tamanio;
-            // pidCompactacion = -1;
-            // idSegmentoCompactacion = seg->numero_segmento;
-            // compactacion_por_suspencion = true;
-            // realizar_compactacion_v2();
-            // pthread_mutex_unlock(&mutex_compactacion);
+            pthread_mutex_lock(&mutex_compactacion);
+            tamanioCompactacion = seg->tamanio;
+            pidCompactacion = pidc;
+            idSegmentoCompactacion = seg->numero_segmento;
+            compactacion_por_suspencion = true;
+            nbloqueGlobal = nbloque;
+            pthread_mutex_unlock(&mutex_compactacion);
+            log_info(mem_logger, "DesSUSPENDO hay compac");
+            sem_wait(&sem_desuspender_compactacion);
+            log_info(mem_logger, "DesSUSPENDO fin compac");
         }
         else
         {
@@ -1295,21 +1319,23 @@ void desuspender_segmento(t_segmento *seg, int nbloque)
             // abort();  TODO
         }
     }
-    t_paquete *paquete = recibir_paquete(FD_KS);
-    
-    if (!paquete || paquete->cod_op != INICIAR_COMPACTACION)
-    {
-        log_error(mem_logger, "Error recibiendo INICIAR_COMPACTACION en suspencion");
-        eliminar_paquete(paquete);
-        abort();
+    else{
+
+        void *buffer = malloc(seg->tamanio);
+        leer_swap(nbloque,seg->tamanio, buffer);
+        log_info(mem_logger, "##Recibi de swap bloque %d de seg %d contenido %s", nbloque, seg->numero_segmento,buffer);
+        escribir(seg->base, seg->tamanio, buffer);
+        free(buffer);
     }
+    // t_paquete *paquete = recibir_paquete(FD_KS);
     
-    void *buffer = malloc(seg->tamanio);
-    leer_swap(nbloque, buffer);
-    log_info(mem_logger, "##Recibi de swap bloque %d de seg %d contenido %s", nbloque, seg->numero_segmento,buffer);
-    escribir(seg->base, seg->tamanio, buffer);
-    free(buffer);
-           
+    // if (!paquete || paquete->cod_op != INICIAR_COMPACTACION)
+    // {
+    //     log_error(mem_logger, "Error recibiendo INICIAR_COMPACTACION en suspencion %d",paquete->co);
+    //     eliminar_paquete(paquete);
+    //     abort();
+    // }
+               
 }
 
 void suspender_proceso(int pid)
@@ -1324,7 +1350,7 @@ void suspender_proceso(int pid)
         abort();
     }
     list_add(lista_procesos_suspendidos, proc);
-
+    
     for (int i = 0; i < list_size(proc->tabla_segmento); i++)
     {
         t_segmento *seg = (t_segmento *)list_get(proc->tabla_segmento, i);
@@ -1378,102 +1404,4 @@ void liberar_bloques_swap(int pid, t_list *lista_bloques)
     //     //bloque->numero_bloque = i;
     // }
     pthread_mutex_unlock(&mutex_lista_bloques);
-}
-void realizar_compactacion_v2()
-{
-
-    log_info(mem_logger, "## Inicio de compactacion");
-    log_info(mem_logger, "%s", mostrar_lista("Huecos Pre comp: ", lista_huecos, mostrar_hueco));
-    avisar_compactacion();
-    // 2) ESPERAR OK DEL KS ???
-    // case COMPACTACION_OK: {sem_post(&sem_compactacion);break;} //en el atender del KS
-    // sem_wait(&sem_compactacion);
-
-    // 3) LOCKS
-    pthread_mutex_lock(&mutex_lista_procesos_memoria);
-    pthread_mutex_lock(&mutex_lista_huecos);
-    pthread_mutex_lock(&mutex_lista_ms);
-
-    // lista de todos los segmentos de todos los procesos
-    t_list *lista_todos_segmentos = list_create();
-
-    for (int i = 0; i < list_size(lista_procesos_memoria); i++)
-    {
-        t_proceso *proc = list_get(lista_procesos_memoria, i);
-
-        if (!proc)
-            continue;
-
-        for (int j = 0; j < list_size(proc->tabla_segmento); j++)
-        {
-            t_segmento *entrada_seg = list_get(proc->tabla_segmento, j);
-
-            if (!entrada_seg)
-                continue;
-
-            list_add(lista_todos_segmentos, entrada_seg);
-        }
-    }
-
-    // ORDENAR LISTA POR BASE
-    list_sort(lista_todos_segmentos, ordenar_por_base);
-
-    // COMPACTAR
-
-    int proxima_base_libre = 0;
-
-    for (int i = 0; i < list_size(lista_todos_segmentos); i++)
-    {
-        t_segmento *seg = list_get(lista_todos_segmentos, i);
-
-        if (!seg)
-            continue;
-
-        // SI YA ESTA BIEN UBICADO
-        if (seg->base == proxima_base_libre)
-        {
-            proxima_base_libre += seg->tamanio;
-            continue;
-        }
-        // sino mover
-
-        mover_datos(seg->base, proxima_base_libre, seg->tamanio);
-
-        seg->base = proxima_base_libre;
-
-        seg->limite = seg->base + seg->tamanio - 1;
-
-        proxima_base_libre += seg->tamanio;
-    }
-
-    // RECONSTRUIR HUECOS
-
-    list_clean_and_destroy_elements(lista_huecos, free);
-
-    int espacio_libre = MEMORIA_TOTAL - proxima_base_libre;
-
-    if (espacio_libre > 0)
-    {
-        add_nuevo_hueco(proxima_base_libre, espacio_libre);
-    }
-
-    usleep(COMPACTION_DELAY);
-    // 9) UNLOCKS
-    pthread_mutex_unlock(&mutex_lista_ms);
-    pthread_mutex_unlock(&mutex_lista_huecos);
-    pthread_mutex_unlock(&mutex_lista_procesos_memoria);
-    //--------------------------------------------------------
-    // 10) AVISAR FIN ???
-    //--------------------------------------------------------
-    t_paquete *fin = crear_paquete(FIN_COMPACTACION);
-    int a = 1;
-    agregar_a_paquete(fin,&a,sizeof(int));
-    enviar_paquete(fin, FD_KS);
-    eliminar_paquete(fin);
-    log_info(mem_logger, "## Listas de control");
-    log_info(mem_logger, "%s", mostrar_lista("Huecos: ", lista_huecos, mostrar_hueco));
-    // log_info(mem_logger,"%s", mostrar_lista("Segmentos: ",lista_todos_segmentos,mostrar_segmento));
-    log_info(mem_logger, "%s", mostrar_lista("Procesos en memoria: ", lista_procesos_memoria, mostrar_proceso));
-    log_info(mem_logger, "## Fin de compactacion");
-    list_destroy(lista_todos_segmentos);
 }

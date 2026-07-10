@@ -63,6 +63,9 @@ void inicializar_kernel_memory(char* confg_path){
     pthread_mutex_init(&mutex_lista_procesos_memoria, NULL);
     pthread_mutex_init(&mutex_lista_procesos_suspendidos, NULL);
 
+    sem_init(&sem_desuspender, 0, 0);
+    sem_init(&sem_desuspender_compactacion, 0, 0);
+
 
     log_info(mem_logger,"KERNEL MEMORY ON");
 }

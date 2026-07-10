@@ -61,8 +61,10 @@ void RR(t_cpu *cpu)
         if (tiempo >= RR_QUANTUM)
         {
 
+            int pid = cpu->procesoEjecutando;
             enviar_desalojo_fin_quantum(cpu);
             sem_wait(&cpu->espera_FQ);
+            log_info(kernel_log, "## (%d) - Desalojado por fin de quantum", pid);
             if (compactacion)
             {
                 sem_post(&sem_ready);
@@ -218,6 +220,16 @@ void CMN(t_cpu *cpu)
 
     if (colaMasPrioritaria != NULL)
     {
+        pthread_mutex_lock(&colaMasPrioritaria->mutex);
+        t_proceso *procesoNuevo = queue_peek(colaMasPrioritaria->cola);
+        pthread_mutex_unlock(&colaMasPrioritaria->mutex);
+
+        if (procesoNuevo != NULL)
+        {
+        log_info(kernel_log,
+                "## (%d) Prioridad: %d - Desalojado por cola mas prioritaria por el proceso %d con prioridad %d", procesoEjecutando->pid, procesoEjecutando->prioridad, procesoNuevo->pid, procesoNuevo->prioridad);
+        }
+        
         pthread_mutex_lock(&mutex_procesos_exec);
         list_remove_element(procesos_exec, procesoEjecutando);
         pthread_mutex_unlock(&mutex_procesos_exec);
@@ -243,7 +255,9 @@ void CMN(t_cpu *cpu)
             list_remove_element(procesos_exec, procesoEjecutando);
             pthread_mutex_unlock(&mutex_procesos_exec);
 
+            int pid2 = procesoEjecutando->pid;
             enviar_desalojo_fin_quantum(cpu);
+            log_info(kernel_log, "## (%d) - Desalojado por fin de quantum", pid2);
             return;
         }
     }

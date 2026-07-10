@@ -39,9 +39,11 @@ int main(int argc, char *argv[])
 
     int *fd_server_ptr = malloc(sizeof(int));
     *fd_server_ptr = fd_server;
-
+    pthread_t desuspender_p;
+    pthread_create(&desuspender_p, NULL, (void*)desuspender_proceso, NULL);
+    pthread_detach(desuspender_p);
     pthread_t hilo_aceptador;
-    pthread_create(&hilo_aceptador, NULL, aceptar_conexiones, fd_server_ptr);
+    pthread_create(&hilo_aceptador, NULL, (void*)aceptar_conexiones, fd_server_ptr);
     pthread_join(hilo_aceptador, NULL);
 
     //free(config);

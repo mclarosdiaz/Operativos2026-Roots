@@ -66,6 +66,7 @@ extern pthread_mutex_t mutex_flag_cpus;
 extern sem_t sem_new;
 extern sem_t sem_ready;
 extern sem_t esperando_respuesta;
+extern sem_t sem_desuspension;
 /* extern sem_t espera_FQ; */
 
 extern pthread_t hilo_aceptador;
