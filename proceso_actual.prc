@@ -1,1 +1,5 @@
-/home/utnso/tp-2026-1c-Roots/pruebas/MEMORIA_PRE_0/proceso.prc
+INIT_PROC MEMORIA_PRE_3.prc 1
+SLEEP 10000
+INIT_PROC MEMORIA_PRE_1.prc 2
+INIT_PROC MEMORIA_PRE_2.prc 2
+EXIT
