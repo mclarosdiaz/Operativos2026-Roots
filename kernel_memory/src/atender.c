@@ -262,6 +262,7 @@ void manejar_memory_stick(int fd_ms)
         {
             log_info(mem_logger, "MS desconectada fd=%d", fd_ms);
             t_paquete *paquete_bsod = crear_paquete(BSOD);
+            agregar_a_paquete(paquete_bsod, &ms->ms_puerto, sizeof(int));
             enviar_paquete(paquete_bsod, FD_KS);
             eliminar_paquete(paquete_bsod);
             break;
