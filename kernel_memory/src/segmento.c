@@ -11,7 +11,7 @@ t_segmento* crear_segmento(int inicio,int tamanio){
     }
     segmento->base = inicio;
     segmento->tamanio = tamanio;
-    segmento->limite = segmento->base + tamanio;
+    segmento->limite = segmento->base + tamanio - 1;
     segmento->numero_segmento =-1;
     return segmento;
 }
