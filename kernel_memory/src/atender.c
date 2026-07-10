@@ -139,7 +139,7 @@ void manejar_CPU(int fd_cpu)
         {
             int des = 0;
             int id = *(int *)extraer_paquete(paquete_in, &des, sizeof(int));
-            log_info(mem_logger,  “## CPU <%d> Conectada”, id);
+            log_info(mem_logger,  "## CPU <%d> Conectada", id);
             break;
         }
         case CONTEXTO:
