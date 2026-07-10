@@ -797,7 +797,7 @@ void *atender_cpu(void *arg)
                                     log_info(kernel_log, "## (%d) Pasa del estado SUSP_BLOCK al estado SUSP_READY", chequeo->pid);
 
                                     aviso_mem_desuspension(chequeo->pid, fd_memoria); // esta funcion manda pid a memoria para que sepa que se desuspendio un proceso
-                                    sem_wait(&sem_desuspension);
+                                
                                 }else{
 
                                 siguiente->estado = READY;
@@ -1414,7 +1414,7 @@ void *atender_io(void *arg)
                         log_info(kernel_log, "## (%d) finalizó IO y pasa a SUSP. READY", chequeo->pid);
 
                         aviso_mem_desuspension(chequeo->pid, fd_memoria);
-                        sem_wait(&sem_desuspension);
+                        
                     }else{
 
                     pthread_mutex_lock(&mutex_cola_ready);
@@ -1501,7 +1501,7 @@ void *atender_io(void *arg)
                         log_info(kernel_log, "## (%d) finalizó IO y pasa a SUSP. READY", chequeo->pid);
 
                         aviso_mem_desuspension(chequeo->pid, fd_memoria);
-                        sem_wait(&sem_desuspension);
+                        
                     }else{
 
                     pthread_mutex_lock(&mutex_cola_ready);
@@ -1656,7 +1656,7 @@ void *atender_memory(void *arg)
 
                             log_info(kernel_log, "## (%d) Pasa del estado SUSP_BLOCK al estado SUSP_READY", chequeo->pid);
                             aviso_mem_desuspension(chequeo->pid, fd_memoria);
-                            sem_wait(&sem_desuspension);
+                           
                             break;
                         }
                     }
@@ -1788,7 +1788,7 @@ void *atender_memory(void *arg)
                     }
                 }
             }
-            sem_post(&sem_desuspension);
+            
             sem_post(&sem_ready);
             break;
         }
