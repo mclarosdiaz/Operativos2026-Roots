@@ -28,6 +28,7 @@ typedef struct{
     sem_t desalojo_mutex;
     sem_t espera_FQ;
     pthread_mutex_t mutex;
+    bool activa;
 }t_cpu;
 
 typedef struct{
@@ -106,6 +107,7 @@ void aviso_mem_suspension(int , int );
 long long tiempo_actual_pb();
 void consultar_por_memoria(int pid, int fd);
 void recorrer_cola_susReady(t_queue *cola);
+static void liberar_cpu(t_cpu *conexion);
 
 /* typedef struct{
     int pid;

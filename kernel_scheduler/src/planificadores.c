@@ -10,7 +10,7 @@ char *mostrar_proc(void *elem)
     char *result = malloc(100);
     if (result)
     {
-        sprintf(result, "Proc_k{PID:%d}\n",e->pid);
+        sprintf(result, "Proc_k{PID:%d}\n", e->pid);
     }
     return result;
 }
@@ -77,29 +77,37 @@ void plani_corto()
 {
     if (compactacion)
     {
-       return;
+        return;
     }
     for (int i = 0; i < list_size(cpus_conectadas); i++)
     {
-        if(compactacion)
+        if (compactacion)
         {
             return;
         }
         t_cpu *cpu = list_get(cpus_conectadas, i);
+        if (!cpu->activa)
+{
+    continue;
+}
         if (strcmp(PLANIFICATION_ALGORITHM, "FIFO") == 0)
         {
-           
+
             FIFO(cpu);
         }
         if (strcmp(PLANIFICATION_ALGORITHM, "RR") == 0)
         {
-            
+
             RR(cpu);
         }
         if (strcmp(PLANIFICATION_ALGORITHM, "CMN") == 0)
         {
-            
-            CMN(cpu);
+            bool hubo_desalojo = CMN(cpu);
+
+            if (hubo_desalojo)
+            {
+                return;
+            }
         }
     }
 }
@@ -129,6 +137,7 @@ void planificar_corto()
 {
     while (1)
     {
+           sem_wait(&sem_cpu_libre);
         plani_corto();
     }
 }
@@ -165,16 +174,16 @@ void chequeo_suspension()
 
             if (tiempo_bloqueado >= SUSPENSION_TIMEOUT)
             {
-                log_info(kernel_log, "%s",mostrar_lista("Elems c_block pre coso: ",cola_block->elements,mostrar_proc));                
+                log_info(kernel_log, "%s", mostrar_lista("Elems c_block pre coso: ", cola_block->elements, mostrar_proc));
                 log_info(kernel_log, "cola block");
-                
-                int cant=list_size(cola_block->elements);
-                log_info(kernel_log,"la cant en la cola de block pre es %d",cant);
+
+                int cant = list_size(cola_block->elements);
+                log_info(kernel_log, "la cant en la cola de block pre es %d", cant);
                 sacar_proceso_por_pid(proceso->pid, cola_block);
-                cant=list_size(cola_block->elements);
-                log_info(kernel_log,"la cant en la cola de block post es %d",cant);
+                cant = list_size(cola_block->elements);
+                log_info(kernel_log, "la cant en la cola de block post es %d", cant);
                 pthread_mutex_unlock(&mutex_cola_block);
-                log_info(kernel_log, "%s",mostrar_lista("Elems c_block pos coso:  ",cola_block->elements,mostrar_proc));  
+                log_info(kernel_log, "%s", mostrar_lista("Elems c_block pos coso:  ", cola_block->elements, mostrar_proc));
 
                 proceso->estado = SUSP_BLOCK;
 

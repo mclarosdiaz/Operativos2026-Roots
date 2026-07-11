@@ -4,6 +4,8 @@
 bool compactacion;
 int cpus;
 
+
+
 pthread_mutex_t mutex_lista_cpu;
 pthread_mutex_t mutex_lista_io;
 pthread_mutex_t mutex_lista_proceso;
@@ -38,6 +40,7 @@ t_queue *cola_suspReady;
 sem_t sem_espacio_mem;
 sem_t sem_new;
 sem_t sem_ready;
+sem_t sem_cpu_libre;
 /* sem_t espera_FQ; */
 sem_t sem_desuspension;
 
@@ -76,6 +79,24 @@ void *atender_cpu(void *arg)
         {
             int id_cpu = deserializar_int(paquete);
             conexion->id = id_cpu;
+            bool cpu_nueva = false;
+            pthread_mutex_lock(&mutex_lista_cpu);
+
+            if (!conexion->activa)
+            {
+                conexion->activa = true;
+                list_add(cpus_conectadas, conexion);
+                cpus = list_size(cpus_conectadas);
+                cpu_nueva = true;
+            }
+
+            pthread_mutex_unlock(&mutex_lista_cpu);
+
+            if (cpu_nueva)
+            {
+                sem_post(&sem_cpu_libre);
+            }
+
             log_info(kernel_log, "## CPU %d Conectada", conexion->id);
             break;
         }
@@ -145,10 +166,7 @@ void *atender_cpu(void *arg)
                                     }
                                 }
 
-                                pthread_mutex_lock(&conexion->mutex);
-                                conexion->procesoEjecutando = -1;
-                                conexion->esta_ocupada = false;
-                                pthread_mutex_unlock(&conexion->mutex);
+                                liberar_cpu(conexion);
 
                                 break;
                             }
@@ -185,10 +203,7 @@ void *atender_cpu(void *arg)
                                     }
                                 }
 
-                                pthread_mutex_lock(&conexion->mutex);
-                                conexion->procesoEjecutando = -1;
-                                conexion->esta_ocupada = false;
-                                pthread_mutex_unlock(&conexion->mutex);
+                                liberar_cpu(conexion);
 
                                 break;
                             }
@@ -249,10 +264,7 @@ void *atender_cpu(void *arg)
                         }
                     }
 
-                    pthread_mutex_lock(&conexion->mutex);
-                    conexion->procesoEjecutando = -1;
-                    conexion->esta_ocupada = false;
-                    pthread_mutex_unlock(&conexion->mutex);
+                    liberar_cpu(conexion);
 
                     break;
                 }
@@ -328,10 +340,7 @@ void *atender_cpu(void *arg)
                                     }
                                 }
 
-                                pthread_mutex_lock(&conexion->mutex);
-                                conexion->procesoEjecutando = -1;
-                                conexion->esta_ocupada = false;
-                                pthread_mutex_unlock(&conexion->mutex);
+                               liberar_cpu(conexion);
 
                                 break;
                             }
@@ -370,10 +379,7 @@ void *atender_cpu(void *arg)
                                     }
                                 }
 
-                                pthread_mutex_lock(&conexion->mutex);
-                                conexion->procesoEjecutando = -1;
-                                conexion->esta_ocupada = false;
-                                pthread_mutex_unlock(&conexion->mutex);
+                                liberar_cpu(conexion);
 
                                 break;
                             }
@@ -403,6 +409,13 @@ void *atender_cpu(void *arg)
                     sacar_proceso_por_pid(procesoDesalojado->pid, cola_exec);
                     pthread_mutex_unlock(&mutex_cola_exec);
 
+                    if (strcmp(PLANIFICATION_ALGORITHM, "CMN") == 0)
+                    {
+                        pthread_mutex_lock(&mutex_procesos_exec);
+                        list_remove_element(procesos_exec, procesoDesalojado);
+                        pthread_mutex_unlock(&mutex_procesos_exec);
+                    }
+
                     procesoDesalojado->estado = READY;
 
                     pthread_mutex_lock(&mutex_cola_ready);
@@ -431,12 +444,10 @@ void *atender_cpu(void *arg)
                         pthread_mutex_unlock(&mutex_lista_colasMulti);
                     }
 
-                    pthread_mutex_lock(&conexion->mutex);
-                    conexion->procesoEjecutando = -1;
-                    conexion->esta_ocupada = false;
-                    pthread_mutex_unlock(&conexion->mutex);
+                   liberar_cpu(conexion);
 
                     sem_post(&sem_ready);
+                    sem_post(&conexion->desalojo_mutex);
 
                     break;
                 }
@@ -512,11 +523,7 @@ void *atender_cpu(void *arg)
                             }
                         }
                     }
-                    pthread_mutex_lock(&conexion->mutex);
-                    log_info(kernel_log, "soy 488");
-                    conexion->procesoEjecutando = -1;
-                    conexion->esta_ocupada = false;
-                    pthread_mutex_unlock(&conexion->mutex);
+                    liberar_cpu(conexion);
                     log_info(kernel_log, "el tamnanio de la cola ready es %d y de exec es %d", list_size(cola_ready->elements), list_size(cola_exec->elements));
                     sem_post(&sem_ready);
                     break;
@@ -592,10 +599,7 @@ void *atender_cpu(void *arg)
                                         }
                                         pthread_mutex_unlock(&mutex_lista_proceso);
                                     }
-                                    pthread_mutex_lock(&conexion->mutex);
-                                    conexion->procesoEjecutando = -1;
-                                    conexion->esta_ocupada = false;
-                                    pthread_mutex_unlock(&conexion->mutex);
+                                    liberar_cpu(conexion);
 
                                     sem_post(&sem_ready);
                                 }
@@ -662,10 +666,7 @@ void *atender_cpu(void *arg)
 
                                     log_info(kernel_log, "## (%d) Pasa del estado EXEC al estado BLOCK", proceso->pid);
 
-                                    pthread_mutex_lock(&conexion->mutex);
-                                    conexion->procesoEjecutando = -1;
-                                    conexion->esta_ocupada = false;
-                                    pthread_mutex_unlock(&conexion->mutex);
+                                   liberar_cpu(conexion);
 
                                     break;
                                 }
@@ -734,7 +735,7 @@ void *atender_cpu(void *arg)
                                                     log_info(kernel_log, "## %d Cambio de prioridad: %d - %d", procesoPrioridadVieja->pid, procesoPrioridadVieja->prioridad, nuevoMutex->prioridadViejaProceso);
                                                     procesoPrioridadVieja->prioridad = nuevoMutex->prioridadViejaProceso;
                                                     nuevoMutex->prioridadViejaProceso = -1;
-                                                    nuevoMutex->herenciaDePrioridades=false;
+                                                    nuevoMutex->herenciaDePrioridades = false;
                                                 }
                                             }
                                         }
@@ -764,10 +765,7 @@ void *atender_cpu(void *arg)
                                         }
                                     }
 
-                                    pthread_mutex_lock(&conexion->mutex);
-                                    conexion->procesoEjecutando = -1;
-                                    conexion->esta_ocupada = false;
-                                    pthread_mutex_unlock(&conexion->mutex);
+                                   liberar_cpu(conexion);
 
                                     log_info(kernel_log, "## (%d) Libera el Mutex %s", nuevoMutex->pid_duenio, nuevoMutex->nombre);
 
@@ -850,10 +848,7 @@ void *atender_cpu(void *arg)
             }
         case MUTEX_OCUPADO:
         {
-            pthread_mutex_lock(&conexion->mutex);
-            conexion->procesoEjecutando = -1;
-            conexion->esta_ocupada = false;
-            pthread_mutex_unlock(&conexion->mutex);
+            liberar_cpu(conexion);
             sem_post(&conexion->desalojo_mutex);
             break;
         }
@@ -892,11 +887,7 @@ void *atender_cpu(void *arg)
 
                     log_info(kernel_log, "## (%d) Pasa del estado EXEC al estado READY", proceso->pid);
 
-                    pthread_mutex_lock(&conexion->mutex);
-
-                    conexion->procesoEjecutando = -1;
-                    conexion->esta_ocupada = false;
-                    pthread_mutex_unlock(&conexion->mutex);
+                    liberar_cpu(conexion);
 
                     if (strcmp(PLANIFICATION_ALGORITHM, "CMN") == 0)
                     {
@@ -986,10 +977,7 @@ void *atender_cpu(void *arg)
 
                     usleep(100);
 
-                    pthread_mutex_lock(&conexion->mutex);
-                    conexion->procesoEjecutando = -1;
-                    conexion->esta_ocupada = false;
-                    pthread_mutex_unlock(&conexion->mutex);
+                 liberar_cpu(conexion);
 
                     sem_post(&sem_ready);
                 }
@@ -1050,10 +1038,7 @@ void *atender_cpu(void *arg)
 
                     usleep(100);
 
-                    pthread_mutex_lock(&conexion->mutex);
-                    conexion->procesoEjecutando = -1;
-                    conexion->esta_ocupada = false;
-                    pthread_mutex_unlock(&conexion->mutex);
+                    liberar_cpu(conexion);
 
                     sem_post(&sem_ready);
 
@@ -1137,10 +1122,7 @@ void *atender_cpu(void *arg)
                         }
                     }
 
-                    pthread_mutex_lock(&conexion->mutex);
-                    conexion->procesoEjecutando = -1;
-                    conexion->esta_ocupada = false;
-                    pthread_mutex_unlock(&conexion->mutex);
+                  liberar_cpu(conexion);
 
                     sem_post(&sem_ready);
                     break;
@@ -1166,10 +1148,7 @@ void *atender_cpu(void *arg)
             {
                 log_error(kernel_log, "PROCESO ES NULL");
             }
-            pthread_mutex_lock(&conexion->mutex);
-            conexion->procesoEjecutando = -1;
-            conexion->esta_ocupada = false;
-            pthread_mutex_unlock(&conexion->mutex);
+           liberar_cpu(conexion);
 
             pthread_mutex_lock(&mutex_lista_proceso);
             if (!list_remove_element(lista_procesos, procesoN))
@@ -1216,10 +1195,7 @@ void *atender_cpu(void *arg)
 
                     finalizar_proceso(proceso, "SEG_FAULT");
                     // proceso->estado = EXIT_E;
-                    pthread_mutex_lock(&conexion->mutex);
-                    conexion->procesoEjecutando = -1;
-                    conexion->esta_ocupada = false;
-                    pthread_mutex_unlock(&conexion->mutex);
+                    liberar_cpu(conexion);
 
                     if (strcmp(PLANIFICATION_ALGORITHM, "CMN") == 0)
                     {
@@ -1880,10 +1856,7 @@ void aceptar_conexiones_cpu(int fd_cliente)
     sem_init(&conexion->desalojo_mutex, 0, 0);
     sem_init(&conexion->espera_FQ, 0, 0);
     pthread_mutex_init(&conexion->mutex, NULL);
-
-    pthread_mutex_lock(&mutex_lista_cpu);
-    list_add(cpus_conectadas, conexion);
-    pthread_mutex_unlock(&mutex_lista_cpu);
+    conexion->activa=false;
 
     cpus = list_size(cpus_conectadas);
 
@@ -2485,4 +2458,23 @@ void recorrer_cola_susReady(t_queue *cola)
         consultar_por_memoria(procesoElegido->pid, fd_memoria);
     }
     return;
+}
+
+static void liberar_cpu(t_cpu *conexion)
+{
+    bool estaba_ocupada = false;
+
+    pthread_mutex_lock(&conexion->mutex);
+
+    estaba_ocupada = conexion->esta_ocupada;
+
+    conexion->procesoEjecutando = -1;
+    conexion->esta_ocupada = false;
+
+    pthread_mutex_unlock(&conexion->mutex);
+
+    if (estaba_ocupada)
+    {
+        sem_post(&sem_cpu_libre);
+    }
 }

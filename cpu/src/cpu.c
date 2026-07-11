@@ -29,7 +29,7 @@ int main(int argc, char *argv[])
     }
 
     char *archivo_config = argv[1];
-    char *config = armar_path_completo("/home/utnso/so-deploy/tp-2026-1c-Roots/cpu/src/", archivo_config);
+    char *config = armar_path_completo("/home/utnso/tp-2026-1c-Roots/cpu/src/", archivo_config);
     idCpu = atoi(argv[2]);
     inicializar_cpu(config);
 

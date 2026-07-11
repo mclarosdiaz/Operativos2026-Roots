@@ -112,11 +112,11 @@ void RR(t_cpu *cpu)
     }
 }
 
-void CMN(t_cpu *cpu)
+bool CMN(t_cpu *cpu)
 {
     if (compactacion)
     {
-        return;
+        return false;
     }
     colas_multiNivel *colaElegida = NULL;
     // log_warning(kernel_log,"voy a hacer lock");
@@ -128,7 +128,7 @@ void CMN(t_cpu *cpu)
         {
             sem_post(&sem_ready);
             pthread_mutex_unlock(&cpu->mutex);
-            return;
+            return false;
         }
 
         pthread_mutex_lock(&mutex_lista_colasMulti);
@@ -150,7 +150,7 @@ void CMN(t_cpu *cpu)
         {
             pthread_mutex_unlock(&cpu->mutex);
             log_error(kernel_log, "CMN: sem_ready activo pero no hay procesos en colas multinivel");
-            return;
+            return false;
         }
 
         if (strcmp(colaElegida->algoritmo, "FIFO") == 0)
@@ -168,7 +168,7 @@ void CMN(t_cpu *cpu)
             log_error(kernel_log, "CMN: algoritmo no reconocido: %s", colaElegida->algoritmo);
         }
         pthread_mutex_unlock(&cpu->mutex);
-        return;
+        return false;
     }
     pthread_mutex_unlock(&cpu->mutex);
 
@@ -191,7 +191,7 @@ void CMN(t_cpu *cpu)
 
     if (procesoEjecutando == NULL)
     {
-        return;
+        return false;
     }
 
     colas_multiNivel *colaDelProceso = NULL;
@@ -226,16 +226,13 @@ void CMN(t_cpu *cpu)
 
         if (procesoNuevo != NULL)
         {
-        log_info(kernel_log,
-                "## (%d) Prioridad: %d - Desalojado por cola mas prioritaria por el proceso %d con prioridad %d", procesoEjecutando->pid, procesoEjecutando->prioridad, procesoNuevo->pid, procesoNuevo->prioridad);
+            log_info(kernel_log,
+                     "## (%d) Prioridad: %d - Desalojado por cola mas prioritaria por el proceso %d con prioridad %d", procesoEjecutando->pid, procesoEjecutando->prioridad, procesoNuevo->pid, procesoNuevo->prioridad);
         }
-        
-        pthread_mutex_lock(&mutex_procesos_exec);
-        list_remove_element(procesos_exec, procesoEjecutando);
-        pthread_mutex_unlock(&mutex_procesos_exec);
 
         enviar_desalojo_por_prioridad(cpu);
-        return;
+        
+        return true;
     }
 
     if (colaDelProceso != NULL &&
@@ -251,18 +248,15 @@ void CMN(t_cpu *cpu)
 
         if (tiempo >= RR_QUANTUM)
         {
-            pthread_mutex_lock(&mutex_procesos_exec);
-            list_remove_element(procesos_exec, procesoEjecutando);
-            pthread_mutex_unlock(&mutex_procesos_exec);
-
             int pid2 = procesoEjecutando->pid;
             enviar_desalojo_fin_quantum(cpu);
+            sem_wait(&cpu->espera_FQ);
             log_info(kernel_log, "## (%d) - Desalojado por fin de quantum", pid2);
-            return;
+            return true;
         }
     }
 
-    return;
+    return false;
 }
 
 void mandar_proceso_a_cpu(t_proceso *proceso, t_cpu *cpu)
