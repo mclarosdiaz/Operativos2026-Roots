@@ -89,8 +89,8 @@ int main(int argc, char *argv[])
         int *fd_ptr = malloc(sizeof(int));
         *fd_ptr = fd_cliente;
 
-        pthread_create(&hilo_conectar_cpu, NULL, (void *)atender_cpu, fd_ptr);
-        pthread_join(hilo_conectar_cpu, NULL);
+        pthread_create(&hilo_conectar_cpu, NULL, atender_cpu, fd_ptr);
+        pthread_detach(hilo_conectar_cpu);
     }
 
     printf("El SO asignó el puerto: %d\n", puerto_real);
@@ -102,7 +102,7 @@ void *atender_cpu(void *arg)
     int fd_cpu = *(int *)arg;
     free(arg);
     log_info(mem_stick_log, "Iniciando hilo aceptador con fd: %d", fd_cpu);
-    log_info(mem_stick_log, "## Conexión al cpu exitosa.");
+    //log_info(mem_stick_log, "## Conexión al cpu exitosa.");
     bool control_key = 1;
     while (control_key)
     {
@@ -110,12 +110,20 @@ void *atender_cpu(void *arg)
         log_info(mem_stick_log, "hola recibi paqute");
         if (paquete == NULL)
         {
-            log_error(mem_stick_log, "Se recibio un paquete vacio desde CPU X");
-            abort();
+         log_warning(mem_stick_log,
+                "CPU desconectada. FD: %d", fd_cpu); 
+                break;
         }
         int cod_op = paquete->cod_op;
         switch (cod_op)
         {
+        case ID:
+        {
+            int des = 0;
+            int id = *(int *)extraer_paquete(paquete, &des, sizeof(int));
+            log_info(mem_stick_log,  "## CPU <%d> Conectada", id);
+            break;
+        }
         case MY_WRITE:
         {
             procesar_my_write(paquete, fd_cpu);
@@ -147,7 +155,7 @@ void *atender_cpu(void *arg)
 }
 void *atender_kernel_memory()
 {
-    log_info(mem_stick_log, "## Conexión al Kernel Memory exitosa. IP: %d, Puerto: %d", atoi(IP_KERNEL_MEMORY), atoi(PUERTO_MEMORY));
+    log_info(mem_stick_log, "## Conectado a Kernel Memory"); 
     bool control_key = 1;
     while (control_key)
     {

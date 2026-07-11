@@ -181,7 +181,10 @@ void conectar_memorias(char *ip, char **puertos, int cantidad)
             log_error(cpu_log, "No se pudo conectar a memoria en puerto %s", puertos[i]);
             continue;
         }
-
+    t_paquete *paquete = crear_paquete(ID);
+     agregar_a_paquete(paquete, &idCpu, sizeof(int));
+     enviar_paquete(paquete, fd);
+     eliminar_paquete(paquete);
         fds_memorias[cantidad_memorias] = fd;
         // fds_memorias[cantidad_memorias].id = cantidad_memorias;
         int *fd_ptr = malloc(sizeof(int));
