@@ -670,8 +670,24 @@ void manejar_kernel_scheduler(int fd_ks)
             t_proceso *proc = buscar_proceso(lista_procesos_memoria, pid);
             if (!proc)
             {
-                log_error(mem_logger, "ERROR PROC %d NO ENCONTRADO",pid);
-                abort();
+                log_error(mem_logger, "ERROR PROC %d NO ENCONTRADO EN MEMORIA",pid);
+                pthread_mutex_unlock(&mutex_lista_procesos_memoria);
+                pthread_mutex_lock(&mutex_lista_procesos_suspendidos);
+                proc = buscar_proceso(lista_procesos_suspendidos, pid);
+                if (!proc)
+                {
+                    log_error(mem_logger, "ERROR PROC %d NO ENCONTRADO",pid);
+                    abort();
+                }
+                for (int i = 0; i < list_size(proc->tabla_segmento); i++)
+                {
+                    int id_seg = ((t_segmento *)list_get(proc->tabla_segmento, i))->numero_segmento;
+                    libera_segmento(pid, id_seg, lista_procesos_suspendidos);
+                }
+                pthread_mutex_unlock(&mutex_lista_procesos_suspendidos);
+
+                log_info(mem_logger, "##finalizo proceso %d", pid);
+                break;
             }
             for (int i = 0; i < list_size(proc->tabla_segmento); i++)
             {
