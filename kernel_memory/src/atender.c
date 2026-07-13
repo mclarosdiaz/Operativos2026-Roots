@@ -1010,7 +1010,7 @@ char *devolver_instruccion(int pid, int pc)
         log_error(mem_logger, "PID %d no encontrado", pid);
         return NULL;
     }
-    char *pathDelArchivo = armar_path_completo("/home/utnso/tp-2026-1c-Roots/pruebas", proceso->path_archivo);
+    char *pathDelArchivo = armar_path_completo(SCRIPTS_BASEPATH, proceso->path_archivo);
     FILE *f = fopen(pathDelArchivo, "r");
     if (!f)
     {

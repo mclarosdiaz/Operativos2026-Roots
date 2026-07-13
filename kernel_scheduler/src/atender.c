@@ -40,6 +40,8 @@ sem_t sem_new;
 sem_t sem_ready;
 /* sem_t espera_FQ; */
 sem_t sem_desuspension;
+sem_t sem_cola_block;
+sem_t sem_cpu_libre;
 
 int memoria_disponible;
 int prioridadVieja;
@@ -77,6 +79,7 @@ void *atender_cpu(void *arg)
             int id_cpu = deserializar_int(paquete);
             conexion->id = id_cpu;
             log_info(kernel_log, "## CPU %d Conectada", conexion->id);
+            sem_post(&sem_cpu_libre);
             break;
         }
         case STDIN:
@@ -122,6 +125,7 @@ void *atender_cpu(void *arg)
                                 queue_push(cola_block, procesoBloquear);
                                 procesoBloquear->tiempo_block = tiempo_actual_pb();
                                 pthread_mutex_unlock(&mutex_cola_block);
+                                sem_post(&sem_cola_block);
                                 procesoBloquear->estado = BLOCK;
 
                                 log_info(kernel_log, "## (%d) Pasa del estado EXEC al estado BLOCK", procesoBloquear->pid);
@@ -149,7 +153,7 @@ void *atender_cpu(void *arg)
                                 conexion->procesoEjecutando = -1;
                                 conexion->esta_ocupada = false;
                                 pthread_mutex_unlock(&conexion->mutex);
-
+                                sem_post(&sem_cpu_libre);
                                 break;
                             }
                             else
@@ -163,6 +167,7 @@ void *atender_cpu(void *arg)
                                 queue_push(cola_block, procesoBloquear);
                                 procesoBloquear->tiempo_block = tiempo_actual_pb();
                                 pthread_mutex_unlock(&mutex_cola_block);
+                                sem_post(&sem_cola_block);
                                 procesoBloquear->estado = BLOCK;
 
                                 log_info(kernel_log, "## (%d) Pasa del estado EXEC al estado BLOCK", procesoBloquear->pid);
@@ -189,6 +194,7 @@ void *atender_cpu(void *arg)
                                 conexion->procesoEjecutando = -1;
                                 conexion->esta_ocupada = false;
                                 pthread_mutex_unlock(&conexion->mutex);
+                                sem_post(&sem_cpu_libre);
 
                                 break;
                             }
@@ -229,6 +235,7 @@ void *atender_cpu(void *arg)
                     queue_push(cola_block, procesoBuscado);
                     procesoBuscado->tiempo_block = tiempo_actual_pb();
                     pthread_mutex_unlock(&mutex_cola_block);
+                    sem_post(&sem_cola_block);
                     procesoBuscado->estado = BLOCK;
 
                     log_info(kernel_log, "## (%d) Pasa del estado EXEC al estado BLOCK", procesoBuscado->pid);
@@ -253,6 +260,7 @@ void *atender_cpu(void *arg)
                     conexion->procesoEjecutando = -1;
                     conexion->esta_ocupada = false;
                     pthread_mutex_unlock(&conexion->mutex);
+                    sem_post(&sem_cpu_libre);
 
                     break;
                 }
@@ -304,6 +312,7 @@ void *atender_cpu(void *arg)
                                 procesoBloquear->tiempo_block = tiempo_actual_pb();
                                 pthread_mutex_unlock(&mutex_cola_block);
                                 procesoBloquear->estado = BLOCK;
+                                sem_post(&sem_cola_block);
 
                                 log_info(kernel_log, "## (%d) Pasa del estado EXEC al estado BLOCK", procesoBloquear->pid);
 
@@ -332,6 +341,7 @@ void *atender_cpu(void *arg)
                                 conexion->procesoEjecutando = -1;
                                 conexion->esta_ocupada = false;
                                 pthread_mutex_unlock(&conexion->mutex);
+                                sem_post(&sem_cpu_libre);
 
                                 break;
                             }
@@ -349,6 +359,7 @@ void *atender_cpu(void *arg)
                                 procesoBloquear->tiempo_block = tiempo_actual_pb();
                                 pthread_mutex_unlock(&mutex_cola_block);
                                 procesoBloquear->estado = BLOCK;
+                                sem_post(&sem_cola_block);
 
                                 log_info(kernel_log, "## (%d) Pasa del estado EXEC al estado BLOCK", procesoBloquear->pid);
 
@@ -374,6 +385,7 @@ void *atender_cpu(void *arg)
                                 conexion->procesoEjecutando = -1;
                                 conexion->esta_ocupada = false;
                                 pthread_mutex_unlock(&conexion->mutex);
+                                sem_post(&sem_cpu_libre);
 
                                 break;
                             }
@@ -435,6 +447,7 @@ void *atender_cpu(void *arg)
                     conexion->procesoEjecutando = -1;
                     conexion->esta_ocupada = false;
                     pthread_mutex_unlock(&conexion->mutex);
+                    sem_post(&sem_cpu_libre);
 
                     sem_post(&sem_ready);
 
@@ -519,6 +532,7 @@ void *atender_cpu(void *arg)
                     pthread_mutex_unlock(&conexion->mutex);
                     log_info(kernel_log, "el tamnanio de la cola ready es %d y de exec es %d", list_size(cola_ready->elements), list_size(cola_exec->elements));
                     sem_post(&sem_ready);
+                    sem_post(&sem_cpu_libre);
                     break;
                 }
             }
@@ -596,6 +610,7 @@ void *atender_cpu(void *arg)
                                     conexion->procesoEjecutando = -1;
                                     conexion->esta_ocupada = false;
                                     pthread_mutex_unlock(&conexion->mutex);
+                                    sem_post(&sem_cpu_libre);
 
                                     sem_post(&sem_ready);
                                 }
@@ -659,6 +674,7 @@ void *atender_cpu(void *arg)
                                     queue_push(cola_block, proceso);
                                     proceso->tiempo_block = tiempo_actual_pb();
                                     pthread_mutex_unlock(&mutex_cola_block);
+                                    sem_post(&sem_cola_block);
 
                                     log_info(kernel_log, "## (%d) Pasa del estado EXEC al estado BLOCK", proceso->pid);
 
@@ -666,6 +682,7 @@ void *atender_cpu(void *arg)
                                     conexion->procesoEjecutando = -1;
                                     conexion->esta_ocupada = false;
                                     pthread_mutex_unlock(&conexion->mutex);
+                                    sem_post(&sem_cpu_libre);
 
                                     break;
                                 }
@@ -770,7 +787,7 @@ void *atender_cpu(void *arg)
                                     pthread_mutex_unlock(&conexion->mutex);
 
                                     log_info(kernel_log, "## (%d) Libera el Mutex %s", nuevoMutex->pid_duenio, nuevoMutex->nombre);
-
+                                    sem_post(&sem_cpu_libre);
                                     sem_post(&sem_ready);
                                 }
                             }
@@ -855,6 +872,7 @@ void *atender_cpu(void *arg)
             conexion->esta_ocupada = false;
             pthread_mutex_unlock(&conexion->mutex);
             sem_post(&conexion->desalojo_mutex);
+            sem_post(&sem_cpu_libre);
             break;
         }
         case FIN_QUANTUM:
@@ -897,6 +915,7 @@ void *atender_cpu(void *arg)
                     conexion->procesoEjecutando = -1;
                     conexion->esta_ocupada = false;
                     pthread_mutex_unlock(&conexion->mutex);
+                    
 
                     if (strcmp(PLANIFICATION_ALGORITHM, "CMN") == 0)
                     {
@@ -917,6 +936,7 @@ void *atender_cpu(void *arg)
                         }
                         pthread_mutex_unlock(&mutex_lista_colasMulti);
                     }
+                    sem_post(&sem_cpu_libre);
                     sem_post(&sem_ready);
                     break;
                 }
@@ -990,7 +1010,7 @@ void *atender_cpu(void *arg)
                     conexion->procesoEjecutando = -1;
                     conexion->esta_ocupada = false;
                     pthread_mutex_unlock(&conexion->mutex);
-
+                    sem_post(&sem_cpu_libre);
                     sem_post(&sem_ready);
                 }
             }
@@ -1056,7 +1076,7 @@ void *atender_cpu(void *arg)
                     pthread_mutex_unlock(&conexion->mutex);
 
                     sem_post(&sem_ready);
-
+                    sem_post(&sem_cpu_libre);
                     recorrer_cola_susReady(cola_suspReady);
                 }
             }
@@ -1141,7 +1161,7 @@ void *atender_cpu(void *arg)
                     conexion->procesoEjecutando = -1;
                     conexion->esta_ocupada = false;
                     pthread_mutex_unlock(&conexion->mutex);
-
+                    sem_post(&sem_cpu_libre);
                     sem_post(&sem_ready);
                     break;
                 }
@@ -1191,6 +1211,7 @@ void *atender_cpu(void *arg)
                     }
                 }
             }
+            sem_post(&sem_cpu_libre);
             finalizar_proceso(procesoN, "FINALIZO PROCESO");
 
             break;
@@ -2018,7 +2039,7 @@ void enviar_desalojo_total(t_paquete *paquete, t_list *lista_cpus)
                 cpu->procesoEjecutando = -1;
                 cpu->esta_ocupada = false;
                 pthread_mutex_unlock(&cpu->mutex);
-
+                sem_post(&sem_cpu_libre);
                 sem_post(&sem_ready);
             }
         }

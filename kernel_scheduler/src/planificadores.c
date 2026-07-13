@@ -83,6 +83,8 @@ void plani_corto()
     {
         if(compactacion)
         {
+            sem_post(&sem_ready);
+            sem_post(&sem_cpu_libre);
             return;
         }
         t_cpu *cpu = list_get(cpus_conectadas, i);
@@ -129,6 +131,8 @@ void planificar_corto()
 {
     while (1)
     {
+        sem_wait(&sem_ready);
+        sem_wait(&sem_cpu_libre);
         plani_corto();
     }
 }
@@ -147,6 +151,7 @@ void enviar_proceso_a_memoria(t_proceso *proceso)
 
 void chequeo_suspension()
 {
+    sem_wait(&sem_cola_block);
     while (1)
     {
         usleep(100 * 1000);

@@ -4,7 +4,7 @@
 void FIFO(t_cpu *cpu)
 {
 
-    sem_wait(&sem_ready);
+    //sem_wait(&sem_ready);
 
     if (compactacion)
     {
@@ -45,7 +45,7 @@ void FIFO(t_cpu *cpu)
 
 void RR(t_cpu *cpu)
 {
-    sem_wait(&sem_ready);
+    //sem_wait(&sem_ready);
     if (compactacion)
     {
         sem_post(&sem_ready);
@@ -123,7 +123,7 @@ void CMN(t_cpu *cpu)
     pthread_mutex_lock(&cpu->mutex);
     if (!cpu->esta_ocupada)
     {
-        sem_wait(&sem_ready);
+        //sem_wait(&sem_ready);
         if (compactacion)
         {
             sem_post(&sem_ready);
