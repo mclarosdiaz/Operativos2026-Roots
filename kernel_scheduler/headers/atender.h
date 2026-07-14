@@ -28,6 +28,8 @@ typedef struct{
     sem_t desalojo_mutex;
     sem_t espera_FQ;
     pthread_mutex_t mutex;
+
+    bool desalojo_pendiente;
 }t_cpu;
 
 typedef struct{

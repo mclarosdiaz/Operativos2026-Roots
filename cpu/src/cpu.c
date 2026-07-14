@@ -279,6 +279,20 @@ void *atender_kernel_scheduler(void *arg)
            
             break;
         }
+        case DESALOJO:
+        {
+            log_info(cpu_log,"Me llego desalojo");
+            if( PID ==-1 || enSyscall){
+                t_paquete* respuesta= crear_paquete(DESALOJO);
+                agregar_a_paquete(respuesta,&PID,sizeof(int));
+                enviar_paquete(respuesta,fd_kernel_scheduler);
+                huboInterrupcion=false;
+                break;
+            }
+            huboInterrupcion=true;
+            tipoInterrupcion=5;
+
+        }
         case -1:
         {
             log_error(cpu_log, "DESCONEXIÓN DE KERNEL SCHEDULER");
@@ -553,9 +567,13 @@ void check_interrupt()
         {
             paquete= crear_paquete(INICIAR_COMPACTACION);
         }
-        else
+        else if (tipoInterrupcion==5)
         {
-           // log_error(cpu_log, "el tipo de interrupcion seguramente sea 4 ");
+           paquete = crear_paquete(DESALOJO);
+        }
+        else{
+            log_error(cpu_log,"raro");
+            abort();
         }
 
         t_paquete *paqueteMemory = crear_paquete(ACTUALIZAR_CONTEXTO);

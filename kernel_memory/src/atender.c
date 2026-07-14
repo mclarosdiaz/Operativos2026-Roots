@@ -151,7 +151,7 @@ void manejar_CPU(int fd_cpu)
             t_proceso *proceso = buscar_proceso(lista_procesos_memoria, pid);
             if (proceso == NULL)
             {
-                log_warning(mem_logger, "Proceso no encontrado");
+                log_warning(mem_logger, "Proceso no encontrado %d",pid);
             }
             log_info(mem_logger, "Enviando contexto de Proceso{pid:%d, path:%s}", proceso->PID, proceso->path_archivo);
 
@@ -796,7 +796,7 @@ void manejar_kernel_scheduler(int fd_ks)
                 abort();
             }
 
-            log_info(mem_logger, "Hueco elegido %s", mostrar_hueco(hueco));
+            //log_info(mem_logger, "Hueco elegido %s", mostrar_hueco(hueco));
 
             
 

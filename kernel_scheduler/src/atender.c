@@ -1898,6 +1898,7 @@ void aceptar_conexiones_cpu(int fd_cliente)
     conexion->procesoEjecutando = -1;
     conexion->id = -1;
     conexion->tiempo_ejecutando = 0;
+    conexion->desalojo_pendiente=false;
     sem_init(&conexion->desalojo_mutex, 0, 0);
     sem_init(&conexion->espera_FQ, 0, 0);
     pthread_mutex_init(&conexion->mutex, NULL);

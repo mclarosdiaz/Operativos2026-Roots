@@ -1,75 +1,242 @@
 #include "../headers/planificadores.h"
 #include "../headers/atender.h"
+#include "../headers/algoritmos.h"
+
 char *mostrar_proc(void *elem)
 {
     if (elem == NULL)
     {
         return "Seg Null WTF";
     }
-    t_proceso *e = (t_proceso *)elem;
-    char *result = malloc(100);
-    if (result)
+
+    t_proceso *proceso = (t_proceso *)elem;
+
+    char *resultado = malloc(64);
+
+    if (resultado != NULL)
     {
-        sprintf(result, "Proc_k{PID:%d}\n",e->pid);
+        snprintf(resultado, 64, "Proc_k{PID:%d}\n", proceso->pid);
     }
-    return result;
+
+    return resultado;
 }
-char *mostrar_lista(char *init, t_list *lista, char *(*elemento_printer)(void *))
+
+char *mostrar_lista(
+    char *inicio,
+    t_list *lista,
+    char *(*elemento_printer)(void *)
+)
 {
-    if (list_size(lista) == 0)
+    if (lista == NULL || list_is_empty(lista))
     {
-        return "lista vacia";
+        return strdup("lista vacia");
     }
-    char *result = malloc(100);
-    sprintf(result, "%s\n", init);
-    for (int i = 0; i < list_size(lista); ++i)
+
+    size_t capacidad = 256;
+    size_t longitud = 0;
+
+    char *resultado = malloc(capacidad);
+
+    if (resultado == NULL)
     {
-        char *temp = elemento_printer(list_get(lista, i));
-        strcat(result, temp);
-        // free(temp);
+        return NULL;
     }
-    return result;
+
+    resultado[0] = '\0';
+
+    size_t longitud_inicio = strlen(inicio) + 2;
+
+    if (longitud_inicio >= capacidad)
+    {
+        capacidad = longitud_inicio + 128;
+        resultado = realloc(resultado, capacidad);
+
+        if (resultado == NULL)
+        {
+            return NULL;
+        }
+    }
+
+    longitud += snprintf(
+        resultado + longitud,
+        capacidad - longitud,
+        "%s\n",
+        inicio
+    );
+
+    for (int i = 0; i < list_size(lista); i++)
+    {
+        char *texto_elemento = elemento_printer(list_get(lista, i));
+
+        if (texto_elemento == NULL)
+        {
+            continue;
+        }
+
+        size_t longitud_elemento = strlen(texto_elemento);
+
+        if (longitud + longitud_elemento + 1 >= capacidad)
+        {
+            while (longitud + longitud_elemento + 1 >= capacidad)
+            {
+                capacidad *= 2;
+            }
+
+            char *nuevo_resultado = realloc(resultado, capacidad);
+
+            if (nuevo_resultado == NULL)
+            {
+                free(resultado);
+                free(texto_elemento);
+                return NULL;
+            }
+
+            resultado = nuevo_resultado;
+        }
+
+        memcpy(
+            resultado + longitud,
+            texto_elemento,
+            longitud_elemento + 1
+        );
+
+        longitud += longitud_elemento;
+        free(texto_elemento);
+    }
+
+    return resultado;
 }
+
+static t_cpu *buscar_cpu_libre(void)
+{
+    for (int i = 0; i < list_size(cpus_conectadas); i++)
+    {
+        t_cpu *cpu = list_get(cpus_conectadas, i);
+
+        if (cpu == NULL)
+        {
+            continue;
+        }
+
+        pthread_mutex_lock(&cpu->mutex);
+
+        bool esta_libre = !cpu->esta_ocupada;
+
+        pthread_mutex_unlock(&cpu->mutex);
+
+        if (esta_libre)
+        {
+            return cpu;
+        }
+    }
+
+    return NULL;
+}
+
+static colas_multiNivel *buscar_cola_cmn_por_prioridad(int prioridad)
+{
+    colas_multiNivel *cola_encontrada = NULL;
+
+    pthread_mutex_lock(&mutex_lista_colasMulti);
+
+    for (int i = 0; i < list_size(lista_colasMulti); i++)
+    {
+        colas_multiNivel *cola = list_get(lista_colasMulti, i);
+
+        if (cola != NULL && cola->prioridad == prioridad)
+        {
+            cola_encontrada = cola;
+            break;
+        }
+    }
+
+    pthread_mutex_unlock(&mutex_lista_colasMulti);
+
+    return cola_encontrada;
+}
+
 void plani_largo()
 {
-    log_warning(kernel_log, "estoy esperando nuevo proceso de la cola de new");
+    log_warning(
+        kernel_log,
+        "Estoy esperando un nuevo proceso de la cola NEW"
+    );
+
     sem_wait(&sem_new);
-    log_warning(kernel_log, "pase el sem new");
 
-    if (!queue_is_empty(cola_new))
+    pthread_mutex_lock(&mutex_cola_new);
+
+    t_proceso *proceso = queue_pop(cola_new);
+
+    pthread_mutex_unlock(&mutex_cola_new);
+
+    if (proceso == NULL)
     {
-        t_proceso *proceso0 = queue_peek(cola_new);
-        if (proceso0->pid == 0)
-        {
-            enviar_proceso_a_memoria(proceso0);
-        }
-        if (strcmp(PLANIFICATION_ALGORITHM, "CMN") == 0)
-        {
-            pthread_mutex_lock(&mutex_lista_colasMulti);
-            for (int i = 0; i < list_size(lista_colasMulti); i++)
-            {
-                colas_multiNivel *encolarCola = list_get(lista_colasMulti, i);
-                if (proceso0->prioridad == encolarCola->prioridad)
-                {
-                    pthread_mutex_lock(&encolarCola->mutex);
-                    queue_push(encolarCola->cola, proceso0);
-                    pthread_mutex_unlock(&encolarCola->mutex);
-                }
-            }
-            pthread_mutex_unlock(&mutex_lista_colasMulti); // hola
-        }
-        log_warning(kernel_log, "voy a hacer pop");
-        pthread_mutex_lock(&mutex_cola_new);
-        t_proceso *proceso = queue_pop(cola_new);
-        pthread_mutex_unlock(&mutex_cola_new);
+        log_error(
+            kernel_log,
+            "sem_new activo, pero cola_new estaba vacia"
+        );
+        return;
+    }
 
-        pthread_mutex_lock(&mutex_cola_ready);
-        queue_push(cola_ready, proceso);
-        pthread_mutex_unlock(&mutex_cola_ready);
-        proceso->estado = READY;
+    if (proceso->pid == 0)
+    {
+        enviar_proceso_a_memoria(proceso);
+    }
 
-        sem_post(&sem_ready);
-        log_warning(kernel_log, "NUEVO PROCESO EN READY");
+    if (strcmp(PLANIFICATION_ALGORITHM, "CMN") == 0)
+    {
+        colas_multiNivel *cola =
+            buscar_cola_cmn_por_prioridad(proceso->prioridad);
+
+        if (cola == NULL)
+        {
+            log_error(
+                kernel_log,
+                "No existe una cola CMN para la prioridad %d del PID %d",
+                proceso->prioridad,
+                proceso->pid
+            );
+
+            pthread_mutex_lock(&mutex_cola_new);
+            queue_push(cola_new, proceso);
+            pthread_mutex_unlock(&mutex_cola_new);
+
+            sem_post(&sem_new);
+            usleep(10 * 1000);
+            return;
+        }
+
+        pthread_mutex_lock(&cola->mutex);
+        queue_push(cola->cola, proceso);
+        pthread_mutex_unlock(&cola->mutex);
+    }
+
+    /*
+     * Se conserva cola_ready también para CMN porque el resto del proyecto
+     * todavía la usa como representación general del estado READY.
+     */
+    pthread_mutex_lock(&mutex_cola_ready);
+    queue_push(cola_ready, proceso);
+    pthread_mutex_unlock(&mutex_cola_ready);
+
+    proceso->estado = READY;
+
+    log_info(
+        kernel_log,
+        "## (%d) Pasa del estado NEW al estado READY",
+        proceso->pid
+    );
+
+    sem_post(&sem_ready);
+
+    /*
+     * El desalojo por prioridad se revisa cuando aparece un proceso nuevo
+     * en READY. No debe esperar a que exista una CPU libre.
+     */
+    if (strcmp(PLANIFICATION_ALGORITHM, "CMN") == 0)
+    {
+        revisar_desalojo_por_prioridad(proceso);
     }
 }
 
@@ -77,32 +244,47 @@ void plani_corto()
 {
     if (compactacion)
     {
-       return;
+        sem_post(&sem_ready);
+        sem_post(&sem_cpu_libre);
+        return;
     }
-    for (int i = 0; i < list_size(cpus_conectadas); i++)
+
+    t_cpu *cpu = buscar_cpu_libre();
+
+    if (cpu == NULL)
     {
-        if(compactacion)
-        {
-            sem_post(&sem_ready);
-            sem_post(&sem_cpu_libre);
-            return;
-        }
-        t_cpu *cpu = list_get(cpus_conectadas, i);
-        if (strcmp(PLANIFICATION_ALGORITHM, "FIFO") == 0)
-        {
-           
-            FIFO(cpu);
-        }
-        if (strcmp(PLANIFICATION_ALGORITHM, "RR") == 0)
-        {
-            
-            RR(cpu);
-        }
-        if (strcmp(PLANIFICATION_ALGORITHM, "CMN") == 0)
-        {
-            
-            CMN(cpu);
-        }
+        log_error(
+            kernel_log,
+            "sem_cpu_libre activo, pero no se encontro una CPU libre"
+        );
+
+        sem_post(&sem_ready);
+        sem_post(&sem_cpu_libre);
+        return;
+    }
+
+    if (strcmp(PLANIFICATION_ALGORITHM, "FIFO") == 0)
+    {
+        FIFO(cpu);
+    }
+    else if (strcmp(PLANIFICATION_ALGORITHM, "RR") == 0)
+    {
+        RR(cpu);
+    }
+    else if (strcmp(PLANIFICATION_ALGORITHM, "CMN") == 0)
+    {
+        CMN(cpu);
+    }
+    else
+    {
+        log_error(
+            kernel_log,
+            "Algoritmo de planificacion desconocido: %s",
+            PLANIFICATION_ALGORITHM
+        );
+
+        sem_post(&sem_ready);
+        sem_post(&sem_cpu_libre);
     }
 }
 
@@ -121,18 +303,22 @@ void planificar_largo()
 
 void planificar_medio()
 {
-    // while (1)
-    // {
     plani_medio();
-    // }
 }
 
 void planificar_corto()
 {
     while (1)
     {
+        /*
+         * sem_ready reserva un proceso READY.
+         * sem_cpu_libre reserva una CPU libre.
+         *
+         * Los desalojos no pasan por este camino.
+         */
         sem_wait(&sem_ready);
         sem_wait(&sem_cpu_libre);
+
         plani_corto();
     }
 }
@@ -140,64 +326,100 @@ void planificar_corto()
 void enviar_proceso_a_memoria(t_proceso *proceso)
 {
     t_paquete *paquete = crear_paquete(NUEVO);
-    agregar_a_paquete(paquete, &proceso->pid, sizeof(int));
-    int tam = strlen(proceso->path_archivo);
-    agregar_a_paquete(paquete, &tam, sizeof(int));
-    agregar_a_paquete(paquete, proceso->path_archivo, tam);
+
+    agregar_a_paquete(
+        paquete,
+        &proceso->pid,
+        sizeof(int)
+    );
+
+    int tamanio_path = strlen(proceso->path_archivo);
+
+    agregar_a_paquete(
+        paquete,
+        &tamanio_path,
+        sizeof(int)
+    );
+
+    agregar_a_paquete(
+        paquete,
+        proceso->path_archivo,
+        tamanio_path
+    );
+
     enviar_paquete(paquete, fd_memoria);
     eliminar_paquete(paquete);
-    log_info(kernel_log, "Envie paquete NUEVO a memoria");
+
+    log_info(
+        kernel_log,
+        "Envie paquete NUEVO a memoria para PID %d",
+        proceso->pid
+    );
 }
 
 void chequeo_suspension()
 {
-    sem_wait(&sem_cola_block);
+    
+
     while (1)
     {
+        sem_wait(&sem_cola_block);
         usleep(100 * 1000);
 
         long long ahora = tiempo_actual_pb();
 
         pthread_mutex_lock(&mutex_cola_block);
 
-        int tamanio = queue_size(cola_block);
+        int cantidad = queue_size(cola_block);
 
-        for (int i = 0; i < tamanio; i++)
+        for (int i = 0; i < cantidad; i++)
         {
-            t_proceso *proceso = list_get(cola_block->elements, i);
+            t_proceso *proceso =
+                list_get(cola_block->elements, i);
 
-            long long tiempo_bloqueado = ahora - proceso->tiempo_block;
-
-            if (tiempo_bloqueado >= SUSPENSION_TIMEOUT)
+            if (proceso == NULL)
             {
-                log_info(kernel_log, "%s",mostrar_lista("Elems c_block pre coso: ",cola_block->elements,mostrar_proc));                
-                log_info(kernel_log, "cola block");
-                
-                int cant=list_size(cola_block->elements);
-                log_info(kernel_log,"la cant en la cola de block pre es %d",cant);
-                sacar_proceso_por_pid(proceso->pid, cola_block);
-                cant=list_size(cola_block->elements);
-                log_info(kernel_log,"la cant en la cola de block post es %d",cant);
-                pthread_mutex_unlock(&mutex_cola_block);
-                log_info(kernel_log, "%s",mostrar_lista("Elems c_block pos coso:  ",cola_block->elements,mostrar_proc));  
-
-                proceso->estado = SUSP_BLOCK;
-
-                pthread_mutex_lock(&mutex_cola_suspBlock);
-                queue_push(cola_suspBlock, proceso);
-                pthread_mutex_unlock(&mutex_cola_suspBlock);
-                log_info(kernel_log, "Proceso %d suspendido por tiempo de bloqueo", proceso->pid);
-
-                aviso_mem_suspension(proceso->pid, fd_memoria);
-
-                pthread_mutex_lock(&mutex_cola_block);
-
-                tamanio = queue_size(cola_block);
-                i = -1;
+                continue;
             }
+
+            long long tiempo_bloqueado =
+                ahora - proceso->tiempo_block;
+
+            if (tiempo_bloqueado < SUSPENSION_TIMEOUT)
+            {
+                continue;
+            }
+
+            sacar_proceso_por_pid(
+                proceso->pid,
+                cola_block
+            );
+
+            proceso->estado = SUSP_BLOCK;
+
+            pthread_mutex_unlock(&mutex_cola_block);
+
+            pthread_mutex_lock(&mutex_cola_suspBlock);
+            queue_push(cola_suspBlock, proceso);
+            pthread_mutex_unlock(&mutex_cola_suspBlock);
+
+            log_info(
+                kernel_log,
+                "Proceso %d suspendido por tiempo de bloqueo",
+                proceso->pid
+            );
+
+            aviso_mem_suspension(
+                proceso->pid,
+                fd_memoria
+            );
+
+            pthread_mutex_lock(&mutex_cola_block);
+
+            cantidad = queue_size(cola_block);
+            i = -1;
         }
+
         pthread_mutex_unlock(&mutex_cola_block);
     }
-
-    return NULL;
 }
