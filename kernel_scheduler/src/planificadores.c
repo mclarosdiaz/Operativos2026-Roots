@@ -355,6 +355,7 @@ void enviar_proceso_a_memoria(t_proceso *proceso)
         "Envie paquete NUEVO a memoria para PID %d",
         proceso->pid
     );
+    sem_wait(&sem_confirmacionMem);
 }
 
 void chequeo_suspension()

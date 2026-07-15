@@ -127,43 +127,88 @@ void iniciar_swap(char *config_path)
     return;
 }
 
-bool escribir_bloque(int numero_bloque, void *contenido)
+bool escribir_bloque(int numero_bloque, const void *contenido, int tamanio)
 {
     int max_bloques = SWAP_FILE_SIZE / BLOCK_SIZE;
+
     if (numero_bloque < 0 || numero_bloque >= max_bloques)
     {
         log_error(swap_log, "Numero de bloque invalido: %d", numero_bloque);
         return false;
     }
 
+    if (tamanio < 0 || tamanio > BLOCK_SIZE)
+    {
+        log_error(
+            swap_log,
+            "Tamaño invalido para bloque %d: %d, máximo %d",
+            numero_bloque,
+            tamanio,
+            BLOCK_SIZE
+        );
+        return false;
+    }
+
+    void *bloque = calloc(1, BLOCK_SIZE);
+    if (bloque == NULL)
+    {
+        log_error(swap_log, "No se pudo reservar memoria para el bloque");
+        return false;
+    }
+
+    memcpy(bloque, contenido, tamanio);
+
     pthread_mutex_lock(&mutex_swap);
 
     FILE *f = fopen(SWAP_FILE_PATH, "r+b");
     if (f == NULL)
     {
-        log_error(swap_log, "No se pudo abrir el archivo de SWAP para escritura");
+        log_error(swap_log, "No se pudo abrir el archivo SWAP");
+
         pthread_mutex_unlock(&mutex_swap);
+        free(bloque);
         return false;
     }
 
-    int offset = numero_bloque * BLOCK_SIZE;
-    fseek(f, offset, SEEK_SET);
+    long offset = (long)numero_bloque * BLOCK_SIZE;
 
-    size_t escritos = fwrite(contenido, 1, BLOCK_SIZE, f);
+    if (fseek(f, offset, SEEK_SET) != 0)
+    {
+        log_error(swap_log, "Error posicionándose en el bloque %d", numero_bloque);
+
+        fclose(f);
+        pthread_mutex_unlock(&mutex_swap);
+        free(bloque);
+        return false;
+    }
+
+    size_t escritos = fwrite(bloque, 1, BLOCK_SIZE, f);
+
     fclose(f);
     pthread_mutex_unlock(&mutex_swap);
+    free(bloque);
 
     if (escritos != (size_t)BLOCK_SIZE)
     {
-        log_error(swap_log, "Error escribiendo bloque %d: se escribieron %zu de %d bytes",
-                  numero_bloque, escritos, BLOCK_SIZE);
+        log_error(
+            swap_log,
+            "Se escribieron %zu de %d bytes en el bloque %d",
+            escritos,
+            BLOCK_SIZE,
+            numero_bloque
+        );
         return false;
     }
-    log_info(swap_log, "## Escritura del bloque: %d ", numero_bloque);
-    log_info(swap_log,"contenido es %s",contenido);
+
+    log_info(
+        swap_log,
+        "## Escritura del bloque: %d - contenido útil: %d bytes",
+        numero_bloque,
+        tamanio
+    );
+
     return true;
 }
-
 void *leer_bloque(int numero_bloque)
 {
     int max_bloques = SWAP_FILE_SIZE / BLOCK_SIZE;
@@ -255,7 +300,7 @@ void *atender_memoria(void *arg)
             }
             void *contenido = extraer_paquete(paquete, &desplazamiento, tamanio);
             log_info(swap_log,"conteniodo a escribir es %s",contenido);
-            bool ok = escribir_bloque(numero_bloque, contenido);
+            bool ok = escribir_bloque(numero_bloque, contenido, tamanio);
             free(contenido);
 
             t_paquete *respuesta;

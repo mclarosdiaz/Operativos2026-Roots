@@ -116,6 +116,7 @@ void inicializar_kernel(char *confg_path)
     sem_init(&sem_desuspension, 0, 0);
     sem_init(&sem_cola_block,0,0);
     sem_init(&sem_cpu_libre,0,0);
+    sem_init(&sem_confirmacionMem,0,0);
 
 
     log_info(kernel_log, "KERNEL INICIALIZADA CORRECTAMENTE");

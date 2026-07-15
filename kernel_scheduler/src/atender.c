@@ -42,6 +42,7 @@ sem_t sem_ready;
 sem_t sem_desuspension;
 sem_t sem_cola_block;
 sem_t sem_cpu_libre;
+sem_t sem_confirmacionMem;
 
 int memoria_disponible;
 int prioridadVieja;
@@ -1116,7 +1117,7 @@ void *atender_cpu(void *arg)
             pthread_mutex_lock(&mutex_cola_new);
             queue_push(cola_new, proceso);
             pthread_mutex_unlock(&mutex_cola_new);
-
+            sem_wait(&sem_confirmacionMem);
             sem_post(&sem_new);
 
             log_info(kernel_log, "## (%d) Se crea el proceso - Estado: NEW", proceso->pid);
@@ -1870,6 +1871,12 @@ void *atender_memory(void *arg)
             {
                 log_info(kernel_log, "No hay espacio en memoria para desuspender proceso %d, pid");
             }
+            break;
+        }
+        case NUEVO:
+        {
+            log_info(kernel_log,"Me llego la confirmacion de creacion proceso de memoria");
+            sem_post(&sem_confirmacionMem);
             break;
         }
         default:

@@ -146,7 +146,7 @@ void manejar_CPU(int fd_cpu)
         {
             int des = 0;
             int pid = *(int *)extraer_paquete(paquete_in, &des, sizeof(int));
-            //log_info(mem_logger, "listsize{%d}", list_size(lista_procesos_memoria));
+            log_info(mem_logger, "listsize{%d}", list_size(lista_procesos_memoria));
             // hay un error aca
             t_proceso *proceso = buscar_proceso(lista_procesos_memoria, pid);
             if (proceso == NULL)
@@ -587,7 +587,12 @@ void manejar_kernel_scheduler(int fd_ks)
             pthread_mutex_unlock(&mutex_lista_procesos_memoria);
             log_info(mem_logger, "## PID: <%d> - Proceso Creado",pid);
             
-            free(proc_path);        
+            free(proc_path);
+            t_paquete* paqueteConfirmacion= crear_paquete(NUEVO);
+            agregar_a_paquete(paqueteConfirmacion,&pid,sizeof(int));
+            enviar_paquete(paqueteConfirmacion,fd_ks);
+            eliminar_paquete(paqueteConfirmacion);
+            log_info(mem_logger,"Le envie confirmacion a kernel");
             break;
         }
         case SUSPENSION:
@@ -1380,26 +1385,71 @@ void suspender_proceso(int pid)
     pthread_mutex_unlock(&mutex_lista_procesos_memoria);
     pthread_mutex_unlock(&mutex_lista_procesos_suspendidos);
 }
-void suspender_segmento(t_segmento *seg,int nbloque)
+void suspender_segmento(t_segmento *seg, int bloque_inicial)
 {
+    if (seg == NULL || seg->tamanio <= 0)
+    {
+        log_error(mem_logger, "Segmento invalido al suspender");
+        return;
+    }
+
+    void *buffer = malloc(seg->tamanio);
+    if (buffer == NULL)
+    {
+        log_error(
+            mem_logger,
+            "No se pudo reservar memoria para segmento de %d bytes",
+            seg->tamanio
+        );
+        return;
+    }
+
+    /*
+     * Primero copiás el contenido.
+     * No marques el espacio como hueco antes de leerlo.
+     */
+    leer(seg->base, seg->tamanio, buffer);
+
+    int cantidad_bloques =
+        (seg->tamanio + BLOCK_SIZE - 1) / BLOCK_SIZE;
+
+    for (int i = 0; i < cantidad_bloques; i++)
+    {
+        int offset = i * BLOCK_SIZE;
+        int bytes_restantes = seg->tamanio - offset;
+
+        int tamanio_chunk =
+            bytes_restantes < BLOCK_SIZE
+                ? bytes_restantes
+                : BLOCK_SIZE;
+
+        enviar_swap(
+            bloque_inicial + i,
+            tamanio_chunk,
+            (char *)buffer + offset
+        );
+
+        log_info(
+            mem_logger,
+            "Enviado segmento a SWAP: bloque=%d offset=%d bytes=%d",
+            bloque_inicial + i,
+            offset,
+            tamanio_chunk
+        );
+    }
+
+    free(buffer);
+
+    /*
+     * Recién después de copiar/enviar el contenido deberías liberar
+     * el espacio físico.
+     */
     pthread_mutex_lock(&mutex_lista_huecos);
+
     t_hueco *nuevo = crear_hueco(seg->base, seg->tamanio);
     list_add(lista_huecos, nuevo);
+
     pthread_mutex_unlock(&mutex_lista_huecos);
-    void *buffer = malloc(seg->tamanio);
-    leer(seg->base, seg->tamanio, buffer);
-    // TODO hay que dividir en bloques ???????
-    /* if (seg->tamanio > BLOCK_SIZE){
-        for(int i = 0;i<ceil(seg->tamanio/BLOCK_SIZE);++i){
-            enviar_swap(BLOCK_SIZE, buffer);
-            buffer+=BLOCK_SIZE
-        }
-        free(buffer);
-    }
-    */
-    log_info(mem_logger, "##Enviando a swap bloque %d de tam %d contenido %s", nbloque, seg->tamanio,buffer);
-    enviar_swap(nbloque,seg->tamanio, buffer);
-    free(buffer);
 }
 void liberar_bloques_swap(int pid, t_list *lista_bloques)
 {

@@ -19,7 +19,7 @@ void iniciar_logger();
 void iniciar_config(char*);
 void iniciar_swap(char*);
 void* atender_memoria(void*);
-bool escribir_bloque(int numero_bloque, void* contenido);
+bool escribir_bloque(int numero_bloque,const void* contenido,int tamanio);
 void* leer_bloque(int numero_bloque);
 
 #endif
