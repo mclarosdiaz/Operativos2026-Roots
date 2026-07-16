@@ -404,10 +404,20 @@ void *atender_kernel_memory(void *arg)
         }
         case CONTEXTO:
         {
-            // log_info(cpu_log, "Recibi el contexto del proceso con PID: %d", PID);
             int desplazamiento = 0;
-            r = extraer_paquete(paquete, &desplazamiento, sizeof(t_registrosProcesos));
-            PC = r->pc; // esto tiene que estar dentro de r
+
+            t_registrosProcesos *contexto_recibido =
+                extraer_paquete(
+                    paquete,
+                    &desplazamiento,
+                    sizeof(t_registrosProcesos));
+
+            *r = *contexto_recibido;
+
+            free(contexto_recibido);
+
+            PC = r->pc;
+
             sem_post(&sem_contexto);
             break;
         }
