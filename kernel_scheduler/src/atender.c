@@ -1685,7 +1685,7 @@ void *atender_memory(void *arg)
             t_paquete *paquete = crear_paquete(BSOD);
             enviar_desalojo_total(paquete, cpus_conectadas); // envia un int a cada CPU para que desalojen
             eliminar_paquete(paquete);
-            break;
+            finalizar_kernel();
         }
         case ERROR_SEGMENTO:
         {
@@ -2099,8 +2099,14 @@ void enviar_desalojo_total(t_paquete *paquete, t_list *lista_cpus)
 void finalizar_kernel()
 {
     if (fd_memoria != -1)
+    {
+        t_paquete *fin = crear_paquete(EXIT);
+        int a = 1;
+        agregar_a_paquete(fin,&a,sizeof(int));
+        enviar_paquete(fin, fd_memoria);
+        eliminar_paquete(fin);
         close(fd_memoria);
-
+    }
     pthread_mutex_lock(&mutex_lista_cpu);
     for (int i = 0; i < list_size(cpus_conectadas); i++)
     {

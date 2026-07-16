@@ -1,7 +1,6 @@
 #include "utils/utils.h"
 
 extern int fd_server;
-
 extern char *PUERTO_ESCUCHA;
 extern char *LOG_LEVEL;
 extern int SEGMENT_MAX_SIZE;

@@ -281,6 +281,8 @@ void manejar_memory_stick(int fd_ms)
             enviar_paquete(paquete_bsod, FD_KS);
             eliminar_paquete(paquete_bsod);
             EN_FUNCIONAMIENTO=false;
+            close(fd_server);
+            sem_post(&sem_desuspender);
             break;
         }
 
@@ -588,12 +590,25 @@ void manejar_kernel_scheduler(int fd_ks)
 
         if (!paquete_in)
         {
+            EN_FUNCIONAMIENTO=false;
+            close(fd_server);
+            sem_post(&sem_desuspender);
             log_info(mem_logger, "KS desconectada fd=%d", FD_KS);
             break;
         }
 
         switch (paquete_in->cod_op)
         {
+        case EXIT:{
+            EN_FUNCIONAMIENTO=false;
+            close(fd_server);
+            sem_post(&sem_desuspender);
+            log_info(mem_logger, "KS end", FD_KS);
+            eliminar_paquete(paquete_in);
+            close(FD_KS);
+            return;
+            break;
+        }
         case NUEVO:
         {
             log_info(mem_logger, "Request NUEVO PROCESO");
@@ -1045,16 +1060,17 @@ void *aceptar_conexiones(void *arg)
     log_info(mem_logger, "Iniciando hilo aceptador con fd: %d", fd_servidor);
     while (EN_FUNCIONAMIENTO)
     {
+        log_info(mem_logger, "ACCEPTiNG INVITES");
         if(EN_FUNCIONAMIENTO==false){
             log_info(mem_logger, "Servidor cerrando hilo aceptador");
             break;
         }
-        int fd_cliente = accept(fd_servidor, NULL, NULL);
+        int fd_cliente = accept(fd_server, NULL, NULL);
         log_info(mem_logger, "Cliente detectado con fd: %d", fd_cliente);
         if (fd_cliente == -1)
         {
             log_error(mem_logger, "Error en accept()");
-            continue;
+            break;
         }
         t_paquete *paquete = recibir_paquete(fd_cliente);
         if (!paquete)
@@ -1072,6 +1088,8 @@ void *aceptar_conexiones(void *arg)
         pthread_create(&hilo_atendedor, NULL, atender_clientes, c_args_aux);
         pthread_detach(hilo_atendedor);
     }
+    log_info(mem_logger, "closing TRHEAD Accept");    
+
 }
 
 char *devolver_instruccion(int pid, int pc)
@@ -1331,6 +1349,10 @@ void desuspender_proceso()
     log_info(mem_logger, "INIT TRHEAD DESPROC");
     while(EN_FUNCIONAMIENTO){
         sem_wait(&sem_desuspender);
+        if (EN_FUNCIONAMIENTO==false){ 
+            log_info(mem_logger, "closing TRHEAD DESPROC");    
+            return;
+        }
         int pid = PID_DESUSPENDER;
         //log_info(mem_logger, "DESUSPENDO HILO PROC  %d",pid);
         pthread_mutex_lock(&mutex_lista_procesos_memoria);
