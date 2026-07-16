@@ -123,7 +123,7 @@ void manejar_CPU(int fd_cpu)
 
     log_info(mem_logger, "cliente conectada fd=%d", fd_cpu);
 
-    while (1)
+    while (EN_FUNCIONAMIENTO)
     {
         t_paquete *paquete_in = recibir_paquete(fd_cpu);
 
@@ -138,14 +138,18 @@ void manejar_CPU(int fd_cpu)
         case ID:
         {
             int des = 0;
-            int id = *(int *)extraer_paquete(paquete_in, &des, sizeof(int));
+            int* id_ptr = extraer_paquete(paquete_in, &des, sizeof(int));
+            int id = *id_ptr;
+            free(id_ptr);
             log_info(mem_logger,  "## CPU <%d> Conectada", id);
             break;
         }
         case CONTEXTO:
         {
             int des = 0;
-            int pid = *(int *)extraer_paquete(paquete_in, &des, sizeof(int));
+            int* pid_ptr = extraer_paquete(paquete_in, &des, sizeof(int));
+            int pid = *pid_ptr;
+            free(pid_ptr);
             log_info(mem_logger, "listsize{%d}", list_size(lista_procesos_memoria));
             // hay un error aca
             t_proceso *proceso = buscar_proceso(lista_procesos_memoria, pid);
@@ -165,8 +169,12 @@ void manejar_CPU(int fd_cpu)
         case INSTRUCCION:
         {
             int des = 0;
-            int pid = *(int *)extraer_paquete(paquete_in, &des, sizeof(int));
-            int pc = *(int *)extraer_paquete(paquete_in, &des, sizeof(int));
+            int *pid_ptr = extraer_paquete(paquete_in, &des, sizeof(int));
+            int pid = *pid_ptr;
+            free(pid_ptr);
+            int* pc_ptr = extraer_paquete(paquete_in, &des, sizeof(int));
+            int pc = *pc_ptr;
+            free(pc_ptr);
             char *aux_buff = devolver_instruccion(pid, pc);
             usleep(INSTRUCTION_DELAY);
 
@@ -177,13 +185,16 @@ void manejar_CPU(int fd_cpu)
 
             enviar_paquete(paquete, fd_cpu);
             eliminar_paquete(paquete);
+            free(aux_buff);
             log_info(mem_logger, "Enviando instruccion de p%d a  CPU %d", pid,fd_cpu);
             break;
         }
         case ACTUALIZAR_CONTEXTO:
         {
             int des = 0;
-            int pid = *(int *)extraer_paquete(paquete_in, &des, sizeof(int));
+            int* pid_ptr = extraer_paquete(paquete_in, &des, sizeof(int));
+            int pid = *pid_ptr;
+            free(pid_ptr);
             t_registrosProcesos *regx = (t_registrosProcesos *)extraer_paquete(paquete_in, &des, sizeof(t_registrosProcesos));
             log_info(mem_logger,"Actualizo contectio PID:%d  r->pc = %d",pid,regx->pc);
             pthread_mutex_lock(&mutex_lista_procesos_memoria);
@@ -196,7 +207,9 @@ void manejar_CPU(int fd_cpu)
         case TABLA_SEGMENTOS:
         {
             int des = 0;
-            int pid = *(int *)extraer_paquete(paquete_in, &des, sizeof(int));
+            int* pid_ptr = extraer_paquete(paquete_in, &des, sizeof(int));
+            int pid = *pid_ptr;
+            free(pid_ptr);
 
             pthread_mutex_lock(&mutex_lista_procesos_memoria);
             t_proceso *proc = buscar_proceso(lista_procesos_memoria, pid);
@@ -226,6 +239,7 @@ void manejar_CPU(int fd_cpu)
             agregar_a_paquete(paquete, ts_s, sizeof(t_segmento) * cantidad_segmentos);
             enviar_paquete(paquete, fd_cpu);
             eliminar_paquete(paquete);
+            free(ts_s);
             log_info(mem_logger, "Enviando tabla segmento de pid %d a  CPU %d", pid,fd_cpu);
             break;
         }
@@ -254,7 +268,7 @@ void manejar_memory_stick(int fd_ms)
 
     log_info(mem_logger, "conexion de cliente fd=%d", fd_ms);
 
-    while (1)
+    while (EN_FUNCIONAMIENTO)
     {
 
         t_paquete *paquete_in = recibir_paquete(fd_ms);
@@ -266,6 +280,7 @@ void manejar_memory_stick(int fd_ms)
             agregar_a_paquete(paquete_bsod, &ms->ms_puerto, sizeof(int));
             enviar_paquete(paquete_bsod, FD_KS);
             eliminar_paquete(paquete_bsod);
+            EN_FUNCIONAMIENTO=false;
             break;
         }
 
@@ -275,9 +290,13 @@ void manejar_memory_stick(int fd_ms)
         {
             log_info(mem_logger, "DATA INICIAL MS RECIBIDA");
             int desplazamiento = 0;
-            int tam_mem = *(int *)extraer_paquete(paquete_in, &desplazamiento, sizeof(int));
-            int puerto_ms = *(int *)extraer_paquete(paquete_in, &desplazamiento, sizeof(int));
-            
+            int* tam_mem_ptr = extraer_paquete(paquete_in, &desplazamiento, sizeof(int));
+            int tam_mem = *tam_mem_ptr;
+            free(tam_mem_ptr);
+            int* puerto_ms_ptr = extraer_paquete(paquete_in, &desplazamiento, sizeof(int));
+            int puerto_ms = *puerto_ms_ptr;
+            free(puerto_ms_ptr);
+
             ms->ms_puerto = puerto_ms;
             ms->tamanio = tam_mem;
             pthread_mutex_lock(&mutex_memoria_total);
@@ -324,7 +343,9 @@ void manejar_memory_stick(int fd_ms)
             
             t_request *req = buscar_request(ms->ms_puerto);
             int desplazamiento = 0;
-            int leng = *(int *)extraer_paquete(paquete_in, &desplazamiento, sizeof(int));
+            int* leng_ptr = extraer_paquete(paquete_in, &desplazamiento, sizeof(int));
+            int leng = *leng_ptr;
+            free(leng_ptr);
             void *data = extraer_paquete(paquete_in, &desplazamiento, leng);
             
             log_info(mem_logger, "llego MSREAD data %s", data);
@@ -561,7 +582,7 @@ void manejar_kernel_scheduler(int fd_ks)
     FD_KS = fd_ks;
     log_info(mem_logger, "## Kernel Scheduler Conectado - FD del socket: <%d>", FD_KS);
     
-    while (1)
+    while (EN_FUNCIONAMIENTO)
     {
         t_paquete *paquete_in = recibir_paquete(FD_KS);
 
@@ -577,8 +598,12 @@ void manejar_kernel_scheduler(int fd_ks)
         {
             log_info(mem_logger, "Request NUEVO PROCESO");
             int desplazamiento = 0;
-            int pid = *(int *)extraer_paquete(paquete_in, &desplazamiento, sizeof(int));
-            int leng = *(int *)extraer_paquete(paquete_in, &desplazamiento, sizeof(int)); // ya viene con +1
+            int *pid_ptr = extraer_paquete(paquete_in, &desplazamiento, sizeof(int));
+            int pid = *pid_ptr;
+            free(pid_ptr);
+            int *leng_ptr = extraer_paquete(paquete_in, &desplazamiento, sizeof(int)); // ya viene con +1
+            int leng = *leng_ptr;
+            free(leng_ptr);
             char *proc_path = (char *)extraer_paquete(paquete_in, &desplazamiento, leng);
             //log_warning(mem_logger, "El path del proc es %s", proc_path);
             t_proceso *proc = crear_proceso(pid, proc_path, leng); // if (!proc){/**/} // adentro crear proceso
@@ -599,7 +624,9 @@ void manejar_kernel_scheduler(int fd_ks)
         case SUSPENSION:
         {
             int desplazamiento = 0;
-            int pid = *(int *)extraer_paquete(paquete_in, &desplazamiento, sizeof(int));
+            int *pid_ptr = extraer_paquete(paquete_in, &desplazamiento, sizeof(int));
+            int pid = *pid_ptr;
+            free(pid_ptr);
             log_warning(mem_logger, "INICIO SUSPENDO PROCESO %d", pid);
 
             suspender_proceso(pid);
@@ -613,7 +640,9 @@ void manejar_kernel_scheduler(int fd_ks)
         case DESUSPENSION:
         {
             int desplazamiento = 0;
-            int pid = *(int *)extraer_paquete(paquete_in, &desplazamiento, sizeof(int));
+            int *pid_ptr = extraer_paquete(paquete_in, &desplazamiento, sizeof(int));
+            int pid = *pid_ptr;
+            free(pid_ptr);
             log_warning(mem_logger, "INICIO DESUSPENDO PROCESO %d", pid);
             PID_DESUSPENDER = pid;
             sem_post(&sem_desuspender);
@@ -623,9 +652,15 @@ void manejar_kernel_scheduler(int fd_ks)
         case STDOUT_MEM:
         {
             int desplazamiento = 0;
-            int tamanio = *(int *)extraer_paquete(paquete_in, &desplazamiento, sizeof(int));
-            int dir_fisica_global = *(int *)extraer_paquete(paquete_in, &desplazamiento, sizeof(int));
-            int pid = *(int *)extraer_paquete(paquete_in, &desplazamiento, sizeof(int));
+            int *tamanio_ptr = extraer_paquete(paquete_in, &desplazamiento, sizeof(int));
+            int tamanio = *tamanio_ptr;
+            free(tamanio_ptr);
+            int *dir_fisica_global_ptr = extraer_paquete(paquete_in, &desplazamiento, sizeof(int));
+            int dir_fisica_global = *dir_fisica_global_ptr;
+            free(dir_fisica_global_ptr);
+            int *pid_ptr = extraer_paquete(paquete_in, &desplazamiento, sizeof(int));
+            int pid = *pid_ptr;
+            free(pid_ptr);
             log_info(mem_logger, "## PID: <%d> - Lectura - Dir. Física: <%d> - Tamaño: <%d>",pid,dir_fisica_global,tamanio);
 
             char *datos = malloc(tamanio);
@@ -641,14 +676,21 @@ void manejar_kernel_scheduler(int fd_ks)
             enviar_paquete(paquete, fd_ks);
             log_info(mem_logger, "envie STDOUT_MEM");
             eliminar_paquete(paquete);
+            free(datos);
             break;
         }
         case STDIN_MEM:
         {
             int desplazamiento = 0;
-            int pid = *(int *)extraer_paquete(paquete_in, &desplazamiento, sizeof(int));
-            int dir_fisica_global = *(int *)extraer_paquete(paquete_in, &desplazamiento, sizeof(int));
-            int tamanio = *(int *)extraer_paquete(paquete_in, &desplazamiento, sizeof(int));
+            int *pid_ptr = extraer_paquete(paquete_in, &desplazamiento, sizeof(int));
+            int pid = *pid_ptr;
+            free(pid_ptr);
+            int *dir_fisica_global_ptr = extraer_paquete(paquete_in, &desplazamiento, sizeof(int));
+            int dir_fisica_global = *dir_fisica_global_ptr;
+            free(dir_fisica_global_ptr);
+            int *tamanio_ptr = extraer_paquete(paquete_in, &desplazamiento, sizeof(int));
+            int tamanio = *tamanio_ptr;
+            free(tamanio_ptr);
             void *datos = extraer_paquete(paquete_in, &desplazamiento, tamanio);
             log_info(mem_logger, "## PID: <%d> - Escritura - Dir. Física: <%d> - Tamaño: <%d>”",pid,dir_fisica_global,tamanio);
             log_info(mem_logger, "##Escribiendo datos desde %d hasta %d, proceso %d", dir_fisica_global, dir_fisica_global + tamanio, pid);
@@ -656,13 +698,18 @@ void manejar_kernel_scheduler(int fd_ks)
             escribir(dir_fisica_global, tamanio, datos);
 
             log_info(mem_logger, "##Datos Escritos: %s para pid %d", datos, pid);
+            free(datos);
             break;
         }
         case MEM_FREE:
         {
             int des = 0;
-            int idSegemento = *(int *)extraer_paquete(paquete_in, &des, sizeof(int));
-            int pid = *(int *)extraer_paquete(paquete_in, &des, sizeof(int));
+            int *idSegemento_ptr = extraer_paquete(paquete_in, &des, sizeof(int));
+            int idSegemento = *idSegemento_ptr;
+            free(idSegemento_ptr);
+            int *pid_ptr = extraer_paquete(paquete_in, &des, sizeof(int));
+            int pid = *pid_ptr;
+            free(pid_ptr);
             log_warning(mem_logger, "##Libero segmento %d de proceso %d",idSegemento, pid);
             
             libera_segmento(pid, idSegemento, lista_procesos_memoria);
@@ -671,7 +718,9 @@ void manejar_kernel_scheduler(int fd_ks)
         case FINALIZAR_PROCESO: // TERMINAR CASE
         {
             int des = 0;
-            int pid = *(int *)extraer_paquete(paquete_in, &des, sizeof(int));
+            int *pid_ptr = extraer_paquete(paquete_in, &des, sizeof(int));
+            int pid = *pid_ptr;
+            free(pid_ptr);
             pthread_mutex_lock(&mutex_lista_procesos_memoria);
             t_proceso *proc = buscar_proceso(lista_procesos_memoria, pid);
             if (!proc)
@@ -708,7 +757,9 @@ void manejar_kernel_scheduler(int fd_ks)
         case MEM_DISPONIBLE:
         {
             int desplazamiento = 0;
-            int pid = *(int *)extraer_paquete(paquete_in, &desplazamiento, sizeof(int));
+            int* pid_ptr = extraer_paquete(paquete_in, &desplazamiento, sizeof(int));
+            int pid = *pid_ptr;
+            free(pid_ptr);
             log_info(mem_logger, "##Recibi MEMORIA DISPONIBLE");
 
             int result = hay_espacio_para_unswap(pid) ? 0 : 1;
@@ -722,9 +773,15 @@ void manejar_kernel_scheduler(int fd_ks)
         case MEM_ALLOC:
         {
             int desplazamiento = 0;
-            int idSegmento = *(int *)extraer_paquete(paquete_in, &desplazamiento, sizeof(int));
-            int tamanio = *(int *)extraer_paquete(paquete_in, &desplazamiento, sizeof(int));
-            int pid = *(int *)extraer_paquete(paquete_in, &desplazamiento, sizeof(int));
+            int *idSegmento_ptr = extraer_paquete(paquete_in, &desplazamiento, sizeof(int));
+            int idSegmento = *idSegmento_ptr;
+            free(idSegmento_ptr);
+            int *tamanio_ptr = extraer_paquete(paquete_in, &desplazamiento, sizeof(int));
+            int tamanio = *tamanio_ptr;
+            free(tamanio_ptr);
+            int *pid_ptr = extraer_paquete(paquete_in, &desplazamiento, sizeof(int));
+            int pid = *pid_ptr;
+            free(pid_ptr);
 
             pthread_mutex_lock(&mutex_compactacion);
             tamanioCompactacion = tamanio;
@@ -867,7 +924,7 @@ void manejar_SWAP(int fd_swp)
     sem_init(&req->sem_fin, 0, 0);
     pthread_mutex_init(&req->lock, NULL);
     registrar_request(req);
-    while (1)
+    while (EN_FUNCIONAMIENTO)
     {
         t_paquete *paquete_in = recibir_paquete(FD_SWAP);
 
@@ -882,8 +939,12 @@ void manejar_SWAP(int fd_swp)
         case SWAP_DATA:
         {
             int desplazamiento = 0;
-            BLOCK_SIZE = *(int *)extraer_paquete(paquete_in, &desplazamiento, sizeof(int));
-            SWAP_SIZE = *(int *)extraer_paquete(paquete_in, &desplazamiento, sizeof(int));
+            int* BLOCK_SIZE_ptr = extraer_paquete(paquete_in, &desplazamiento, sizeof(int));
+            int * SWAP_SIZE_ptr = extraer_paquete(paquete_in, &desplazamiento, sizeof(int));
+            BLOCK_SIZE = *BLOCK_SIZE_ptr;
+            SWAP_SIZE = *SWAP_SIZE_ptr;
+            free(BLOCK_SIZE_ptr);
+            free(SWAP_SIZE_ptr);
             log_info(mem_logger, "RECIBI DATA SWAP TBLOQ = %d , TSWAP=%d", BLOCK_SIZE, SWAP_SIZE);
             break;
         }
@@ -896,7 +957,9 @@ void manejar_SWAP(int fd_swp)
         {
             t_request *req = buscar_request(FD_SWAP);
             int desplazamiento = 0;
-            int leng = *(int *)extraer_paquete(paquete_in, &desplazamiento, sizeof(int));
+            int *leng_ptr = extraer_paquete(paquete_in, &desplazamiento, sizeof(int));
+            int leng = *leng_ptr;
+            free(leng_ptr);
             void *data = extraer_paquete(paquete_in, &desplazamiento, leng);
 
             pthread_mutex_lock(&req->lock);
@@ -980,8 +1043,12 @@ void *aceptar_conexiones(void *arg)
     int fd_servidor = *(int *)arg;
     free(arg);
     log_info(mem_logger, "Iniciando hilo aceptador con fd: %d", fd_servidor);
-    while (1)
+    while (EN_FUNCIONAMIENTO)
     {
+        if(EN_FUNCIONAMIENTO==false){
+            log_info(mem_logger, "Servidor cerrando hilo aceptador");
+            break;
+        }
         int fd_cliente = accept(fd_servidor, NULL, NULL);
         log_info(mem_logger, "Cliente detectado con fd: %d", fd_cliente);
         if (fd_cliente == -1)
@@ -1037,11 +1104,11 @@ char *devolver_instruccion(int pid, int pc)
 
             instruccion[strcspn(instruccion, "\n")] = '\0'; // esot lo puso gpt para sacr el salto de ln
 
+            
+            log_info(mem_logger, "## PID: %d - Obtener instrucción: %d - %s", pid, pc, instruccion);
             free(buffer);
             fclose(f);
-
-            log_info(mem_logger, "## PID: %d - Obtener instrucción: %d - %s", pid, pc, instruccion);
-
+            free(pathDelArchivo);
             return instruccion;
         }
 
@@ -1050,7 +1117,7 @@ char *devolver_instruccion(int pid, int pc)
 
     log_error(mem_logger, "PC %d fuera de rango para PID %d", pc, pid);
     // enviar o envio null
-
+    free(pathDelArchivo);
     free(buffer);
     fclose(f);
 
@@ -1262,7 +1329,7 @@ void leer_swap(int nbloque,int tam, void *buffer)
 void desuspender_proceso()
 {
     log_info(mem_logger, "INIT TRHEAD DESPROC");
-    while(1){
+    while(EN_FUNCIONAMIENTO){
         sem_wait(&sem_desuspender);
         int pid = PID_DESUSPENDER;
         //log_info(mem_logger, "DESUSPENDO HILO PROC  %d",pid);

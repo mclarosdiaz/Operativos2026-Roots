@@ -18,6 +18,7 @@ extern int tamanioCompactacion;
 extern int pidCompactacion;
 extern int idSegmentoCompactacion;
 extern bool compactacion_por_suspencion;
+extern bool EN_FUNCIONAMIENTO;
 
 extern int BLOCK_SIZE;
 extern int SWAP_SIZE;

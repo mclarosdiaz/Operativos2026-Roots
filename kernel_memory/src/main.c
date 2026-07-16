@@ -10,7 +10,7 @@ int *COMPACTION_DELAY;
 int *INSTRUCTION_DELAY;
 char *ALLOCATION_STRATEGY;
 char *SCRIPTS_BASEPATH;
-
+bool EN_FUNCIONAMIENTO = true;
 t_log *mem_logger;
 t_log *logex;
 t_config *mem_config;
@@ -45,9 +45,11 @@ int main(int argc, char *argv[])
     pthread_t hilo_aceptador;
     pthread_create(&hilo_aceptador, NULL, (void*)aceptar_conexiones, fd_server_ptr);
     pthread_join(hilo_aceptador, NULL);
+    log_info(mem_logger, "KERNEL MEMORY OFF");
 
-    //free(config);
-    //free(archivo_config);
+    free(config);
+    free(archivo_config);
+    free(fd_server_ptr);
 
     return 0;
 }
