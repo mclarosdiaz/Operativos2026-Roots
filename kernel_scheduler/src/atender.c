@@ -68,7 +68,7 @@ void *atender_cpu(void *arg)
         if (paquete->cod_op == 0)
         {
             log_warning(kernel_log, "paquete con cod_op==0 (posiblemente paquete vacio)");
-            // eliminar_paquete(paquete);
+            eliminar_paquete(paquete);
             continue;
         }
 
@@ -274,7 +274,10 @@ void *atender_cpu(void *arg)
             log_info(kernel_log, "## (%d) - Solicitó syscall: SLEEP", conexion->procesoEjecutando);
 
             int des = 0;
-            int tiempo = *(int *)extraer_paquete(paquete, &des, sizeof(int));
+            int *tiempo_ptr = extraer_paquete(paquete, &des, sizeof(int));
+            int tiempo = *tiempo_ptr;
+
+            free(tiempo_ptr);
             log_info(kernel_log, "tiempo es %d", tiempo);
 
             t_pedido *pedido2 = malloc(sizeof(t_pedido));
@@ -282,9 +285,6 @@ void *atender_cpu(void *arg)
             pedido2->tamanio = tiempo; // TAMANIO ES EL TIEMPO EN SLEEP
             pedido2->dir_log = 0;
 
-            t_paquete *paquete_io = crear_paquete(SLEEP);
-            agregar_a_paquete(paquete_io, &pedido2->pid, sizeof(int));
-            agregar_a_paquete(paquete_io, &pedido2->tamanio, sizeof(int));
             log_info(kernel_log, "antes del mutex de lista io");
             pthread_mutex_lock(&mutex_lista_io);
             for (int i = 0; i < list_size(ios_conectadas); i++)
@@ -303,6 +303,9 @@ void *atender_cpu(void *arg)
                         {
                             if (io->libre)
                             {
+                                t_paquete *paquete_io = crear_paquete(SLEEP);
+                                agregar_a_paquete(paquete_io, &pedido2->pid, sizeof(int));
+                                agregar_a_paquete(paquete_io, &pedido2->tamanio, sizeof(int));
                                 pthread_mutex_lock(&mutex_cola_exec);
                                 log_info(kernel_log, "colar exec");
                                 sacar_proceso_por_pid(procesoBloquear->pid, cola_exec);
@@ -752,7 +755,7 @@ void *atender_cpu(void *arg)
                                                     log_info(kernel_log, "## %d Cambio de prioridad: %d - %d", procesoPrioridadVieja->pid, procesoPrioridadVieja->prioridad, nuevoMutex->prioridadViejaProceso);
                                                     procesoPrioridadVieja->prioridad = nuevoMutex->prioridadViejaProceso;
                                                     nuevoMutex->prioridadViejaProceso = -1;
-                                                    nuevoMutex->herenciaDePrioridades=false;
+                                                    nuevoMutex->herenciaDePrioridades = false;
                                                 }
                                             }
                                         }
@@ -916,7 +919,6 @@ void *atender_cpu(void *arg)
                     conexion->procesoEjecutando = -1;
                     conexion->esta_ocupada = false;
                     pthread_mutex_unlock(&conexion->mutex);
-                    
 
                     if (strcmp(PLANIFICATION_ALGORITHM, "CMN") == 0)
                     {
@@ -963,8 +965,23 @@ void *atender_cpu(void *arg)
 
             int desplazamiento = 0;
             t_paquete *paqueteMemAlloc = crear_paquete(MEM_ALLOC);
-            int idSegmento = *(int *)extraer_paquete(paquete, &desplazamiento, sizeof(int));
-            int tamanio = *(int *)extraer_paquete(paquete, &desplazamiento, sizeof(int));
+            int *id_segmento_ptr =
+                extraer_paquete(
+                    paquete,
+                    &desplazamiento,
+                    sizeof(int));
+
+            int idSegmento = *id_segmento_ptr;
+            free(id_segmento_ptr);
+
+            int *tamanio_ptr =
+                extraer_paquete(
+                    paquete,
+                    &desplazamiento,
+                    sizeof(int));
+
+            int tamanio = *tamanio_ptr;
+            free(tamanio_ptr);
             agregar_a_paquete(paqueteMemAlloc, &idSegmento, sizeof(int));
             agregar_a_paquete(paqueteMemAlloc, &tamanio, sizeof(int));
             agregar_a_paquete(paqueteMemAlloc, &conexion->procesoEjecutando, sizeof(int));
@@ -1023,7 +1040,14 @@ void *atender_cpu(void *arg)
 
             int desplazamiento = 0;
             t_paquete *paqueteMemFree = crear_paquete(MEM_FREE);
-            int idSegmento = *(int *)extraer_paquete(paquete, &desplazamiento, sizeof(int));
+            int *id_segmento_ptr =
+                extraer_paquete(
+                    paquete,
+                    &desplazamiento,
+                    sizeof(int));
+
+            int idSegmento = *id_segmento_ptr;
+            free(id_segmento_ptr);
             agregar_a_paquete(paqueteMemFree, &idSegmento, sizeof(int));
 
             if (conexion->procesoEjecutando == -1)
@@ -1111,6 +1135,7 @@ void *atender_cpu(void *arg)
             agregar_a_paquete(paqueteMem, &tamanio2, sizeof(int)); // AVISO A MEMORIA, mando PID y PATH
             agregar_a_paquete(paqueteMem, proceso->path_archivo, tamanio2);
             enviar_paquete(paqueteMem, fd_memoria);
+            eliminar_paquete(paqueteMem);
 
             log_info(kernel_log, "Mande aviso de pid %d a memoria", proceso->pid);
 
@@ -1178,7 +1203,14 @@ void *atender_cpu(void *arg)
             log_info(kernel_log, "## (%d) - Solicitó syscall: EXIT", conexion->procesoEjecutando);
 
             int des = 0;
-            int pid = *(int *)extraer_paquete(paquete, &des, sizeof(int));
+            int *pid_ptr =
+                extraer_paquete(
+                    paquete,
+                    &des,
+                    sizeof(int));
+
+            int pid = *pid_ptr;
+            free(pid_ptr);
             pthread_mutex_lock(&mutex_cola_exec);
             log_info(kernel_log, "colar exec");
             t_proceso *procesoN = sacar_proceso_por_pid(pid, cola_exec);
@@ -1283,7 +1315,7 @@ void *atender_cpu(void *arg)
             break;
         }
         }
-        // eliminar_paquete(paquete);
+        eliminar_paquete(paquete);
     }
 }
 
@@ -1351,7 +1383,7 @@ void *atender_io(void *arg)
                         chequeo->tiempo_suspReady = tiempo_actual_pb();
                         chequeo->estado = SUSP_RAEDY;
 
-                        log_info(kernel_log, "“## (%d) finalizó IO y pasa a SUSP. READY", chequeo->pid);
+                        log_info(kernel_log, "## (%d) finalizó IO y pasa a SUSP. READY", chequeo->pid);
 
                         aviso_mem_desuspension(chequeo->pid, fd_memoria);
                     }
@@ -1498,7 +1530,14 @@ void *atender_io(void *arg)
         {
             log_info(kernel_log, "estoy en fin de sleep");
             int des = 0;
-            int pid = *(int *)extraer_paquete(paquete, &des, sizeof(int));
+            int *pid_ptr =
+                extraer_paquete(
+                    paquete,
+                    &des,
+                    sizeof(int));
+
+            int pid = *pid_ptr;
+            free(pid_ptr);
             log_warning(kernel_log, "Elememntos de la lista de io: %d", list_size(conexion->pedidos));
             t_pedido *pedido = list_get(conexion->pedidos, 0);
             pthread_mutex_lock(&mutex_lista_proceso);
@@ -1875,7 +1914,7 @@ void *atender_memory(void *arg)
         }
         case NUEVO:
         {
-            log_info(kernel_log,"Me llego la confirmacion de creacion proceso de memoria");
+            log_info(kernel_log, "Me llego la confirmacion de creacion proceso de memoria");
             sem_post(&sem_confirmacionMem);
             break;
         }
@@ -1905,7 +1944,7 @@ void aceptar_conexiones_cpu(int fd_cliente)
     conexion->procesoEjecutando = -1;
     conexion->id = -1;
     conexion->tiempo_ejecutando = 0;
-    conexion->desalojo_pendiente=false;
+    conexion->desalojo_pendiente = false;
     sem_init(&conexion->desalojo_mutex, 0, 0);
     sem_init(&conexion->espera_FQ, 0, 0);
     pthread_mutex_init(&conexion->mutex, NULL);

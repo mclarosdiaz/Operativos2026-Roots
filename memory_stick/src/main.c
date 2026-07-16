@@ -73,7 +73,7 @@ int main(int argc, char *argv[])
     enviar_paquete(paquete_2, fd_kernel_memory);
     eliminar_paquete(paquete_2);
 
-    log_info(mem_stick_log, "Mande ident a Kernel_mem my puerto es %d",puerto_real);
+    log_info(mem_stick_log, "Mande ident a Kernel_mem my puerto es %d", puerto_real);
 
     pthread_create(&hilo_kernel_memory, NULL, (void *)atender_kernel_memory, NULL);
     pthread_detach(hilo_kernel_memory);
@@ -102,7 +102,7 @@ void *atender_cpu(void *arg)
     int fd_cpu = *(int *)arg;
     free(arg);
     log_info(mem_stick_log, "Iniciando hilo aceptador con fd: %d", fd_cpu);
-    //log_info(mem_stick_log, "## Conexión al cpu exitosa.");
+    // log_info(mem_stick_log, "## Conexión al cpu exitosa.");
     bool control_key = 1;
     while (control_key)
     {
@@ -110,9 +110,9 @@ void *atender_cpu(void *arg)
         log_info(mem_stick_log, "hola recibi paqute");
         if (paquete == NULL)
         {
-         log_warning(mem_stick_log,
-                "CPU desconectada. FD: %d", fd_cpu); 
-                break;
+            log_warning(mem_stick_log,
+                        "CPU desconectada. FD: %d", fd_cpu);
+            break;
         }
         int cod_op = paquete->cod_op;
         switch (cod_op)
@@ -120,8 +120,16 @@ void *atender_cpu(void *arg)
         case ID:
         {
             int des = 0;
-            int id = *(int *)extraer_paquete(paquete, &des, sizeof(int));
-            log_info(mem_stick_log,  "## CPU <%d> Conectada", id);
+
+            int *id_ptr =extraer_paquete(paquete,&des,sizeof(int));
+            int id = *id_ptr;
+            free(id_ptr);
+
+            log_info(
+                mem_stick_log,
+                "## CPU <%d> Conectada",
+                id);
+
             break;
         }
         case MY_WRITE:
@@ -130,7 +138,7 @@ void *atender_cpu(void *arg)
             break;
         }
         case MOVE_OUT:
-         {
+        {
             procesar_my_write(paquete, fd_cpu);
             break;
         }
@@ -142,7 +150,7 @@ void *atender_cpu(void *arg)
         default:
         {
             log_warning(mem_stick_log, "Operación desconocida de CPU X %d", cod_op);
-            
+
             enviar_ms_error(fd_cpu, -1);
             break;
         }
@@ -155,7 +163,7 @@ void *atender_cpu(void *arg)
 }
 void *atender_kernel_memory()
 {
-    log_info(mem_stick_log, "## Conectado a Kernel Memory"); 
+    log_info(mem_stick_log, "## Conectado a Kernel Memory");
     bool control_key = 1;
     while (control_key)
     {
@@ -172,13 +180,13 @@ void *atender_kernel_memory()
         {
         case MS_WRITE:
         {
-            log_info(mem_stick_log,"estoy en MS_write");
+            log_info(mem_stick_log, "estoy en MS_write");
             procesar_kernel_ms_write(paquete);
             break;
         }
         case MS_READ:
         {
-            log_info(mem_stick_log,"estoy en MS_READ");
+            log_info(mem_stick_log, "estoy en MS_READ");
             procesar_kernel_ms_read(paquete);
             break;
         }
@@ -295,17 +303,17 @@ void procesar_my_write(t_paquete *paquete, int fd_cpu)
     int *id_req_ptr = extraer_paquete(paquete, &desplazamiento, sizeof(int));
     int id_req = *id_req_ptr;
     free(id_req_ptr);
-    log_info(mem_stick_log,"id req es %d",id_req);
+    log_info(mem_stick_log, "id req es %d", id_req);
 
     int *offset_ms_ptr = extraer_paquete(paquete, &desplazamiento, sizeof(int));
     int offset_ms = *offset_ms_ptr;
     free(offset_ms_ptr);
-    log_info(mem_stick_log,"offsetms es %d",offset_ms);
+    log_info(mem_stick_log, "offsetms es %d", offset_ms);
 
     int *size_ptr = extraer_paquete(paquete, &desplazamiento, sizeof(int));
     int size = *size_ptr;
     free(size_ptr);
-    log_info(mem_stick_log,"size es %d",size);
+    log_info(mem_stick_log, "size es %d", size);
 
     void *datos = paquete->buffer->stream + desplazamiento;
 
@@ -313,15 +321,15 @@ void procesar_my_write(t_paquete *paquete, int fd_cpu)
 
     if (ok)
     {
-        //enviar_ms_ok(fd_cpu, id_req);
-        t_paquete* paqueteEnvio=crear_paquete(MOVE_OUT);
-        agregar_a_paquete(paqueteEnvio,&id_req,sizeof(int));
-        enviar_paquete(paqueteEnvio,fd_cpu);
+        // enviar_ms_ok(fd_cpu, id_req);
+        t_paquete *paqueteEnvio = crear_paquete(MOVE_OUT);
+        agregar_a_paquete(paqueteEnvio, &id_req, sizeof(int));
+        enviar_paquete(paqueteEnvio, fd_cpu);
         eliminar_paquete(paqueteEnvio);
     }
     else
     {
-        log_error(mem_stick_log,"QUE ONDA CON VOS 300");
+        log_error(mem_stick_log, "QUE ONDA CON VOS 300");
         enviar_ms_error(fd_cpu, id_req);
     }
 }
@@ -335,7 +343,7 @@ void procesar_ms_read(t_paquete *paquete, int fd_cpu)
 
     int *offset_logico_ptr = extraer_paquete(paquete, &desplazamiento, sizeof(int));
     int offset_logico = *offset_logico_ptr;
-    free(offset_logico_ptr); 
+    free(offset_logico_ptr);
 
     int *offset_ms_ptr = extraer_paquete(paquete, &desplazamiento, sizeof(int));
     int offset_ms = *offset_ms_ptr;
@@ -349,7 +357,7 @@ void procesar_ms_read(t_paquete *paquete, int fd_cpu)
 
     if (datos == NULL)
     {
-        log_error(mem_stick_log,"QUE ONDA CON VOS 327");
+        log_error(mem_stick_log, "QUE ONDA CON VOS 327");
         enviar_ms_error(fd_cpu, id_req);
     }
     else
@@ -407,8 +415,8 @@ void procesar_kernel_ms_read(t_paquete *paquete)
     t_paquete *respuesta =
         crear_paquete(MS_READ);
 
-    agregar_a_paquete(respuesta,&size,sizeof(int));
-    agregar_a_paquete(respuesta,datos,size);
+    agregar_a_paquete(respuesta, &size, sizeof(int));
+    agregar_a_paquete(respuesta, datos, size);
 
     enviar_paquete(
         respuesta,
@@ -416,6 +424,6 @@ void procesar_kernel_ms_read(t_paquete *paquete)
 
     eliminar_paquete(respuesta);
 
-    log_info(mem_stick_log,"envie paquete MSREAD");
+    log_info(mem_stick_log, "envie paquete MSREAD");
     free(datos);
 }
