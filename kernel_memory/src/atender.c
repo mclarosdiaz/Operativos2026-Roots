@@ -153,7 +153,7 @@ void manejar_CPU(int fd_cpu)
             {
                 log_warning(mem_logger, "Proceso no encontrado %d",pid);
             }
-            log_info(mem_logger, "Enviando contexto de Proceso{pid:%d, path:%s}", proceso->PID, proceso->path_archivo);
+            log_info(mem_logger, "Enviando contexto de Proceso{pid:%d, path:%s\n,pc:%d}", proceso->PID, proceso->path_archivo,proceso->registros->pc);
 
             t_paquete *paquete = crear_paquete(CONTEXTO);
             agregar_a_paquete(paquete, proceso->registros, sizeof(t_registrosProcesos));
@@ -185,6 +185,7 @@ void manejar_CPU(int fd_cpu)
             int des = 0;
             int pid = *(int *)extraer_paquete(paquete_in, &des, sizeof(int));
             t_registrosProcesos *regx = (t_registrosProcesos *)extraer_paquete(paquete_in, &des, sizeof(t_registrosProcesos));
+            log_info(mem_logger,"Actualizo contectio PID:%d  r->pc = %d",pid,regx->pc);
             pthread_mutex_lock(&mutex_lista_procesos_memoria);
             t_proceso *proc = buscar_proceso(lista_procesos_memoria, pid);
             pthread_mutex_unlock(&mutex_lista_procesos_memoria);
@@ -625,7 +626,7 @@ void manejar_kernel_scheduler(int fd_ks)
             int tamanio = *(int *)extraer_paquete(paquete_in, &desplazamiento, sizeof(int));
             int dir_fisica_global = *(int *)extraer_paquete(paquete_in, &desplazamiento, sizeof(int));
             int pid = *(int *)extraer_paquete(paquete_in, &desplazamiento, sizeof(int));
-            log_info(mem_logger, "## PID: <%d> - Lectura - Dir. Física: <%d> - Tamaño: <%d>”",pid,dir_fisica_global,tamanio);
+            log_info(mem_logger, "## PID: <%d> - Lectura - Dir. Física: <%d> - Tamaño: <%d>",pid,dir_fisica_global,tamanio);
 
             char *datos = malloc(tamanio);
             leer(dir_fisica_global, tamanio, datos);

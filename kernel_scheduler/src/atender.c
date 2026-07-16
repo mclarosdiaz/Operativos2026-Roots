@@ -622,7 +622,7 @@ void *atender_cpu(void *arg)
                         }
                         else
                         {
-                            log_warning(kernel_log, "No puede usar el mutex, ya que otro proceso lo esta utilizando, enconlo proceso %d", conexion->procesoEjecutando);
+                            log_warning(kernel_log, "No puede usar el mutex, ya que otro proceso lo esta utilizando, enconlo proceso %d", conexion->procesoEjecutando );
                             pthread_mutex_lock(&mutex_lista_proceso);
                             for (int i = 0; i < list_size(lista_procesos); i++)
                             {
@@ -653,6 +653,7 @@ void *atender_cpu(void *arg)
                                             }
                                         }
                                     }
+                                    log_warning(kernel_log, "entre al if");
                                     /* log_warning(kernel_log, "entre al if");
                                     mandar_desalojo_por_ausencia_mutex(conexion);
                                     log_warning(kernel_log, "mande paquete de desalojo por mutexocupado");
