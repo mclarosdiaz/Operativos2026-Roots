@@ -62,7 +62,7 @@ int main(int argc, char *argv[])
     conectar_memorias(IP_MEMORY_STICKS, puertos, cantidad_puertos);
     // log_warning(cpu_log, "ESTOY ESPERANDO EL PRIMER PC");
     contador--;
-    log_error(cpu_log,"la cantidad del contador es %d",contador);
+    log_error(cpu_log, "la cantidad del contador es %d", contador);
     sem_wait(&sem_interrupcion);
     // log_warning(cpu_log, "PASE SEMAFORO ANTES DEL CICLO DE INSTRUCCION");
     while (1)
@@ -253,9 +253,9 @@ void *atender_kernel_scheduler(void *arg)
             int desplazamiento = 0;
             int *pidAux = extraer_paquete(paquete, &desplazamiento, sizeof(int));
             PID = *pidAux;
-            log_info(cpu_log, "Me llego un PID %d",PID);
+            log_info(cpu_log, "Me llego un PID %d", PID);
             contador++;
-           log_error(cpu_log,"la cantidad del contador es %d",contador);
+            log_error(cpu_log, "la cantidad del contador es %d", contador);
             sem_post(&sem_interrupcion);
             break;
         }
@@ -668,7 +668,7 @@ void check_interrupt()
         enviar_paquete(paquete, fd_kernel_scheduler);
         eliminar_paquete(paquete);
         contador--;
-        log_error(cpu_log,"la cantidad del contador es %d",contador);
+        log_error(cpu_log, "la cantidad del contador es %d", contador);
         sem_wait(&sem_interrupcion);
     }
 }
@@ -794,96 +794,107 @@ void decode(char *instruccion)
     else if (strcmp(token, "MUTEX_LOCK") == 0)
     {
         char *nombre = strtok(NULL, " ");
-        syscall_mutex_lock(nombre);
-        log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
-        // free(nombre);
         PC++;
-        meBloqueo();
+        preparar_bloqueo_syscall();
+        syscall_mutex_lock(nombre);
+
+        log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
+        esperar_nuevo_proceso();
+        // free(nombre);
+
+        // meBloqueo();
     }
     else if (strcmp(token, "MUTEX_UNLOCK") == 0)
     {
         char *nombre = strtok(NULL, " ");
+        PC++;
+        preparar_bloqueo_syscall();
         syscall_mutex_unlock(nombre);
         log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
+        esperar_nuevo_proceso();
         // free(nombre);
-        PC++;
-        meBloqueo();
     }
     else if (strcmp(token, "MEM_ALLOC") == 0)
     {
         char *idSegmento = strtok(NULL, " ");
         char *tam = strtok(NULL, " ");
+        PC++;
+        tabla_desactualizada = true;
+        preparar_bloqueo_syscall();
         syscall_mem_alloc(idSegmento, tam);
         log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
+        esperar_nuevo_proceso();
         // free(idSegmento);
         // free(tam);
-        PC++;
 
-        meBloqueo();
         // actualizarTablaDeSegmentos();
-        tabla_desactualizada = true;
     }
     else if (strcmp(token, "MEM_FREE") == 0)
     {
         char *idSegmento = strtok(NULL, " ");
+        PC++;
+        tabla_desactualizada = true;
+        preparar_bloqueo_syscall();
         syscall_mem_free(idSegmento);
         log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
+        esperar_nuevo_proceso();
 
         // free(idSegmento);
-        PC++;
-        meBloqueo();
+
         // actualizarTablaDeSegmentos();
-        tabla_desactualizada = true;
     }
     else if (strcmp(token, "SLEEP") == 0)
     {
         char *tiempo = strtok(NULL, " ");
         log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
         PC++;
+        preparar_bloqueo_syscall();
         syscall_sleep(tiempo);
-        meBloqueo();
+        esperar_nuevo_proceso();
+
         // free(tiempo);
     }
     else if (strcmp(token, "STDOUT") == 0)
     {
         char *registroDireccionLogica = strtok(NULL, " ");
         char *registroTam = strtok(NULL, " ");
+        PC++;
+        preparar_bloqueo_syscall();
         syscall_stdout(registroDireccionLogica, registroTam);
         log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
-
-        PC++;
-        meBloqueo();
+        esperar_nuevo_proceso();
     }
     else if (strcmp(token, "STDIN") == 0)
     {
         char *registroDireccionLogica = strtok(NULL, " ");
         char *registroTam = strtok(NULL, " ");
+        PC++;
+        preparar_bloqueo_syscall();
         syscall_stdin(registroDireccionLogica, registroTam);
         log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
-
-        PC++;
-        meBloqueo();
+        esperar_nuevo_proceso();
     }
     else if (strcmp(token, "INIT_PROC") == 0)
     {
         char *archivoInstrucciones = strtok(NULL, " ");
         char *prioridad = strtok(NULL, " ");
-
-        log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
         PC++;
+        log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
+        preparar_bloqueo_syscall();
         syscall_init_proc(archivoInstrucciones, prioridad);
-        meBloqueo();
+        esperar_nuevo_proceso();
     }
     else if (strcmp(token, "EXIT") == 0)
     {
+        preparar_bloqueo_syscall();
         t_paquete *paquete = crear_paquete(EXIT);
         agregar_a_paquete(paquete, &PID, sizeof(int));
 
         log_info(cpu_log, "## PID: %d - Ejecutando: %s fd:%d", PID, token, fd_kernel_scheduler);
         anteriorPid = PID;
         enviar_paquete(paquete, fd_kernel_scheduler);
-        meBloqueo();
         eliminar_paquete(paquete);
+        esperar_nuevo_proceso();
     }
     else
     {
@@ -1218,7 +1229,7 @@ void enviar_segfault()
     eliminar_paquete(paquete);
     anteriorPid = PID;
     contador--;
-   log_error(cpu_log,"la cantidad del contador es %d",contador);
+    log_error(cpu_log, "la cantidad del contador es %d", contador);
     sem_wait(&sem_interrupcion);
 }
 int tamanio_registro(char *reg)
@@ -1725,7 +1736,7 @@ void meBloqueo()
 {
     enSyscall = true;
     anteriorPid = PID;
-    PID=-1;
+    PID = -1;
 
     t_paquete *paqueteMemory = crear_paquete(ACTUALIZAR_CONTEXTO);
     agregar_a_paquete(paqueteMemory, &anteriorPid, sizeof(int));
@@ -1739,7 +1750,7 @@ void meBloqueo()
     {
         // log_warning(cpu_log, "no hubo interrupcion, asi que me bloqueo yo");
         contador--;
-        log_error(cpu_log,"la cantidad del contador es %d",contador);
+        log_error(cpu_log, "la cantidad del contador es %d", contador);
         sem_wait(&sem_interrupcion);
         // log_warning(cpu_log, "pase de aca cheeee");
         enSyscall = false;
@@ -1750,4 +1761,41 @@ void meBloqueo()
     {
         // log_warning(cpu_log, "si hubo interrupcion");
     }
+}
+void preparar_bloqueo_syscall()
+{
+    enSyscall = true;
+    anteriorPid = PID;
+
+    r->pc = PC;
+
+    t_paquete *paqueteMemory =
+        crear_paquete(ACTUALIZAR_CONTEXTO);
+
+    agregar_a_paquete(
+        paqueteMemory,
+        &anteriorPid,
+        sizeof(int));
+
+    agregar_a_paquete(
+        paqueteMemory,
+        r,
+        sizeof(t_registrosProcesos));
+
+    enviar_paquete(
+        paqueteMemory,
+        fd_kernel_memory);
+
+    eliminar_paquete(paqueteMemory);
+
+    PID = -1;
+}
+void esperar_nuevo_proceso()
+{
+    contador--;
+
+    sem_wait(&sem_interrupcion);
+
+    enSyscall = false;
+    tipoInterrupcion = -1;
 }

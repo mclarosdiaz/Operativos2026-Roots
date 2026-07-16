@@ -130,4 +130,5 @@ t_request *buscar_request(int id);
 void registrar_request(t_request *req);
 int generar_id_request();
 void execute_copy_mem(char* registroDatos);
-
+void preparar_bloqueo_syscall();
+void esperar_nuevo_proceso();
