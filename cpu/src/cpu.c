@@ -785,20 +785,22 @@ void decode(char *instruccion)
     else if (strcmp(token, "MUTEX_CREATE") == 0)
     {
         char *nombre = strtok(NULL, " ");
-        syscall_mutex_create(nombre);
         log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
-        // free(nombre);
         PC++;
-        meBloqueo();
+        preparar_bloqueo_syscall();
+        syscall_mutex_create(nombre);
+        esperar_nuevo_proceso();
+        // free(nombre);
+        //meBloqueo();
     }
     else if (strcmp(token, "MUTEX_LOCK") == 0)
     {
         char *nombre = strtok(NULL, " ");
         PC++;
+        log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
         preparar_bloqueo_syscall();
         syscall_mutex_lock(nombre);
 
-        log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
         esperar_nuevo_proceso();
         // free(nombre);
 
@@ -808,9 +810,9 @@ void decode(char *instruccion)
     {
         char *nombre = strtok(NULL, " ");
         PC++;
+        log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
         preparar_bloqueo_syscall();
         syscall_mutex_unlock(nombre);
-        log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
         esperar_nuevo_proceso();
         // free(nombre);
     }
@@ -820,9 +822,9 @@ void decode(char *instruccion)
         char *tam = strtok(NULL, " ");
         PC++;
         tabla_desactualizada = true;
+        log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
         preparar_bloqueo_syscall();
         syscall_mem_alloc(idSegmento, tam);
-        log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
         esperar_nuevo_proceso();
         // free(idSegmento);
         // free(tam);
@@ -834,9 +836,9 @@ void decode(char *instruccion)
         char *idSegmento = strtok(NULL, " ");
         PC++;
         tabla_desactualizada = true;
+        log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
         preparar_bloqueo_syscall();
         syscall_mem_free(idSegmento);
-        log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
         esperar_nuevo_proceso();
 
         // free(idSegmento);
@@ -859,9 +861,9 @@ void decode(char *instruccion)
         char *registroDireccionLogica = strtok(NULL, " ");
         char *registroTam = strtok(NULL, " ");
         PC++;
+        log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
         preparar_bloqueo_syscall();
         syscall_stdout(registroDireccionLogica, registroTam);
-        log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
         esperar_nuevo_proceso();
     }
     else if (strcmp(token, "STDIN") == 0)
@@ -869,9 +871,9 @@ void decode(char *instruccion)
         char *registroDireccionLogica = strtok(NULL, " ");
         char *registroTam = strtok(NULL, " ");
         PC++;
+        log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
         preparar_bloqueo_syscall();
         syscall_stdin(registroDireccionLogica, registroTam);
-        log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
         esperar_nuevo_proceso();
     }
     else if (strcmp(token, "INIT_PROC") == 0)
@@ -886,12 +888,12 @@ void decode(char *instruccion)
     }
     else if (strcmp(token, "EXIT") == 0)
     {
-        preparar_bloqueo_syscall();
         t_paquete *paquete = crear_paquete(EXIT);
         agregar_a_paquete(paquete, &PID, sizeof(int));
 
         log_info(cpu_log, "## PID: %d - Ejecutando: %s fd:%d", PID, token, fd_kernel_scheduler);
         anteriorPid = PID;
+        preparar_bloqueo_syscall();
         enviar_paquete(paquete, fd_kernel_scheduler);
         eliminar_paquete(paquete);
         esperar_nuevo_proceso();
