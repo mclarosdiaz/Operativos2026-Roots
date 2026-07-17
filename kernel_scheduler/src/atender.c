@@ -1098,7 +1098,7 @@ void *atender_cpu(void *arg)
                     pthread_mutex_unlock(&conexion->mutex);
 
                     sem_post(&sem_cpu_libre);
-                    
+
                     sem_post(&sem_ready);
                 }
             }
@@ -1804,7 +1804,7 @@ void *atender_memory(void *arg)
         case ERROR_SEGMENTO:
         {
             int pid = deserializar_int(paquete);
-
+            log_info(kernel_log,"el pid recibido en error de segmento es %d",pid);
             pthread_mutex_lock(&mutex_lista_proceso);
             for (int i = 0; i < list_size(lista_procesos); i++)
             {
@@ -1875,7 +1875,7 @@ void *atender_memory(void *arg)
             t_paquete *paquete = crear_paquete(INICIAR_COMPACTACION);
             enviar_desalojo_total(paquete, cpus_conectadas);
             eliminar_paquete(paquete);
-            recorrer_cola_susReady(cola_suspReady);
+            //recorrer_cola_susReady(cola_suspReady);
             break;
         }
         case FIN_COMPACTACION:
@@ -2690,7 +2690,7 @@ void recorrer_cola_susReady(t_queue *cola)
         }
     }
     pthread_mutex_unlock(&mutex_cola_suspReady);
-
+    log_warning(kernel_log,"TENGO EL INDICE ELEGIDO %d",indiceElegido);
     if (indiceElegido != -1)
     {
         consultar_por_memoria(procesoElegido->pid, fd_memoria);

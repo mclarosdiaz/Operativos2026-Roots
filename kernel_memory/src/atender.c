@@ -825,7 +825,7 @@ void manejar_kernel_scheduler(int fd_ks)
                 }
                 else
                 {
-                    int a = 1;
+                    int a = pid;
                     log_info(mem_logger,"soy 826");
                     t_paquete *paquete = crear_paquete(ERROR_SEGMENTO);
                     agregar_a_paquete(paquete, &a, sizeof(int));
@@ -876,7 +876,7 @@ void manejar_kernel_scheduler(int fd_ks)
                 pthread_mutex_unlock(&mutex_compactacion);
                 log_info(mem_logger,"soy 869");
                 t_paquete *paquete = crear_paquete(ERROR_SEGMENTO);
-                int a = 1;
+                int a = pidCompactacion;
                 agregar_a_paquete(paquete, &a, sizeof(int));
                 enviar_paquete(paquete, fd_ks);
                 eliminar_paquete(paquete);
@@ -1442,7 +1442,7 @@ void desuspender_segmento(t_segmento *seg, int nbloque,int pidc)
         }
         else
         {
-            int a = 1;
+            int a = pidc;
             log_info(mem_logger,"soy 1437");
             t_paquete *paquete = crear_paquete(ERROR_SEGMENTO);
             agregar_a_paquete(paquete, &a, sizeof(int));

@@ -107,7 +107,9 @@ void libera_segmento(int pid, int id_seg, t_list *lista_proc)
     // eliminar segmento
     list_remove_element(p->tabla_segmento, entrada);
     free(entrada);
-    pthread_mutex_unlock(&mutex_lista_huecos);
+    
 
     mergear_huecos();
+    pthread_mutex_unlock(&mutex_lista_huecos);
+
 }

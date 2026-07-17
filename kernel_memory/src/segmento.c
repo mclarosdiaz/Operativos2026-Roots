@@ -33,10 +33,10 @@ void add_nuevo_hueco(int dir_inicio,int tamanio){
     list_add(lista_huecos,hueco_nuevo);
 }
 bool criterio_algoritmo(int tamanio_segmento_nuevo, t_hueco* best_hueco, t_hueco* hueco_actual){
-    if (strcmp(ALLOCATION_STRATEGY, "BEST")){
+    if (strcmp(ALLOCATION_STRATEGY, "BEST")==0){
         return ( best_hueco->tamanio - tamanio_segmento_nuevo > hueco_actual->tamanio - tamanio_segmento_nuevo);
     }
-    else if (strcmp(ALLOCATION_STRATEGY, "WORST")){
+    else if (strcmp(ALLOCATION_STRATEGY, "WORST")==0){
         return ( best_hueco->tamanio - tamanio_segmento_nuevo < hueco_actual->tamanio - tamanio_segmento_nuevo);
     }
     abort();
@@ -81,12 +81,12 @@ void realloc_segmento(t_segmento* segmento, int inicio){
 void ajustar_hueco(t_hueco* hueco, int tamanio){
     hueco->inicio += tamanio;
     hueco->tamanio -= tamanio;
-    hueco->limite = hueco->inicio + hueco->tamanio;
     if (hueco->tamanio == 0)
     {
         list_remove_element(lista_huecos, hueco);
         free(hueco);
     }
+    hueco->limite = hueco->inicio + hueco->tamanio - 1 ;
 }
 
 bool menor_inicio(void* a, void* b) {
