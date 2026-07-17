@@ -213,10 +213,10 @@ void manejar_CPU(int fd_cpu)
 
             pthread_mutex_lock(&mutex_lista_procesos_memoria);
             t_proceso *proc = buscar_proceso(lista_procesos_memoria, pid);
-            pthread_mutex_unlock(&mutex_lista_procesos_memoria);
-
+            
             if (!proc)
             {
+                pthread_mutex_unlock(&mutex_lista_procesos_memoria);
                 log_error(mem_logger, "ERROR PROC NO ENCONTRADO");
                 abort();
             }
@@ -230,6 +230,7 @@ void manejar_CPU(int fd_cpu)
                 if (seg == NULL)
                 {
                     log_error(mem_logger, "seg  es NULL en i=%d", i);
+                                    pthread_mutex_unlock(&mutex_lista_procesos_memoria);
                     abort();
                 }
                 ts_s[i] = *seg;
@@ -238,6 +239,8 @@ void manejar_CPU(int fd_cpu)
             agregar_a_paquete(paquete, &cantidad_segmentos, sizeof(int));
             agregar_a_paquete(paquete, ts_s, sizeof(t_segmento) * cantidad_segmentos);
             enviar_paquete(paquete, fd_cpu);
+            pthread_mutex_unlock(&mutex_lista_procesos_memoria);
+
             eliminar_paquete(paquete);
             free(ts_s);
             log_info(mem_logger, "Enviando tabla segmento de pid %d a  CPU %d", pid,fd_cpu);
@@ -823,6 +826,7 @@ void manejar_kernel_scheduler(int fd_ks)
                 else
                 {
                     int a = 1;
+                    log_info(mem_logger,"soy 826");
                     t_paquete *paquete = crear_paquete(ERROR_SEGMENTO);
                     agregar_a_paquete(paquete, &a, sizeof(int));
                     enviar_paquete(paquete, fd_ks);
@@ -832,6 +836,7 @@ void manejar_kernel_scheduler(int fd_ks)
             }
             else
             {
+                pthread_mutex_lock(&mutex_lista_procesos_memoria);
                 log_info(mem_logger, "Hueco elegido %s", mostrar_hueco(hueco));
                 t_segmento *segmento = crear_segmento(hueco->inicio, tamanio);
 
@@ -842,9 +847,12 @@ void manejar_kernel_scheduler(int fd_ks)
                 t_proceso *p = buscar_proceso(lista_procesos_memoria, pid);
                 if (p == NULL)
                 {
+                    pthread_mutex_unlock(&mutex_lista_procesos_memoria);
                     log_error(mem_logger, "P ES NULL EN 682");
+                    abort();
                 }
                 add_segmento_a(p, segmento, idSegmento);
+                pthread_mutex_unlock(&mutex_lista_procesos_memoria);
 
                 break;
             }
@@ -866,6 +874,7 @@ void manejar_kernel_scheduler(int fd_ks)
             if (!hueco) //ESTP MP DEBEROA PÄSAR
             {
                 pthread_mutex_unlock(&mutex_compactacion);
+                log_info(mem_logger,"soy 869");
                 t_paquete *paquete = crear_paquete(ERROR_SEGMENTO);
                 int a = 1;
                 agregar_a_paquete(paquete, &a, sizeof(int));
@@ -877,7 +886,6 @@ void manejar_kernel_scheduler(int fd_ks)
             //log_info(mem_logger, "Hueco elegido %s", mostrar_hueco(hueco));
 
             
-
             log_warning(mem_logger, "proceso a buscar es %d ", pidCompactacion);
             if (compactacion_por_suspencion && nbloqueGlobal!=-1 && pidCompactacion!=-1){
                 t_proceso *p = buscar_proceso(lista_procesos_memoria, pidCompactacion);
@@ -909,6 +917,8 @@ void manejar_kernel_scheduler(int fd_ks)
                 }
                 t_segmento *segmento = crear_segmento(hueco->inicio, tamanioCompactacion);
                 add_segmento_a(p, segmento, idSegmentoCompactacion);
+                //(fin de mem alloc->pasa pid a ready 
+                // y fin de compactacion->reanuda cpus)
             }
             else{
                 log_error(mem_logger, "nb %d pid %d cps %d",nbloqueGlobal,pidCompactacion,compactacion_por_suspencion);
@@ -1433,6 +1443,7 @@ void desuspender_segmento(t_segmento *seg, int nbloque,int pidc)
         else
         {
             int a = 1;
+            log_info(mem_logger,"soy 1437");
             t_paquete *paquete = crear_paquete(ERROR_SEGMENTO);
             agregar_a_paquete(paquete, &a, sizeof(int));
             enviar_paquete(paquete, FD_KS);

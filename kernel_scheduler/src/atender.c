@@ -437,6 +437,17 @@ void *atender_cpu(void *arg)
 
                             if (procesoDesalojado->prioridad == cola->prioridad)
                             {
+                                if (proceso_esta_en_cola(cola->cola, procesoDesalojado))
+                                {
+                                    log_error(
+                                        kernel_log,
+                                        "INTENTO DUPLICADO 444 CMN: ptr=%p pid=%d prioridad=%d",
+                                        (void *)procesoDesalojado,
+                                        procesoDesalojado->pid,
+                                        procesoDesalojado->prioridad);
+
+                                    abort();
+                                }
                                 pthread_mutex_lock(&cola->mutex);
                                 queue_push(cola->cola, procesoDesalojado);
                                 pthread_mutex_unlock(&cola->mutex);
@@ -515,6 +526,17 @@ void *atender_cpu(void *arg)
                                     colas_multiNivel *cola = list_get(lista_colasMulti, k);
                                     if (proceso2->prioridad == cola->prioridad)
                                     {
+                                        if (proceso_esta_en_cola(cola->cola, proceso2))
+                                        {
+                                            log_error(
+                                                kernel_log,
+                                                "INTENTO DUPLICADO 533 CMN: ptr=%p pid=%d prioridad=%d",
+                                                (void *)proceso2,
+                                                proceso2->pid,
+                                                proceso2->prioridad);
+
+                                            abort();
+                                        }
                                         pthread_mutex_lock(&cola->mutex);
                                         queue_push(cola->cola, proceso2);
                                         pthread_mutex_unlock(&cola->mutex);
@@ -596,6 +618,17 @@ void *atender_cpu(void *arg)
                                                     colas_multiNivel *cola = list_get(lista_colasMulti, k);
                                                     if (proceso2->prioridad == cola->prioridad)
                                                     {
+                                                        if (proceso_esta_en_cola(cola->cola, proceso2))
+                                                        {
+                                                            log_error(
+                                                                kernel_log,
+                                                                "INTENTO DUPLICADO 625 CMN: ptr=%p pid=%d prioridad=%d",
+                                                                (void *)proceso2,
+                                                                proceso2->pid,
+                                                                proceso2->prioridad);
+
+                                                            abort();
+                                                        }
                                                         pthread_mutex_lock(&cola->mutex);
                                                         queue_push(cola->cola, proceso2);
                                                         pthread_mutex_unlock(&cola->mutex);
@@ -622,7 +655,7 @@ void *atender_cpu(void *arg)
                         }
                         else
                         {
-                            log_warning(kernel_log, "No puede usar el mutex, ya que otro proceso lo esta utilizando, enconlo proceso %d", conexion->procesoEjecutando );
+                            log_warning(kernel_log, "No puede usar el mutex, ya que otro proceso lo esta utilizando, enconlo proceso %d", conexion->procesoEjecutando);
                             pthread_mutex_lock(&mutex_lista_proceso);
                             for (int i = 0; i < list_size(lista_procesos); i++)
                             {
@@ -772,6 +805,17 @@ void *atender_cpu(void *arg)
                                                     colas_multiNivel *cola = list_get(lista_colasMulti, k);
                                                     if (proceso2->prioridad == cola->prioridad)
                                                     {
+                                                        if (proceso_esta_en_cola(cola->cola, proceso2))
+                                                        {
+                                                            log_error(
+                                                                kernel_log,
+                                                                "INTENTO DUPLICADO 812 CMN: ptr=%p pid=%d prioridad=%d",
+                                                                (void *)proceso2,
+                                                                proceso2->pid,
+                                                                proceso2->prioridad);
+
+                                                            abort();
+                                                        }
                                                         pthread_mutex_lock(&cola->mutex);
                                                         queue_push(cola->cola, proceso2);
                                                         pthread_mutex_unlock(&cola->mutex);
@@ -844,6 +888,17 @@ void *atender_cpu(void *arg)
                                             colas_multiNivel *cola = list_get(lista_colasMulti, i);
                                             if (cola->prioridad == siguiente->prioridad)
                                             {
+                                                if (proceso_esta_en_cola(cola->cola, siguiente))
+                                                {
+                                                    log_error(
+                                                        kernel_log,
+                                                        "INTENTO DUPLICADO 895 CMN: ptr=%p pid=%d prioridad=%d",
+                                                        (void *)siguiente,
+                                                        siguiente->pid,
+                                                        siguiente->prioridad);
+
+                                                    abort();
+                                                }
                                                 pthread_mutex_lock(&cola->mutex);
                                                 queue_push(cola->cola, siguiente);
                                                 pthread_mutex_unlock(&cola->mutex);
@@ -988,6 +1043,7 @@ void *atender_cpu(void *arg)
             agregar_a_paquete(paqueteMemAlloc, &conexion->procesoEjecutando, sizeof(int));
             enviar_paquete(paqueteMemAlloc, fd_memoria);
             eliminar_paquete(paqueteMemAlloc);
+            //sem_wait(&sem_respuesta_kernel_mem);
             for (int i = 0; i < list_size(lista_procesos); i++)
             {
                 t_proceso *proceso2 = list_get(lista_procesos, i);
@@ -1012,6 +1068,17 @@ void *atender_cpu(void *arg)
                             colas_multiNivel *cola = list_get(lista_colasMulti, k);
                             if (proceso2->prioridad == cola->prioridad)
                             {
+                                if (proceso_esta_en_cola(cola->cola, proceso2))
+                                {
+                                    log_error(
+                                        kernel_log,
+                                        "INTENTO DUPLICADO 1074 CMN: ptr=%p pid=%d prioridad=%d",
+                                        (void *)proceso2,
+                                        proceso2->pid,
+                                        proceso2->prioridad);
+
+                                    abort();
+                                }
                                 pthread_mutex_lock(&cola->mutex);
                                 queue_push(cola->cola, proceso2);
                                 pthread_mutex_unlock(&cola->mutex);
@@ -1029,7 +1096,9 @@ void *atender_cpu(void *arg)
                     conexion->procesoEjecutando = -1;
                     conexion->esta_ocupada = false;
                     pthread_mutex_unlock(&conexion->mutex);
+
                     sem_post(&sem_cpu_libre);
+                    
                     sem_post(&sem_ready);
                 }
             }
@@ -1083,6 +1152,17 @@ void *atender_cpu(void *arg)
                             colas_multiNivel *cola = list_get(lista_colasMulti, k);
                             if (proceso2->prioridad == cola->prioridad)
                             {
+                                if (proceso_esta_en_cola(cola->cola, proceso2))
+                                {
+                                    log_error(
+                                        kernel_log,
+                                        "INTENTO DUPLICADO 1156 CMN: ptr=%p pid=%d prioridad=%d",
+                                        (void *)proceso2,
+                                        proceso2->pid,
+                                        proceso2->prioridad);
+
+                                    abort();
+                                }
                                 pthread_mutex_lock(&cola->mutex);
                                 queue_push(cola->cola, proceso2);
                                 pthread_mutex_unlock(&cola->mutex);
@@ -1173,6 +1253,17 @@ void *atender_cpu(void *arg)
                             colas_multiNivel *cola = list_get(lista_colasMulti, k);
                             if (proceso2->prioridad == cola->prioridad)
                             {
+                                if (proceso_esta_en_cola(cola->cola, proceso2))
+                                {
+                                    log_error(
+                                        kernel_log,
+                                        "INTENTO DUPLICADO 1257 CMN: ptr=%p pid=%d prioridad=%d",
+                                        (void *)proceso2,
+                                        proceso2->pid,
+                                        proceso2->prioridad);
+
+                                    abort();
+                                }
                                 pthread_mutex_lock(&cola->mutex);
                                 queue_push(cola->cola, proceso2);
                                 pthread_mutex_unlock(&cola->mutex);
@@ -1405,6 +1496,17 @@ void *atender_io(void *arg)
                                 colas_multiNivel *cola = list_get(lista_colasMulti, k);
                                 if (procesoBloquear->prioridad == cola->prioridad)
                                 {
+                                    if (proceso_esta_en_cola(cola->cola, procesoBloquear))
+                                    {
+                                        log_error(
+                                            kernel_log,
+                                            "INTENTO DUPLICADO 1500 CMN: ptr=%p pid=%d prioridad=%d",
+                                            (void *)procesoBloquear,
+                                            procesoBloquear->pid,
+                                            procesoBloquear->prioridad);
+
+                                        abort();
+                                    }
                                     pthread_mutex_lock(&cola->mutex);
                                     queue_push(cola->cola, procesoBloquear);
                                     pthread_mutex_unlock(&cola->mutex);
@@ -1495,6 +1597,17 @@ void *atender_io(void *arg)
                                 colas_multiNivel *cola = list_get(lista_colasMulti, k);
                                 if (procesoBloquear->prioridad == cola->prioridad)
                                 {
+                                    if (proceso_esta_en_cola(cola->cola, procesoBloquear))
+                                    {
+                                        log_error(
+                                            kernel_log,
+                                            "INTENTO DUPLICADO 1601CMN: ptr=%p pid=%d prioridad=%d",
+                                            (void *)procesoBloquear,
+                                            procesoBloquear->pid,
+                                            procesoBloquear->prioridad);
+
+                                        abort();
+                                    }
                                     pthread_mutex_lock(&cola->mutex);
                                     queue_push(cola->cola, procesoBloquear);
                                     pthread_mutex_unlock(&cola->mutex);
@@ -1618,6 +1731,7 @@ void *atender_io(void *arg)
                                 agregar_a_paquete(paquete_io, &pedido->tamanio, sizeof(int)); // TAMANIO ES EL TIEMPO
                                 enviar_paquete(paquete_io, conexion->fd_io);
                                 eliminar_paquete(paquete_io);
+                                log_info(kernel_log,"mande siguiente io del pid %d y tiempo %d",mandarAIo->pid,pedido->tamanio);
                                 break;
                             }
                         }
@@ -1853,6 +1967,17 @@ void *atender_memory(void *arg)
                     colas_multiNivel *cola = list_get(lista_colasMulti, k);
                     if (cola->prioridad == proceso->prioridad)
                     {
+                        if (proceso_esta_en_cola(cola->cola, proceso))
+                        {
+                            log_error(
+                                kernel_log,
+                                "INTENTO DUPLICADO 1970 CMN: ptr=%p pid=%d prioridad=%d",
+                                (void *)proceso,
+                                proceso->pid,
+                                proceso->prioridad);
+
+                            abort();
+                        }
                         pthread_mutex_lock(&cola->mutex);
                         queue_push(cola->cola, proceso);
                         pthread_mutex_unlock(&cola->mutex);
@@ -1893,6 +2018,17 @@ void *atender_memory(void *arg)
                                 colas_multiNivel *cola = list_get(lista_colasMulti, k);
                                 if (cola->prioridad == proceso->prioridad)
                                 {
+                                    if (proceso_esta_en_cola(cola->cola, proceso))
+                                    {
+                                        log_error(
+                                            kernel_log,
+                                            "INTENTO DUPLICADO 2021 CMN: ptr=%p pid=%d prioridad=%d",
+                                            (void *)proceso,
+                                            proceso->pid,
+                                            proceso->prioridad);
+
+                                        abort();
+                                    }
                                     pthread_mutex_lock(&cola->mutex);
                                     queue_push(cola->cola, proceso);
                                     pthread_mutex_unlock(&cola->mutex);
@@ -2102,7 +2238,7 @@ void finalizar_kernel()
     {
         t_paquete *fin = crear_paquete(EXIT);
         int a = 1;
-        agregar_a_paquete(fin,&a,sizeof(int));
+        agregar_a_paquete(fin, &a, sizeof(int));
         enviar_paquete(fin, fd_memoria);
         eliminar_paquete(fin);
         close(fd_memoria);

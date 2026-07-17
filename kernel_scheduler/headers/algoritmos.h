@@ -14,5 +14,6 @@ void mandar_proceso_a_cpu(t_proceso*, t_cpu*);
 void FIFO_CMN(t_cpu*, colas_multiNivel*);
 void RR_CMN(t_cpu*, colas_multiNivel*);
 long long tiempo_actual_ms(void);
+bool proceso_esta_en_cola(t_queue *cola, t_proceso *proceso);
 
 #endif

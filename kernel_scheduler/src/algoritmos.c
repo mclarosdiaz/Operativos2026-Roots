@@ -102,8 +102,7 @@ static void *esperar_fin_quantum(void *arg)
         log_info(
             kernel_log,
             "## (%d) - Solicitud de desalojo por fin de quantum",
-            timer->pid
-        );
+            timer->pid);
 
         enviar_desalojo_fin_quantum(timer->cpu);
     }
@@ -114,8 +113,7 @@ static void *esperar_fin_quantum(void *arg)
 
 void iniciar_timer_quantum(
     t_cpu *cpu,
-    int pid
-)
+    int pid)
 {
     t_timer_quantum *timer =
         malloc(sizeof(t_timer_quantum));
@@ -125,8 +123,7 @@ void iniciar_timer_quantum(
         log_error(
             kernel_log,
             "No se pudo reservar memoria para el timer del PID %d",
-            pid
-        );
+            pid);
         return;
     }
 
@@ -140,16 +137,14 @@ void iniciar_timer_quantum(
         &hilo_quantum,
         NULL,
         esperar_fin_quantum,
-        timer
-    );
+        timer);
 
     if (resultado != 0)
     {
         log_error(
             kernel_log,
             "No se pudo crear el hilo de quantum para PID %d",
-            pid
-        );
+            pid);
 
         free(timer);
         return;
@@ -173,8 +168,7 @@ void FIFO(t_cpu *cpu)
     {
         log_error(
             kernel_log,
-            "FIFO: sem_ready activo, pero cola_ready estaba vacia"
-        );
+            "FIFO: sem_ready activo, pero cola_ready estaba vacia");
 
         sem_post(&sem_cpu_libre);
         return;
@@ -186,8 +180,7 @@ void FIFO(t_cpu *cpu)
     log_info(
         kernel_log,
         "## (%d) Pasa del estado READY al estado EXEC",
-        proceso->pid
-    );
+        proceso->pid);
 }
 
 void RR(t_cpu *cpu)
@@ -205,8 +198,7 @@ void RR(t_cpu *cpu)
     {
         log_error(
             kernel_log,
-            "RR: sem_ready activo, pero cola_ready estaba vacia"
-        );
+            "RR: sem_ready activo, pero cola_ready estaba vacia");
 
         sem_post(&sem_cpu_libre);
         return;
@@ -219,8 +211,7 @@ void RR(t_cpu *cpu)
     log_info(
         kernel_log,
         "## (%d) Pasa del estado READY al estado EXEC",
-        proceso->pid
-    );
+        proceso->pid);
 }
 
 void CMN(t_cpu *cpu)
@@ -265,8 +256,7 @@ void CMN(t_cpu *cpu)
     {
         log_error(
             kernel_log,
-            "CMN: sem_ready activo, pero no hay procesos en las colas multinivel"
-        );
+            "CMN: sem_ready activo, pero no hay procesos en las colas multinivel");
 
         sem_post(&sem_cpu_libre);
         return;
@@ -285,8 +275,7 @@ void CMN(t_cpu *cpu)
         log_error(
             kernel_log,
             "CMN: algoritmo no reconocido: %s",
-            cola_elegida->algoritmo
-        );
+            cola_elegida->algoritmo);
 
         sem_post(&sem_ready);
         sem_post(&sem_cpu_libre);
@@ -295,8 +284,7 @@ void CMN(t_cpu *cpu)
 
 void mandar_proceso_a_cpu(
     t_proceso *proceso,
-    t_cpu *cpu
-)
+    t_cpu *cpu)
 {
     t_paquete *paquete = crear_paquete(PROCESO);
 
@@ -314,15 +302,13 @@ void mandar_proceso_a_cpu(
     agregar_a_paquete(
         paquete,
         &proceso->pid,
-        sizeof(int)
-    );
+        sizeof(int));
 
     log_info(
         kernel_log,
         "Mandando PID %d a CPU fd=%d",
         proceso->pid,
-        cpu->fd_cpu
-    );
+        cpu->fd_cpu);
 
     enviar_paquete(paquete, cpu->fd_cpu);
     eliminar_paquete(paquete);
@@ -337,8 +323,7 @@ void enviar_desalojo_fin_quantum(t_cpu *cpu)
     agregar_a_paquete(
         paquete,
         &valor,
-        sizeof(int)
-    );
+        sizeof(int));
 
     enviar_paquete(paquete, cpu->fd_cpu);
     eliminar_paquete(paquete);
@@ -353,8 +338,7 @@ void enviar_desalojo_por_prioridad(t_cpu *cpu)
     agregar_a_paquete(
         paquete,
         &valor,
-        sizeof(int)
-    );
+        sizeof(int));
 
     enviar_paquete(paquete, cpu->fd_cpu);
     eliminar_paquete(paquete);
@@ -362,8 +346,7 @@ void enviar_desalojo_por_prioridad(t_cpu *cpu)
 
 void FIFO_CMN(
     t_cpu *cpu,
-    colas_multiNivel *cola
-)
+    colas_multiNivel *cola)
 {
     if (compactacion)
     {
@@ -371,26 +354,32 @@ void FIFO_CMN(
         sem_post(&sem_cpu_libre);
         return;
     }
-
+    pthread_mutex_lock(&mutex_cola_ready);
     pthread_mutex_lock(&cola->mutex);
 
     t_proceso *proceso = queue_pop(cola->cola);
-
-    pthread_mutex_unlock(&cola->mutex);
+    log_warning(
+        kernel_log,
+        "FIFO_CMN POP: proceso=%p pid=%d cola=%p restantes=%d",
+        (void *)proceso,
+        proceso != NULL ? proceso->pid : -1,
+        (void *)cola->cola,
+        queue_size(cola->cola));
+    // pthread_mutex_unlock(&cola->mutex);
 
     if (proceso == NULL)
     {
         log_error(
             kernel_log,
-            "FIFO_CMN: la cola elegida estaba vacia"
-        );
+            "FIFO_CMN: la cola elegida estaba vacia");
 
         sem_post(&sem_cpu_libre);
         return;
     }
 
-    pthread_mutex_lock(&mutex_cola_ready);
+    // pthread_mutex_lock(&mutex_cola_ready);
     sacar_proceso_por_pid(proceso->pid, cola_ready);
+    pthread_mutex_unlock(&cola->mutex);
     pthread_mutex_unlock(&mutex_cola_ready);
 
     agregar_a_exec(proceso);
@@ -404,14 +393,12 @@ void FIFO_CMN(
     log_info(
         kernel_log,
         "## (%d) Pasa del estado READY al estado EXEC",
-        proceso->pid
-    );
+        proceso->pid);
 }
 
 void RR_CMN(
     t_cpu *cpu,
-    colas_multiNivel *cola
-)
+    colas_multiNivel *cola)
 {
     if (compactacion)
     {
@@ -430,8 +417,7 @@ void RR_CMN(
     {
         log_error(
             kernel_log,
-            "RR_CMN: la cola elegida estaba vacia"
-        );
+            "RR_CMN: la cola elegida estaba vacia");
 
         sem_post(&sem_cpu_libre);
         return;
@@ -453,8 +439,7 @@ void RR_CMN(
     log_info(
         kernel_log,
         "## (%d) Pasa del estado READY al estado EXEC",
-        proceso->pid
-    );
+        proceso->pid);
 }
 
 void revisar_desalojo_por_prioridad(t_proceso *proceso_nuevo)
@@ -518,7 +503,7 @@ void revisar_desalojo_por_prioridad(t_proceso *proceso_nuevo)
 
         if (proceso_ejecutando_elegido == NULL ||
             proceso_ejecutando->prioridad >
-            proceso_ejecutando_elegido->prioridad)
+                proceso_ejecutando_elegido->prioridad)
         {
             cpu_elegida = cpu;
             proceso_ejecutando_elegido =
@@ -558,8 +543,7 @@ void revisar_desalojo_por_prioridad(t_proceso *proceso_nuevo)
         proceso_ejecutando_elegido->pid,
         proceso_ejecutando_elegido->prioridad,
         proceso_nuevo->pid,
-        proceso_nuevo->prioridad
-    );
+        proceso_nuevo->prioridad);
 
     enviar_desalojo_por_prioridad(cpu_elegida);
 }
@@ -570,7 +554,28 @@ long long tiempo_actual_ms()
 
     gettimeofday(&tv, NULL);
 
-    return
-        tv.tv_sec * 1000LL +
-        tv.tv_usec / 1000LL;
+    return tv.tv_sec * 1000LL +
+           tv.tv_usec / 1000LL;
+}
+bool proceso_esta_en_cola(t_queue *cola, t_proceso *proceso)
+{
+    if (cola == NULL || proceso == NULL)
+        return false;
+
+    for (int i = 0; i < list_size(cola->elements); i++)
+    {
+        t_proceso *actual =
+            list_get(cola->elements, i);
+
+        if (actual == proceso)
+            return true;
+
+        if (actual != NULL &&
+            actual->pid == proceso->pid)
+        {
+            return true;
+        }
+    }
+
+    return false;
 }
