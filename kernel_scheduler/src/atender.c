@@ -868,7 +868,8 @@ void *atender_cpu(void *arg)
 
                                     log_info(kernel_log, "## (%d) Pasa del estado SUSP_BLOCK al estado SUSP_READY", chequeo->pid);
 
-                                    aviso_mem_desuspension(chequeo->pid, fd_memoria); // esta funcion manda pid a memoria para que sepa que se desuspendio un proceso
+                                    //aviso_mem_desuspension(chequeo->pid, fd_memoria); // esta funcion manda pid a memoria para que sepa que se desuspendio un proceso
+                                    consultar_por_memoria(chequeo->pid, fd_memoria);
                                 }
                                 else
                                 {
@@ -1477,7 +1478,8 @@ void *atender_io(void *arg)
 
                         log_info(kernel_log, "## (%d) finalizó IO y pasa a SUSP. READY", chequeo->pid);
 
-                        aviso_mem_desuspension(chequeo->pid, fd_memoria);
+                        //aviso_mem_desuspension(chequeo->pid, fd_memoria);
+                        consultar_por_memoria(chequeo->pid, fd_memoria);
                     }
                     else
                     {
@@ -1579,7 +1581,8 @@ void *atender_io(void *arg)
 
                         log_info(kernel_log, "## (%d) finalizó IO y pasa a SUSP. READY", chequeo->pid);
 
-                        aviso_mem_desuspension(chequeo->pid, fd_memoria);
+                        //aviso_mem_desuspension(chequeo->pid, fd_memoria);
+                        consultar_por_memoria(chequeo->pid, fd_memoria);
                     }
                     else
                     {
@@ -1685,7 +1688,8 @@ void *atender_io(void *arg)
 
                         log_info(kernel_log, "## (%d) finalizó IO y pasa a SUSP. READY", chequeo->pid);
 
-                        aviso_mem_desuspension(chequeo->pid, fd_memoria);
+                        //aviso_mem_desuspension(chequeo->pid, fd_memoria);
+                        consultar_por_memoria(chequeo->pid, fd_memoria);
                     }
                     else
                     {
@@ -1842,8 +1846,8 @@ void *atender_memory(void *arg)
                             chequeo->estado = SUSP_RAEDY;
 
                             log_info(kernel_log, "## (%d) Pasa del estado SUSP_BLOCK al estado SUSP_READY", chequeo->pid);
-                            aviso_mem_desuspension(chequeo->pid, fd_memoria);
-
+                            //aviso_mem_desuspension(chequeo->pid, fd_memoria);
+                            consultar_por_memoria(chequeo->pid, fd_memoria);
                             break;
                         }
                     }
@@ -2042,6 +2046,7 @@ void *atender_memory(void *arg)
                         recorrer_cola_susReady(cola_suspReady);
                     }
                 }
+                aviso_mem_desuspension(pid, fd_memoria);
             }
             else
             {

@@ -361,59 +361,61 @@ void chequeo_suspension()
     while (1)
     {
         sem_wait(&sem_cola_block);
-        usleep(100 * 1000);
-
-        long long ahora = tiempo_actual_pb();
 
         pthread_mutex_lock(&mutex_cola_block);
 
-        int cantidad = queue_size(cola_block);
-
-        for (int i = 0; i < cantidad; i++)
-        {
-            t_proceso *proceso =
-                list_get(cola_block->elements, i);
-
-            if (proceso == NULL)
-            {
-                continue;
-            }
-
-            long long tiempo_bloqueado =
-                ahora - proceso->tiempo_block;
-
-            if (tiempo_bloqueado < SUSPENSION_TIMEOUT)
-            {
-                continue;
-            }
-
-            sacar_proceso_por_pid(
-                proceso->pid,
-                cola_block);
-
-            proceso->estado = SUSP_BLOCK;
-
+        if (queue_is_empty(cola_block)){
             pthread_mutex_unlock(&mutex_cola_block);
-
-            pthread_mutex_lock(&mutex_cola_suspBlock);
-            queue_push(cola_suspBlock, proceso);
-            pthread_mutex_unlock(&mutex_cola_suspBlock);
-
-            log_info(
-                kernel_log,
-                "Proceso %d suspendido por tiempo de bloqueo",
-                proceso->pid);
-
-            aviso_mem_suspension(
-                proceso->pid,
-                fd_memoria);
-
-            pthread_mutex_lock(&mutex_cola_block);
-
-            cantidad = queue_size(cola_block);
-            i = -1;
+            continue;
         }
 
+        long long ahora = tiempo_actual_pb();
+        t_proceso *proceso = list_get(cola_block->elements, 0);
+
+        if (proceso == NULL)
+        {
+            // sem_post(&sem_cola_block);
+            abort();
+        }
+
+        long long tiempo_bloqueado =
+            ahora - proceso->tiempo_block;
+
+        if (tiempo_bloqueado < SUSPENSION_TIMEOUT)
+        {
+            usleep(SUSPENSION_TIMEOUT / 2);
+            sem_post(&sem_cola_block);
+            pthread_mutex_unlock(&mutex_cola_block);
+            continue;
+        }
+
+        sacar_proceso_por_pid(
+            proceso->pid,
+            cola_block);
+
+        proceso->estado = SUSP_BLOCK;
+
         pthread_mutex_unlock(&mutex_cola_block);
+
+        pthread_mutex_lock(&mutex_cola_suspBlock);
+        queue_push(cola_suspBlock, proceso);
+        pthread_mutex_unlock(&mutex_cola_suspBlock);
+
+        log_info(
+            kernel_log,
+            "Proceso %d suspendido por tiempo de bloqueo",
+            proceso->pid);
+            log_info(kernel_log, "## (%d) Pasa del estado BLOCK al estado SUSP_BLOCK", proceso->pid);
+
+        aviso_mem_suspension(
+            proceso->pid,
+            fd_memoria);
+
+    //     pthread_mutex_lock(&mutex_cola_block);
+
+    //     cantidad = queue_size(cola_block);
+    //    //i = -1;
+
+    //     pthread_mutex_unlock(&mutex_cola_block);
     }
 }
