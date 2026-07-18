@@ -1666,11 +1666,12 @@ void *atender_io(void *arg)
             free(pid_ptr);
             log_warning(kernel_log, "Elememntos de la lista de io: %d", list_size(conexion->pedidos));
             t_pedido *pedido = list_get(conexion->pedidos, 0);
-            pthread_mutex_lock(&mutex_lista_proceso);
             if (pid != pedido->pid)
             {
                 log_error(kernel_log, "El pid recibido por IO es diferente al de la lista de pedidos IO:%d PEDIDO:%d", pid, pedido->pid);
             }
+            pthread_mutex_lock(&mutex_lista_proceso);
+            log_error(kernel_log, "El %d",pid != pedido->pid);
             for (int j = 0; j < list_size(lista_procesos); j++)
             {
                 t_proceso *procesoBloquear = list_get(lista_procesos, j);

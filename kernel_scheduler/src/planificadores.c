@@ -383,9 +383,9 @@ void chequeo_suspension()
 
         if (tiempo_bloqueado < SUSPENSION_TIMEOUT)
         {
-            usleep(SUSPENSION_TIMEOUT / 2);
             sem_post(&sem_cola_block);
             pthread_mutex_unlock(&mutex_cola_block);
+            usleep(SUSPENSION_TIMEOUT / 2);
             continue;
         }
 
