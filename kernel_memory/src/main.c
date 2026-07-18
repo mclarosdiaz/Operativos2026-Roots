@@ -27,7 +27,7 @@ int main(int argc, char *argv[])
     
 
     char *archivo_config = argv[1];
-    char *config = armar_path_completo("/home/utnso/tp-2026-1c-Roots/kernel_memory/config", archivo_config);
+    char *config = armar_path_completo("/home/utnso/so-deploy/tp-2026-1c-Roots/kernel_memory/config", archivo_config);
     //printf("HOLA");
     sem_init(&sem_respuesta_kernel,0,0);
     inicializar_kernel_memory(config);
