@@ -445,8 +445,7 @@ void RR_CMN(
 void revisar_desalojo_por_prioridad(t_proceso *proceso_nuevo)
 {
     if (proceso_nuevo == NULL ||
-        strcmp(PLANIFICATION_ALGORITHM, "CMN") != 0 ||
-        compactacion)
+        strcmp(PLANIFICATION_ALGORITHM, "CMN") != 0 ||!QUEUE_PREEMPTION || compactacion)
     {
         return;
     }

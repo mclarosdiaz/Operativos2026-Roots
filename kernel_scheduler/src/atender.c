@@ -1656,11 +1656,7 @@ void *atender_io(void *arg)
         {
             log_info(kernel_log, "estoy en fin de sleep");
             int des = 0;
-            int *pid_ptr =
-                extraer_paquete(
-                    paquete,
-                    &des,
-                    sizeof(int));
+            int *pid_ptr =extraer_paquete(paquete, &des, sizeof(int));
 
             int pid = *pid_ptr;
             free(pid_ptr);
