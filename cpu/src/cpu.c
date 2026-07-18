@@ -659,7 +659,7 @@ void check_interrupt()
         else
         {
             log_error(cpu_log, "raro");
-            abort();
+           // abort();
         }
 
         t_paquete *paqueteMemory = crear_paquete(ACTUALIZAR_CONTEXTO);
