@@ -39,7 +39,7 @@ sem_t sem_espacio_mem;
 sem_t sem_new;
 sem_t sem_ready;
 /* sem_t espera_FQ; */
-sem_t sem_desuspension;
+//sem_t sem_desuspension;
 sem_t sem_cola_block;
 sem_t sem_cpu_libre;
 sem_t sem_confirmacionMem;
@@ -932,7 +932,7 @@ void *atender_cpu(void *arg)
             conexion->procesoEjecutando = -1;
             conexion->esta_ocupada = false;
             pthread_mutex_unlock(&conexion->mutex);
-            sem_post(&conexion->desalojo_mutex);
+            //sem_post(&conexion->desalojo_mutex);
             sem_post(&sem_cpu_libre);
             break;
         }
@@ -2127,7 +2127,7 @@ void aceptar_conexiones_cpu(int fd_cliente)
     conexion->id = -1;
     conexion->tiempo_ejecutando = 0;
     conexion->desalojo_pendiente = false;
-    sem_init(&conexion->desalojo_mutex, 0, 0);
+    //sem_init(&conexion->desalojo_mutex, 0, 0);
     sem_init(&conexion->espera_FQ, 0, 0);
     pthread_mutex_init(&conexion->mutex, NULL);
 
