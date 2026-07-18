@@ -659,6 +659,7 @@ void check_interrupt()
         else
         {
             log_error(cpu_log, "raro");
+            return;
            // abort();
         }
 
