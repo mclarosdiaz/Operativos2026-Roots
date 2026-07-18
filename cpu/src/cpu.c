@@ -29,7 +29,7 @@ int main(int argc, char *argv[])
     }
 
     char *archivo_config = argv[1];
-    char *config = armar_path_completo("/home/utnso/tp-2026-1c-Roots/cpu/src/", archivo_config);
+    char *config = armar_path_completo("/home/utnso/so-deploy/tp-2026-1c-Roots/cpu/src/", archivo_config);
     idCpu = atoi(argv[2]);
     inicializar_cpu(config);
     free(config);
@@ -62,7 +62,7 @@ int main(int argc, char *argv[])
     conectar_memorias(IP_MEMORY_STICKS, puertos, cantidad_puertos);
     // log_warning(cpu_log, "ESTOY ESPERANDO EL PRIMER PC");
     contador--;
-    log_error(cpu_log, "la cantidad del contador es %d", contador);
+    // log_error(cpu_log, "la cantidad del contador es %d", contador);
     sem_wait(&sem_interrupcion);
     // log_warning(cpu_log, "PASE SEMAFORO ANTES DEL CICLO DE INSTRUCCION");
     while (1)
@@ -253,9 +253,10 @@ void *atender_kernel_scheduler(void *arg)
             int desplazamiento = 0;
             int *pidAux = extraer_paquete(paquete, &desplazamiento, sizeof(int));
             PID = *pidAux;
+            free(pidAux);
             log_info(cpu_log, "Me llego un PID %d", PID);
             contador++;
-            log_error(cpu_log, "la cantidad del contador es %d", contador);
+            // log_error(cpu_log, "la cantidad del contador es %d", contador);
             sem_post(&sem_interrupcion);
             break;
         }
@@ -577,7 +578,14 @@ void *atender_memory_stick(void *arg)
         {
             int des = 0;
 
-            int id_req = *(int *)extraer_paquete(paquete, &des, sizeof(int));
+            int *id_req_ptr =
+                extraer_paquete(
+                    paquete,
+                    &des,
+                    sizeof(int));
+
+            int id_req = *id_req_ptr;
+            free(id_req_ptr);
 
             t_request *req = buscar_request(id_req);
 
@@ -662,13 +670,18 @@ void check_interrupt()
         enviar_paquete(paqueteMemory, fd_kernel_memory);
         eliminar_paquete(paqueteMemory);
 
-        huboInterrupcion = false;
-        tipoInterrupcion = -1;
         agregar_a_paquete(paquete, &anteriorPid, sizeof(int));
         enviar_paquete(paquete, fd_kernel_scheduler);
         eliminar_paquete(paquete);
+        if (tipoInterrupcion == 1)
+        {
+            log_info(cpu_log, " BLUE SCREEN OF DEATH");
+            finalizar_cpu();
+        }
         contador--;
-        log_error(cpu_log, "la cantidad del contador es %d", contador);
+        huboInterrupcion = false;
+        tipoInterrupcion = -1;
+        // log_error(cpu_log, "la cantidad del contador es %d", contador);
         sem_wait(&sem_interrupcion);
     }
 }
@@ -791,7 +804,7 @@ void decode(char *instruccion)
         syscall_mutex_create(nombre);
         esperar_nuevo_proceso();
         // free(nombre);
-        //meBloqueo();
+        // meBloqueo();
     }
     else if (strcmp(token, "MUTEX_LOCK") == 0)
     {
@@ -1414,6 +1427,7 @@ void execute_move_in(char *registroDatos)
     if (list_is_empty(accesos))
     {
         log_error(cpu_log, "No se encontraron memory sticks para la direccion");
+        list_destroy(accesos);
         return;
     }
 
@@ -1506,6 +1520,7 @@ void execute_move_out(char *registroDatos)
     if (list_is_empty(accesos))
     {
         log_error(cpu_log, "No se encontraron memory sticks");
+        list_destroy(accesos);
         return;
     }
 
@@ -1752,7 +1767,7 @@ void meBloqueo()
     {
         // log_warning(cpu_log, "no hubo interrupcion, asi que me bloqueo yo");
         contador--;
-        log_error(cpu_log, "la cantidad del contador es %d", contador);
+        // log_error(cpu_log, "la cantidad del contador es %d", contador);
         sem_wait(&sem_interrupcion);
         // log_warning(cpu_log, "pase de aca cheeee");
         enSyscall = false;
@@ -1800,4 +1815,66 @@ void esperar_nuevo_proceso()
 
     enSyscall = false;
     tipoInterrupcion = -1;
+}
+void finalizar_cpu()
+{
+    log_info(cpu_log, "FINALIZANDO CPU");
+    sem_post(&sem_puertos);
+    sem_post(&sem_interrupcion);
+    sem_post(&sem_contexto);
+    sem_post(&sem_instruccion);
+    sem_post(&sem_sigo);
+    sem_post(&sem_tam_max_segmento);
+    sem_post(&sem_pedido_lectura);
+    sem_post(&sem_tabla);
+
+    free(instruccion_recibida);
+    instruccion_recibida = NULL;
+
+    free(r);
+    r = NULL;
+
+    if (tablaDeSegmentos != NULL)
+    {
+        free(
+            tablaDeSegmentos->segmentos);
+
+        tablaDeSegmentos->segmentos =
+            NULL;
+
+        free(tablaDeSegmentos);
+
+        tablaDeSegmentos = NULL;
+    }
+
+    sem_destroy(&sem_puertos);
+    sem_destroy(&sem_interrupcion);
+    sem_destroy(&sem_contexto);
+    sem_destroy(&sem_instruccion);
+    sem_destroy(&sem_sigo);
+    sem_destroy(&sem_tam_max_segmento);
+    sem_destroy(&sem_pedido_lectura);
+    sem_destroy(&sem_tabla);
+
+    pthread_mutex_destroy(
+        &mutex_requests);
+
+    pthread_mutex_destroy(
+        &mutex_id);
+
+    if (cpu_config != NULL)
+    {
+        config_destroy(cpu_config);
+        cpu_config = NULL;
+    }
+
+    if (cpu_log != NULL)
+    {
+        log_info(
+            cpu_log,
+            "CPU finalizada correctamente");
+
+        log_destroy(cpu_log);
+        cpu_log = NULL;
+    }
 }

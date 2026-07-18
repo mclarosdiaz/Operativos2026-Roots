@@ -24,8 +24,7 @@ char *mostrar_proc(void *elem)
 char *mostrar_lista(
     char *inicio,
     t_list *lista,
-    char *(*elemento_printer)(void *)
-)
+    char *(*elemento_printer)(void *))
 {
     if (lista == NULL || list_is_empty(lista))
     {
@@ -61,8 +60,7 @@ char *mostrar_lista(
         resultado + longitud,
         capacidad - longitud,
         "%s\n",
-        inicio
-    );
+        inicio);
 
     for (int i = 0; i < list_size(lista); i++)
     {
@@ -97,8 +95,7 @@ char *mostrar_lista(
         memcpy(
             resultado + longitud,
             texto_elemento,
-            longitud_elemento + 1
-        );
+            longitud_elemento + 1);
 
         longitud += longitud_elemento;
         free(texto_elemento);
@@ -159,8 +156,7 @@ void plani_largo()
 {
     log_warning(
         kernel_log,
-        "Estoy esperando un nuevo proceso de la cola NEW"
-    );
+        "Estoy esperando un nuevo proceso de la cola NEW");
 
     sem_wait(&sem_new);
 
@@ -174,8 +170,7 @@ void plani_largo()
     {
         log_error(
             kernel_log,
-            "sem_new activo, pero cola_new estaba vacia"
-        );
+            "sem_new activo, pero cola_new estaba vacia");
         return;
     }
 
@@ -195,8 +190,7 @@ void plani_largo()
                 kernel_log,
                 "No existe una cola CMN para la prioridad %d del PID %d",
                 proceso->prioridad,
-                proceso->pid
-            );
+                proceso->pid);
 
             pthread_mutex_lock(&mutex_cola_new);
             queue_push(cola_new, proceso);
@@ -206,7 +200,17 @@ void plani_largo()
             usleep(10 * 1000);
             return;
         }
+        if (proceso_esta_en_cola(cola->cola, proceso))
+        {
+            log_error(
+                kernel_log,
+                "INTENTO DUPLICADO ALGORITMO CMN: ptr=%p pid=%d prioridad=%d",
+                (void *)proceso,
+                proceso->pid,
+                proceso->prioridad);
 
+            abort();
+        }
         pthread_mutex_lock(&cola->mutex);
         queue_push(cola->cola, proceso);
         pthread_mutex_unlock(&cola->mutex);
@@ -225,8 +229,7 @@ void plani_largo()
     log_info(
         kernel_log,
         "## (%d) Pasa del estado NEW al estado READY",
-        proceso->pid
-    );
+        proceso->pid);
 
     sem_post(&sem_ready);
 
@@ -255,8 +258,7 @@ void plani_corto()
     {
         log_error(
             kernel_log,
-            "sem_cpu_libre activo, pero no se encontro una CPU libre"
-        );
+            "sem_cpu_libre activo, pero no se encontro una CPU libre");
 
         sem_post(&sem_ready);
         sem_post(&sem_cpu_libre);
@@ -280,8 +282,7 @@ void plani_corto()
         log_error(
             kernel_log,
             "Algoritmo de planificacion desconocido: %s",
-            PLANIFICATION_ALGORITHM
-        );
+            PLANIFICATION_ALGORITHM);
 
         sem_post(&sem_ready);
         sem_post(&sem_cpu_libre);
@@ -330,22 +331,19 @@ void enviar_proceso_a_memoria(t_proceso *proceso)
     agregar_a_paquete(
         paquete,
         &proceso->pid,
-        sizeof(int)
-    );
+        sizeof(int));
 
     int tamanio_path = strlen(proceso->path_archivo);
 
     agregar_a_paquete(
         paquete,
         &tamanio_path,
-        sizeof(int)
-    );
+        sizeof(int));
 
     agregar_a_paquete(
         paquete,
         proceso->path_archivo,
-        tamanio_path
-    );
+        tamanio_path);
 
     enviar_paquete(paquete, fd_memoria);
     eliminar_paquete(paquete);
@@ -353,74 +351,71 @@ void enviar_proceso_a_memoria(t_proceso *proceso)
     log_info(
         kernel_log,
         "Envie paquete NUEVO a memoria para PID %d",
-        proceso->pid
-    );
+        proceso->pid);
     sem_wait(&sem_confirmacionMem);
 }
 
 void chequeo_suspension()
 {
-    
 
     while (1)
     {
         sem_wait(&sem_cola_block);
-        usleep(100 * 1000);
-
-        long long ahora = tiempo_actual_pb();
 
         pthread_mutex_lock(&mutex_cola_block);
 
-        int cantidad = queue_size(cola_block);
-
-        for (int i = 0; i < cantidad; i++)
-        {
-            t_proceso *proceso =
-                list_get(cola_block->elements, i);
-
-            if (proceso == NULL)
-            {
-                continue;
-            }
-
-            long long tiempo_bloqueado =
-                ahora - proceso->tiempo_block;
-
-            if (tiempo_bloqueado < SUSPENSION_TIMEOUT)
-            {
-                continue;
-            }
-
-            sacar_proceso_por_pid(
-                proceso->pid,
-                cola_block
-            );
-
-            proceso->estado = SUSP_BLOCK;
-
+        if (queue_is_empty(cola_block)){
             pthread_mutex_unlock(&mutex_cola_block);
-
-            pthread_mutex_lock(&mutex_cola_suspBlock);
-            queue_push(cola_suspBlock, proceso);
-            pthread_mutex_unlock(&mutex_cola_suspBlock);
-
-            log_info(
-                kernel_log,
-                "Proceso %d suspendido por tiempo de bloqueo",
-                proceso->pid
-            );
-
-            aviso_mem_suspension(
-                proceso->pid,
-                fd_memoria
-            );
-
-            pthread_mutex_lock(&mutex_cola_block);
-
-            cantidad = queue_size(cola_block);
-            i = -1;
+            continue;
         }
 
+        long long ahora = tiempo_actual_pb();
+        t_proceso *proceso = list_get(cola_block->elements, 0);
+
+        if (proceso == NULL)
+        {
+            // sem_post(&sem_cola_block);
+            abort();
+        }
+
+        long long tiempo_bloqueado =
+            ahora - proceso->tiempo_block;
+
+        if (tiempo_bloqueado < SUSPENSION_TIMEOUT)
+        {
+            sem_post(&sem_cola_block);
+            pthread_mutex_unlock(&mutex_cola_block);
+            usleep(SUSPENSION_TIMEOUT / 2);
+            continue;
+        }
+
+        sacar_proceso_por_pid(
+            proceso->pid,
+            cola_block);
+
+        proceso->estado = SUSP_BLOCK;
+
         pthread_mutex_unlock(&mutex_cola_block);
+
+        pthread_mutex_lock(&mutex_cola_suspBlock);
+        queue_push(cola_suspBlock, proceso);
+        pthread_mutex_unlock(&mutex_cola_suspBlock);
+
+        log_info(
+            kernel_log,
+            "Proceso %d suspendido por tiempo de bloqueo",
+            proceso->pid);
+            log_info(kernel_log, "## (%d) Pasa del estado BLOCK al estado SUSP_BLOCK", proceso->pid);
+
+        aviso_mem_suspension(
+            proceso->pid,
+            fd_memoria);
+
+    //     pthread_mutex_lock(&mutex_cola_block);
+
+    //     cantidad = queue_size(cola_block);
+    //    //i = -1;
+
+    //     pthread_mutex_unlock(&mutex_cola_block);
     }
 }

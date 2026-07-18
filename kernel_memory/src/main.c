@@ -6,15 +6,14 @@ int fd_server;
 char *PUERTO_ESCUCHA;
 char *LOG_LEVEL;
 int SEGMENT_MAX_SIZE;
-int *COMPACTION_DELAY;
-int *INSTRUCTION_DELAY;
+int COMPACTION_DELAY;
+int INSTRUCTION_DELAY;
 char *ALLOCATION_STRATEGY;
 char *SCRIPTS_BASEPATH;
 bool EN_FUNCIONAMIENTO = true;
 t_log *mem_logger;
 t_log *logex;
 t_config *mem_config;
-
 sem_t sem_respuesta_kernel;
 
 int main(int argc, char *argv[])

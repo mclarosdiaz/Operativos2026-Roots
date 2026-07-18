@@ -46,6 +46,8 @@ int main(int argc, char *argv[])
 
     inicializar_memory_stick(config);
 
+    free(config);
+
     tamanio_memoria_usuario = (uint32_t)tam_memoria;
 
     memoria_usuario = malloc(tamanio_memoria_usuario);
@@ -89,10 +91,16 @@ int main(int argc, char *argv[])
         int *fd_ptr = malloc(sizeof(int));
         *fd_ptr = fd_cliente;
 
-        pthread_create(&hilo_conectar_cpu, NULL, atender_cpu, fd_ptr);
-        pthread_detach(hilo_conectar_cpu);
+        if (pthread_create(&hilo_conectar_cpu, NULL,atender_cpu, fd_ptr) != 0){
+        free(fd_ptr);
+        close(fd_cliente);
+        }else{
+         pthread_detach(hilo_conectar_cpu);
+        }
     }
-
+    close(fd_servidor);
+    config_destroy(mem_stick_confg);
+    log_destroy(mem_stick_log);
     printf("El SO asignó el puerto: %d\n", puerto_real);
     return 0;
 }
@@ -223,6 +231,8 @@ void inicializar_configs(char *path)
     LOG_LEVEL = config_get_string_value(mem_stick_confg, "LOG_LEVEL");
     PUERTO_MEMORY = config_get_string_value(mem_stick_confg, "PUERTO_MEMORY");
     IP_KERNEL_MEMORY = config_get_string_value(mem_stick_confg, "IP_KERNEL_MEMORY");
+
+    
 }
 void inicializar_logs()
 {
@@ -232,6 +242,7 @@ void inicializar_logs()
         printf("ERROR con el memory.log");
         abort();
     }
+    
 }
 bool rango_valido_memory_stick(int offset_ms, int size)
 {
@@ -292,7 +303,7 @@ void *leer_memory_stick(int offset_ms, int size)
 
     pthread_mutex_unlock(&mutex_memoria_usuario);
 
-    log_info(mem_stick_log, "## Lectura de %d bytes", size);
+    log_info(mem_stick_log, "## Lectura de %d bytes", size);    
 
     return datos_leidos;
 }

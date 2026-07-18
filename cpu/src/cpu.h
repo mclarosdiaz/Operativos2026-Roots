@@ -132,3 +132,4 @@ int generar_id_request();
 void execute_copy_mem(char* registroDatos);
 void preparar_bloqueo_syscall();
 void esperar_nuevo_proceso();
+void finalizar_cpu();
