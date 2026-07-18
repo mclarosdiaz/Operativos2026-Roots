@@ -1853,6 +1853,61 @@ void *atender_memory(void *arg)
                             pthread_mutex_unlock(&mutex_lista_colasMulti);
                         }
                     }
+                    else if (proceso->estado == READY)
+                    {
+                        sem_wait(&sem_ready);
+                        pthread_mutex_lock(&mutex_cola_ready);
+
+                        t_proceso *removido =
+                            sacar_proceso_por_pid(
+                                proceso->pid,
+                                cola_ready);
+
+                        pthread_mutex_unlock(&mutex_cola_ready);
+
+                        if (removido == NULL)
+                        {
+                            log_error(kernel_log,
+                                      "ERROR_SEGMENTO: PID %d figuraba READY pero no estaba en cola_ready",
+                                      proceso->pid);
+                        }
+
+                        if (strcmp(
+                                PLANIFICATION_ALGORITHM,
+                                "CMN") == 0)
+                        {
+                            pthread_mutex_lock(
+                                &mutex_lista_colasMulti);
+
+                            for (int k = 0;
+                                 k < list_size(lista_colasMulti);
+                                 k++)
+                            {
+                                colas_multiNivel *cola =
+                                    list_get(lista_colasMulti, k);
+
+                                if (cola != NULL &&
+                                    cola->prioridad ==
+                                        proceso->prioridad)
+                                {
+                                    pthread_mutex_lock(
+                                        &cola->mutex);
+
+                                    sacar_proceso_por_pid(
+                                        proceso->pid,
+                                        cola->cola);
+
+                                    pthread_mutex_unlock(
+                                        &cola->mutex);
+
+                                    break;
+                                }
+                            }
+
+                            pthread_mutex_unlock(
+                                &mutex_lista_colasMulti);
+                        }
+                    }
                     else if (proceso->estado == BLOCK)
                     {
                         pthread_mutex_lock(&mutex_cola_block);
@@ -1862,25 +1917,39 @@ void *atender_memory(void *arg)
 
                         if (chequeo == NULL)
                         {
-                            log_info(kernel_log, "proceso con pid: %d no esta en block, busco en susp_block", pid);
-                            log_info(kernel_log, "cola susblock");
-                            pthread_mutex_lock(&mutex_cola_suspBlock);
-                            chequeo = sacar_proceso_por_pid(pid, cola_suspBlock);
-                            pthread_mutex_unlock(&mutex_cola_suspBlock);
+                            log_info(kernel_log,
+                                     "PID %d no estaba en BLOCK, busco en SUSP_BLOCK",
+                                     pid);
 
-                            pthread_mutex_lock(&mutex_cola_suspReady);
-                            queue_push(cola_suspReady, chequeo);
-                            pthread_mutex_unlock(&mutex_cola_suspReady);
-                            chequeo->tiempo_suspReady = tiempo_actual_pb();
+                            pthread_mutex_lock(
+                                &mutex_cola_suspBlock);
 
-                            chequeo->estado = SUSP_RAEDY;
+                            chequeo = sacar_proceso_por_pid(
+                                pid,
+                                cola_suspBlock);
 
-                            log_info(kernel_log, "## (%d) Pasa del estado SUSP_BLOCK al estado SUSP_READY", chequeo->pid);
-                            // aviso_mem_desuspension(chequeo->pid, fd_memoria);
-                            consultar_por_memoria(chequeo->pid, fd_memoria);
+                            pthread_mutex_unlock(
+                                &mutex_cola_suspBlock);
 
-                            break;
+                            if (chequeo == NULL)
+                            {
+                                log_error(kernel_log,
+                                          "ERROR_SEGMENTO: PID %d no estaba en BLOCK ni SUSP_BLOCK",
+                                          pid);
+                            }
                         }
+                    }
+                    else if (proceso->estado == SUSP_RAEDY)
+                    {
+                        pthread_mutex_lock(
+                            &mutex_cola_suspReady);
+
+                        sacar_proceso_por_pid(
+                            proceso->pid,
+                            cola_suspReady);
+
+                        pthread_mutex_unlock(
+                            &mutex_cola_suspReady);
                     }
 
                     if (!list_remove_element(lista_procesos, proceso))
@@ -1988,15 +2057,12 @@ void *atender_memory(void *arg)
             t_proceso *proceso = sacar_proceso_por_pid(pid, cola_suspReady);
             pthread_mutex_unlock(&mutex_cola_suspReady);
 
-            pthread_mutex_lock(&mutex_cola_ready);
-            queue_push(cola_ready, proceso);
-            pthread_mutex_unlock(&mutex_cola_ready);
-            proceso->estado = READY;
 
             log_info(kernel_log, "## (%d) Pasa del estado SUSP_READY al estado READY", proceso->pid);
 
             if (strcmp(PLANIFICATION_ALGORITHM, "CMN") == 0)
             {
+                pthread_mutex_lock(&mutex_lista_colasMulti);
                 for (int k = 0; k < list_size(lista_colasMulti); k++)
                 {
                     colas_multiNivel *cola = list_get(lista_colasMulti, k);
@@ -2018,65 +2084,46 @@ void *atender_memory(void *arg)
                         pthread_mutex_unlock(&cola->mutex);
                     }
                 }
+                 pthread_mutex_unlock(&mutex_lista_colasMulti);
             }
+
+            pthread_mutex_lock(&mutex_cola_ready);
+            queue_push(cola_ready, proceso);
+            pthread_mutex_unlock(&mutex_cola_ready);
+            proceso->estado = READY;
+
+            log_info(kernel_log, "## (%d) Pasa de SUSP_READY a READY", pid);
 
             sem_post(&sem_ready);
             break;
         }
         case MEM_DISPONIBLE:
         {
-            int pid = deserializar_int(paquete);
-            int resultado = deserializar_int(paquete);
+            int desplazamiento = 0;
+
+            int *pid_ptr =extraer_paquete(paquete,&desplazamiento,sizeof(int));
+
+            int *resultado_ptr =extraer_paquete(paquete,&desplazamiento,sizeof(int));
+
+            if (pid_ptr == NULL ||resultado_ptr == NULL)
+            {
+                free(pid_ptr);
+                free(resultado_ptr);
+
+                log_error(kernel_log, "Paquete MEM_DISPONIBLE invalido");
+                break;
+            }
+
+            int pid = *pid_ptr;
+            int resultado = *resultado_ptr;
+
+            free(pid_ptr);
+            free(resultado_ptr);
+
+            log_info(kernel_log,"MEM_DISPONIBLE: pid=%d resultado=%d", pid, resultado);
             if (resultado)
             {
-                for (int i = 0; i < list_size(lista_procesos); i++)
-                {
-                    t_proceso *proceso = list_get(lista_procesos, i);
-                    if (proceso->pid == pid)
-                    {
-                        pthread_mutex_lock(&mutex_cola_suspReady);
-                        log_info(kernel_log, "cola susready");
-                        sacar_proceso_por_pid(pid, cola_suspReady);
-                        pthread_mutex_unlock(&mutex_cola_suspReady);
-
-                        pthread_mutex_lock(&mutex_cola_ready);
-                        queue_push(cola_ready, proceso);
-                        pthread_mutex_unlock(&mutex_cola_ready);
-
-                        log_info(kernel_log, "## (%d) Pasa del estado SUSP_READY al estado READY", proceso->pid);
-
-                        if (strcmp(PLANIFICATION_ALGORITHM, "CMN") == 0)
-                        {
-                            pthread_mutex_lock(&mutex_lista_colasMulti);
-                            for (int k = 0; k < list_size(lista_colasMulti); k++)
-                            {
-                                colas_multiNivel *cola = list_get(lista_colasMulti, k);
-                                if (cola->prioridad == proceso->prioridad)
-                                {
-                                    if (proceso_esta_en_cola(cola->cola, proceso))
-                                    {
-                                        log_error(
-                                            kernel_log,
-                                            "INTENTO DUPLICADO 2021 CMN: ptr=%p pid=%d prioridad=%d",
-                                            (void *)proceso,
-                                            proceso->pid,
-                                            proceso->prioridad);
-
-                                        abort();
-                                    }
-                                    pthread_mutex_lock(&cola->mutex);
-                                    queue_push(cola->cola, proceso);
-                                    pthread_mutex_unlock(&cola->mutex);
-                                }
-                            }
-                            pthread_mutex_unlock(&mutex_lista_colasMulti);
-                        }
-
-                        proceso->estado = READY;
-                        sem_post(&sem_ready);
-                        recorrer_cola_susReady(cola_suspReady);
-                    }
-                }
+                log_info(kernel_log, "hay espaciopara desuspender PID:%d", pid);
                 aviso_mem_desuspension(pid, fd_memoria);
             }
             else
