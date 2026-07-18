@@ -1858,54 +1858,36 @@ void *atender_memory(void *arg)
                         sem_wait(&sem_ready);
                         pthread_mutex_lock(&mutex_cola_ready);
 
-                        t_proceso *removido =
-                            sacar_proceso_por_pid(
-                                proceso->pid,
-                                cola_ready);
+                        t_proceso *removido =sacar_proceso_por_pid(proceso->pid,cola_ready);
 
                         pthread_mutex_unlock(&mutex_cola_ready);
 
                         if (removido == NULL)
                         {
-                            log_error(kernel_log,
-                                      "ERROR_SEGMENTO: PID %d figuraba READY pero no estaba en cola_ready",
-                                      proceso->pid);
+                            log_error(kernel_log,"ERROR_SEGMENTO: PID %d figuraba READY pero no estaba en cola_ready",proceso->pid);
                         }
 
-                        if (strcmp(
-                                PLANIFICATION_ALGORITHM,
-                                "CMN") == 0)
+                        if (strcmp(PLANIFICATION_ALGORITHM,"CMN") == 0)
                         {
-                            pthread_mutex_lock(
-                                &mutex_lista_colasMulti);
+                            pthread_mutex_lock(&mutex_lista_colasMulti);
 
-                            for (int k = 0;
-                                 k < list_size(lista_colasMulti);
-                                 k++)
+                            for (int k = 0;k < list_size(lista_colasMulti);k++)
                             {
-                                colas_multiNivel *cola =
-                                    list_get(lista_colasMulti, k);
+                                colas_multiNivel *cola =list_get(lista_colasMulti, k);
 
-                                if (cola != NULL &&
-                                    cola->prioridad ==
-                                        proceso->prioridad)
+                                if (cola != NULL &&cola->prioridad ==proceso->prioridad)
                                 {
-                                    pthread_mutex_lock(
-                                        &cola->mutex);
+                                    pthread_mutex_lock(&cola->mutex);
 
-                                    sacar_proceso_por_pid(
-                                        proceso->pid,
-                                        cola->cola);
+                                    sacar_proceso_por_pid(proceso->pid,cola->cola);
 
-                                    pthread_mutex_unlock(
-                                        &cola->mutex);
+                                    pthread_mutex_unlock(&cola->mutex);
 
                                     break;
                                 }
                             }
 
-                            pthread_mutex_unlock(
-                                &mutex_lista_colasMulti);
+                            pthread_mutex_unlock(&mutex_lista_colasMulti);
                         }
                     }
                     else if (proceso->estado == BLOCK)
@@ -1917,39 +1899,27 @@ void *atender_memory(void *arg)
 
                         if (chequeo == NULL)
                         {
-                            log_info(kernel_log,
-                                     "PID %d no estaba en BLOCK, busco en SUSP_BLOCK",
-                                     pid);
+                            log_info(kernel_log,"PID %d no estaba en BLOCK, busco en SUSP_BLOCK",pid);
 
-                            pthread_mutex_lock(
-                                &mutex_cola_suspBlock);
+                            pthread_mutex_lock(&mutex_cola_suspBlock);
 
-                            chequeo = sacar_proceso_por_pid(
-                                pid,
-                                cola_suspBlock);
+                            chequeo = sacar_proceso_por_pid(pid,cola_suspBlock);
 
-                            pthread_mutex_unlock(
-                                &mutex_cola_suspBlock);
+                            pthread_mutex_unlock(&mutex_cola_suspBlock);
 
                             if (chequeo == NULL)
                             {
-                                log_error(kernel_log,
-                                          "ERROR_SEGMENTO: PID %d no estaba en BLOCK ni SUSP_BLOCK",
-                                          pid);
+                                log_error(kernel_log, "ERROR_SEGMENTO: PID %d no estaba en BLOCK ni SUSP_BLOCK",pid);
                             }
                         }
                     }
                     else if (proceso->estado == SUSP_RAEDY)
                     {
-                        pthread_mutex_lock(
-                            &mutex_cola_suspReady);
+                        pthread_mutex_lock(&mutex_cola_suspReady);
 
-                        sacar_proceso_por_pid(
-                            proceso->pid,
-                            cola_suspReady);
+                        sacar_proceso_por_pid(proceso->pid,cola_suspReady);
 
-                        pthread_mutex_unlock(
-                            &mutex_cola_suspReady);
+                        pthread_mutex_unlock(&mutex_cola_suspReady);
                     }
 
                     if (!list_remove_element(lista_procesos, proceso))
@@ -2070,12 +2040,7 @@ void *atender_memory(void *arg)
                     {
                         if (proceso_esta_en_cola(cola->cola, proceso))
                         {
-                            log_error(
-                                kernel_log,
-                                "INTENTO DUPLICADO 1970 CMN: ptr=%p pid=%d prioridad=%d",
-                                (void *)proceso,
-                                proceso->pid,
-                                proceso->prioridad);
+                            log_error(kernel_log,"INTENTO DUPLICADO 1970 CMN: ptr=%p pid=%d prioridad=%d",(void *)proceso,proceso->pid,proceso->prioridad);
 
                             abort();
                         }
@@ -2608,10 +2573,7 @@ void enviar_stdin_a_memoria(t_paquete *paquete_io, t_pedido *pedido)
     agregar_a_paquete(paquete_memoria, &pedido->tamanio, sizeof(int));
     agregar_a_paquete(paquete_memoria, contenido, pedido->tamanio);
 
-    log_info(kernel_log, "Enviando STDIN_MEM a memoria: PID=%d DIR=%d TAM=%d",
-             pedido->pid,
-             pedido->dir_log,
-             pedido->tamanio);
+    log_info(kernel_log, "Enviando STDIN_MEM a memoria: PID=%d DIR=%d TAM=%d",pedido->pid,pedido->dir_log,pedido->tamanio);
 
     enviar_paquete(paquete_memoria, fd_memoria);
 
