@@ -18,6 +18,7 @@ t_tabla_segmentos *tablaDeSegmentos;
 int contador;
 bool compactacion;
 bool tabla_desactualizada;
+pthread_mutex_t mutex_estado_cpu;
 
 int main(int argc, char *argv[])
 {
@@ -29,7 +30,7 @@ int main(int argc, char *argv[])
     }
 
     char *archivo_config = argv[1];
-    char *config = armar_path_completo("/home/utnso/so-deploy/tp-2026-1c-Roots/cpu/src/", archivo_config);
+    char *config = armar_path_completo("/home/utnso/tp-2026-1c-Roots/cpu/src/", archivo_config);
     idCpu = atoi(argv[2]);
     inicializar_cpu(config);
     free(config);
@@ -144,6 +145,7 @@ void inicializar_cpu(char *config)
     sem_init(&sem_tabla, 0, 0);
     pthread_mutex_init(&mutex_requests, NULL);
     pthread_mutex_init(&mutex_id, NULL);
+    pthread_mutex_init(&mutex_estado_cpu, NULL);
     log_info(cpu_log, "CPU INICIALIZADO CORRECTAMENTE");
 }
 void inicializar_config(char *config)
@@ -251,12 +253,32 @@ void *atender_kernel_scheduler(void *arg)
         case PROCESO:
         {
             int desplazamiento = 0;
-            int *pidAux = extraer_paquete(paquete, &desplazamiento, sizeof(int));
-            PID = *pidAux;
+
+            int *pidAux = extraer_paquete(
+                paquete,
+                &desplazamiento,
+                sizeof(int));
+
+            int nuevo_pid = *pidAux;
             free(pidAux);
-            log_info(cpu_log, "Me llego un PID %d", PID);
-            contador++;
-            // log_error(cpu_log, "la cantidad del contador es %d", contador);
+
+            pthread_mutex_lock(&mutex_estado_cpu);
+
+            if (PID != -1)
+            {
+                log_error(
+                    cpu_log,
+                    "Kernel despacho PID %d, pero CPU seguia gestionando PID %d",
+                    nuevo_pid,
+                    PID);
+            }
+
+            PID = nuevo_pid;
+
+            pthread_mutex_unlock(&mutex_estado_cpu);
+
+            log_info(cpu_log, "Me llego un PID %d", nuevo_pid);
+
             sem_post(&sem_interrupcion);
             break;
         }
@@ -630,60 +652,93 @@ void ciclo_de_instruccion()
 }
 void check_interrupt()
 {
-    if (huboInterrupcion)
+    if (!huboInterrupcion)
+        return;
+
+    log_info(cpu_log, "## Interrupcion recibida");
+
+    int pid_desalojado = PID;
+    int interrupcion_atendida = tipoInterrupcion;
+
+    anteriorPid = pid_desalojado;
+
+    /*
+     * Desde este punto la CPU ya no debe considerarse
+     * ejecutando el proceso anterior.
+     */
+    PID = -1;
+
+    t_paquete *paquete = NULL;
+
+    switch (interrupcion_atendida)
     {
-        log_info(cpu_log, "## Interrupcion recibida");
-        anteriorPid = PID;
-        // PID = -1;
-        t_paquete *paquete;
-        if (tipoInterrupcion == 1)
-        {
-            paquete = crear_paquete(BSOD);
-        }
-        else if (tipoInterrupcion == 2)
-        {
-            paquete = crear_paquete(FIN_QUANTUM);
-        }
-        else if (tipoInterrupcion == 3)
-        {
-            paquete = crear_paquete(MUTEX_OCUPADO);
-        }
-        else if (tipoInterrupcion == 4)
-        {
-            paquete = crear_paquete(INICIAR_COMPACTACION);
-        }
-        else if (tipoInterrupcion == 5)
-        {
-            paquete = crear_paquete(DESALOJO);
-        }
-        else
-        {
-            log_error(cpu_log, "raro");
-            abort();
-        }
-
-        t_paquete *paqueteMemory = crear_paquete(ACTUALIZAR_CONTEXTO);
-        agregar_a_paquete(paqueteMemory, &anteriorPid, sizeof(int));
-        // agregar_a_paquete(paqueteMemory, &PC, sizeof(int));
-        r->pc = PC;
-        agregar_a_paquete(paqueteMemory, r, sizeof(t_registrosProcesos));
-        enviar_paquete(paqueteMemory, fd_kernel_memory);
-        eliminar_paquete(paqueteMemory);
-
-        agregar_a_paquete(paquete, &anteriorPid, sizeof(int));
-        enviar_paquete(paquete, fd_kernel_scheduler);
-        eliminar_paquete(paquete);
-        if (tipoInterrupcion == 1)
-        {
-            log_info(cpu_log, " BLUE SCREEN OF DEATH");
-            finalizar_cpu();
-        }
-        contador--;
+    case 1:
+        paquete = crear_paquete(BSOD);
+        break;
+    case 2:
+        paquete = crear_paquete(FIN_QUANTUM);
+        break;
+    case 3:
+        paquete = crear_paquete(MUTEX_OCUPADO);
+        break;
+    case 4:
+        paquete = crear_paquete(INICIAR_COMPACTACION);
+        break;
+    case 5:
+        paquete = crear_paquete(DESALOJO);
+        break;
+    default:
+        log_error(
+            cpu_log,
+            "Tipo de interrupcion invalido: %d",
+            interrupcion_atendida);
         huboInterrupcion = false;
         tipoInterrupcion = -1;
-        // log_error(cpu_log, "la cantidad del contador es %d", contador);
-        sem_wait(&sem_interrupcion);
+        return;
     }
+
+    r->pc = PC;
+
+    t_paquete *paqueteMemory =
+        crear_paquete(ACTUALIZAR_CONTEXTO);
+
+    agregar_a_paquete(
+        paqueteMemory,
+        &pid_desalojado,
+        sizeof(int));
+
+    agregar_a_paquete(
+        paqueteMemory,
+        r,
+        sizeof(t_registrosProcesos));
+
+    enviar_paquete(
+        paqueteMemory,
+        fd_kernel_memory);
+
+    eliminar_paquete(paqueteMemory);
+
+    agregar_a_paquete(
+        paquete,
+        &pid_desalojado,
+        sizeof(int));
+
+    enviar_paquete(
+        paquete,
+        fd_kernel_scheduler);
+
+    eliminar_paquete(paquete);
+
+    huboInterrupcion = false;
+    tipoInterrupcion = -1;
+
+    if (interrupcion_atendida == 1)
+    {
+        finalizar_cpu();
+        return;
+    }
+
+    sem_wait(&sem_interrupcion);
 }
 char *fetch()
 {
@@ -1781,17 +1836,26 @@ void meBloqueo()
 }
 void preparar_bloqueo_syscall()
 {
+    int pid_bloqueado;
+
+    pthread_mutex_lock(&mutex_estado_cpu);
+
     enSyscall = true;
+
+    pid_bloqueado = PID;
     anteriorPid = PID;
 
     r->pc = PC;
+    PID = -1;
+
+    pthread_mutex_unlock(&mutex_estado_cpu);
 
     t_paquete *paqueteMemory =
         crear_paquete(ACTUALIZAR_CONTEXTO);
 
     agregar_a_paquete(
         paqueteMemory,
-        &anteriorPid,
+        &pid_bloqueado,
         sizeof(int));
 
     agregar_a_paquete(
@@ -1804,17 +1868,32 @@ void preparar_bloqueo_syscall()
         fd_kernel_memory);
 
     eliminar_paquete(paqueteMemory);
-
-    PID = -1;
 }
 void esperar_nuevo_proceso()
 {
-    contador--;
-
     sem_wait(&sem_interrupcion);
 
+    pthread_mutex_lock(&mutex_estado_cpu);
+
+    if (PID == -1)
+    {
+        log_error(
+            cpu_log,
+            "sem_interrupcion desperto, pero no hay PID asignado");
+    }
+
     enSyscall = false;
+    huboInterrupcion = false;
     tipoInterrupcion = -1;
+
+    int pid_actual = PID;
+
+    pthread_mutex_unlock(&mutex_estado_cpu);
+
+    log_info(
+        cpu_log,
+        "CPU continua ejecutando PID %d",
+        pid_actual);
 }
 void finalizar_cpu()
 {

@@ -177,7 +177,7 @@ void manejar_CPU(int fd_cpu)
             int pc = *pc_ptr;
             free(pc_ptr);
             char *aux_buff = devolver_instruccion(pid, pc);
-            usleep(INSTRUCTION_DELAY);
+            usleep(INSTRUCTION_DELAY * 1000);
 
             t_paquete *paquete = crear_paquete(INSTRUCCION);
             int longtud = strlen(aux_buff) + 1;
@@ -488,7 +488,7 @@ void realizar_compactacion()
         add_nuevo_hueco(proxima_base_libre, espacio_libre);
     }
 
-    usleep(COMPACTION_DELAY);
+    usleep(COMPACTION_DELAY * 1000);
     // 9) UNLOCKS
     pthread_mutex_unlock(&mutex_lista_ms);
     pthread_mutex_unlock(&mutex_lista_huecos);
