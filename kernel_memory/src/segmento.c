@@ -90,30 +90,67 @@ void realloc_segmento(t_segmento *segmento, int inicio)
     segmento->limite = inicio + segmento->tamanio - 1;
 }
 
-void ajustar_hueco(t_hueco *hueco, int tamanio)
+void ajustar_hueco(
+    t_hueco *hueco,
+    int tamanio
+)
 {
+    /*
+     * Requiere mutex_lista_huecos tomado.
+     */
+
     if (hueco == NULL)
     {
-        log_error(mem_logger, "ajustar_hueco recibió NULL");
+        log_error(
+            mem_logger,
+            "ajustar_hueco recibio NULL"
+        );
         return;
     }
 
-    if (tamanio <= 0 || tamanio > hueco->tamanio)
+    if (
+        tamanio <= 0 ||
+        tamanio > hueco->tamanio
+    )
     {
-        log_error(mem_logger,
-                  "Ajuste inválido: solicitado=%d disponible=%d", tamanio, hueco->tamanio);
+        log_error(
+            mem_logger,
+            "Ajuste invalido: solicitado=%d disponible=%d",
+            tamanio,
+            hueco->tamanio
+        );
         return;
     }
 
     hueco->inicio += tamanio;
     hueco->tamanio -= tamanio;
+
     if (hueco->tamanio == 0)
     {
-        list_remove_element(lista_huecos, hueco);
+        bool eliminado =
+            list_remove_element(
+                lista_huecos,
+                hueco
+            );
+
+        if (!eliminado)
+        {
+            log_error(
+                mem_logger,
+                "El hueco no estaba dentro de lista_huecos"
+            );
+
+            return;
+        }
+
         free(hueco);
         return;
     }
-    hueco->limite = hueco->inicio + hueco->tamanio - 1;
+
+    hueco->limite =
+        hueco->inicio +
+        hueco->tamanio -
+        1;
 }
 
 bool menor_inicio(void *a, void *b)

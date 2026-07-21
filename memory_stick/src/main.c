@@ -135,7 +135,7 @@ void *atender_cpu(void *arg)
 
             log_info(
                 mem_stick_log,
-                "## CPU <%d> Conectada",
+                "## CPU %d Conectada",
                 id);
 
             break;

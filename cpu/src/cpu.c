@@ -765,7 +765,7 @@ void pedir_instruccion_a_kernel_memory()
 void decode(char *instruccion)
 {
     char *token = strtok(instruccion, " ");
-    log_info(cpu_log, "## PID: <%d> - FETCH - Program Counter: <%d>", PID, PC);
+    log_info(cpu_log, "## PID: %d - FETCH - Program Counter: %d", PID, PC);
     if (token == NULL)
     {
         log_error(cpu_log, "NO se pudo separar la instruccion");
@@ -1516,7 +1516,14 @@ void execute_move_in(char *registroDatos)
 
     // esperar a que lleguen TODOS
     sem_wait(&req->sem_fin);
-
+    if (es8bits)
+    {
+        *(uint8_t *)reg = *(uint8_t *)req->buffer;
+    }
+    else
+    {
+        *(uint32_t *)reg = *(uint32_t *)req->buffer;
+    }
     // copiar al registro
 
     uint32_t valor_log = es8bits ? *(uint8_t *)req->buffer : *(uint32_t *)req->buffer;

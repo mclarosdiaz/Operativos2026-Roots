@@ -79,6 +79,7 @@ typedef struct {
     int id;
     int pendientes;
     void* buffer;
+    int tamanio_buffer;
     sem_t sem_fin;
     pthread_mutex_t lock;
 } t_request;
