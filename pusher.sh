@@ -5,6 +5,6 @@ echo -e "Haras push commit en $BRANCH \n"
 
 COMMITMSG=$""
 
-read -p "mensaje comit" COMMITMSG
+read -p "mensaje comit: " COMMITMSG
 
 git add . && git commit -m "$COMMITMSG" && git push
