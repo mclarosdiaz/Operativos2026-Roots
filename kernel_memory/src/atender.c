@@ -1,5 +1,6 @@
 #include "atender.h"
 
+#include <commons/collections/list.h>
 #include <stdlib.h>
 
 t_list *lista_memory_stick;
@@ -1340,6 +1341,12 @@ void manejar_SWAP(int fd_swp)
             int *SWAP_SIZE_ptr = extraer_paquete(paquete_in, &desplazamiento, sizeof(int));
             BLOCK_SIZE = *BLOCK_SIZE_ptr;
             SWAP_SIZE = *SWAP_SIZE_ptr;
+            for (int i = 0; i <(SWAP_SIZE/BLOCK_SIZE); ++i)
+            {
+                pthread_mutex_lock(&mutex_lista_bloques);   
+                list_add(lista_bloques, crear_bloque_swap(-1, list_size(lista_bloques), NULL));
+                pthread_mutex_unlock(&mutex_lista_bloques);                   
+            }
             free(BLOCK_SIZE_ptr);
             free(SWAP_SIZE_ptr);
             log_info(mem_logger, "RECIBI DATA SWAP TBLOQ = %d , TSWAP=%d", BLOCK_SIZE, SWAP_SIZE);
@@ -1874,8 +1881,28 @@ void desuspender_proceso()
         log_info(mem_logger, "Termine desuspencion de %d envie paquete de FIN SUSPENCION", pid);
     }
 }
-
-t_bloque_swap *crear_bloque_swap(int pid, int numero_bloque, t_segmento *segmento)
+t_bloque_swap *ocupar_bloque(int pid,t_segmento *segmento)
+{
+    t_bloque_swap* b = NULL;
+    pthread_mutex_lock(&mutex_lista_bloques);
+    for (int i = 0; i < lista_bloques; ++i)
+    {
+        b = list_get(lista_bloques, i);
+        if (b->pid == -1 && b->segmento == NULL)
+        {
+            b->pid = pid;
+            b->segmento = segmento;
+        }
+    }
+    if (!b)
+    {
+        log_error(mem_logger,"no hay bloque DISPONIBLE");
+        abort();
+    }
+    pthread_mutex_unlock(&mutex_lista_bloques);  
+    return b;
+}
+t_bloque_swap *crear_bloque_swap(int pid,int numero_bloque,t_segmento *segmento)
 {
     t_bloque_swap *bloque = malloc(sizeof(t_bloque_swap));
     bloque->nbloque = numero_bloque;
@@ -1961,7 +1988,7 @@ void suspender_proceso(int pid)
     for (int i = 0; i < list_size(proc->tabla_segmento); i++)
     {
         t_segmento *seg = (t_segmento *)list_get(proc->tabla_segmento, i);
-        t_bloque_swap *bloque = crear_bloque_swap(pid, list_size(lista_bloques), seg);
+        t_bloque_swap *bloque = ocupar_bloque(pid, seg);
         suspender_segmento(seg, bloque->nbloque);
         list_add(lista_bloques, bloque);
     }
@@ -2040,9 +2067,11 @@ void liberar_bloques_swap(int pid, t_list *lista_bloques)
         t_bloque_swap *bloque = list_get(lista_bloques, i);
         if (bloque->pid == pid)
         {
-            list_remove(lista_bloques, i);
-            free(bloque);
-            i--;
+            bloque->pid = -1;
+            bloque->segmento= NULL;
+            //list_remove(lista_bloques, i);
+            //free(bloque);
+            //i--;
         }
     }
     // for (int i = 0; i < list_size(lista_bloques); ++i)
