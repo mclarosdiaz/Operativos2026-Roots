@@ -571,8 +571,8 @@ void realizar_compactacion()
             lista_huecos,
             mostrar_hueco); */
 
-    //log_info(mem_logger, "%s", texto_huecos);
-    //free(texto_huecos);
+    // log_info(mem_logger, "%s", texto_huecos);
+    // free(texto_huecos);
 
     pthread_mutex_unlock(&mutex_lista_huecos);
 
@@ -757,53 +757,241 @@ void manejar_kernel_scheduler(int fd_ks)
         }
         case STDOUT_MEM:
         {
-            int desplazamiento = 0;
-            int *tamanio_ptr = extraer_paquete(paquete_in, &desplazamiento, sizeof(int));
+            int desplazamiento_paquete = 0;
+
+            int *tamanio_ptr = extraer_paquete(
+                paquete_in,
+                &desplazamiento_paquete,
+                sizeof(int));
             int tamanio = *tamanio_ptr;
             free(tamanio_ptr);
-            int *dir_fisica_global_ptr = extraer_paquete(paquete_in, &desplazamiento, sizeof(int));
-            int dir_fisica_global = *dir_fisica_global_ptr;
-            free(dir_fisica_global_ptr);
-            int *pid_ptr = extraer_paquete(paquete_in, &desplazamiento, sizeof(int));
+
+
+            int *dir_logica_ptr = extraer_paquete(
+                paquete_in,
+                &desplazamiento_paquete,
+                sizeof(int));
+            int dir_logica = *dir_logica_ptr;
+            free(dir_logica_ptr);
+
+            int *pid_ptr = extraer_paquete(
+                paquete_in,
+                &desplazamiento_paquete,
+                sizeof(int));
             int pid = *pid_ptr;
             free(pid_ptr);
-            log_info(mem_logger, "## PID: %d - Lectura - Dir. Física: %d - Tamaño: %d", pid, dir_fisica_global, tamanio);
 
-            char *datos = malloc(tamanio);
-            leer(dir_fisica_global, tamanio, datos);
+            int numero_segmento =
+                dir_logica / SEGMENT_MAX_SIZE;
 
-            log_info(mem_logger, "##Datos Leidos: %s ", datos);
+            int desplazamiento_segmento =
+                dir_logica % SEGMENT_MAX_SIZE;
 
-            t_paquete *paquete = crear_paquete(STDOUT_MEM);
-            agregar_a_paquete(paquete, &pid, sizeof(int));
-            agregar_a_paquete(paquete, &tamanio, sizeof(int));
-            // agregar_a_paquete(paquete,&dir_fisica_global, sizeof(int));
-            agregar_a_paquete(paquete, datos, tamanio);
-            enviar_paquete(paquete, fd_ks);
-            log_info(mem_logger, "envie STDOUT_MEM");
-            eliminar_paquete(paquete);
+            pthread_mutex_lock(&mutex_lista_procesos_memoria);
+
+            t_proceso *proceso =
+                buscar_proceso(lista_procesos_memoria, pid);
+
+            pthread_mutex_unlock(&mutex_lista_procesos_memoria);
+
+            if (proceso == NULL)
+            {
+                log_error(
+                    mem_logger,
+                    "STDOUT_MEM: no existe el PID %d",
+                    pid);
+
+                break;
+            }
+
+            t_segmento *segmento =
+                buscar_segmento(
+                    proceso->tabla_segmento,
+                    numero_segmento);
+
+            if (segmento == NULL)
+            {
+                log_error(
+                    mem_logger,
+                    "STDOUT_MEM: PID %d no posee segmento %d",
+                    pid,
+                    numero_segmento);
+
+                break;
+            }
+
+            if (desplazamiento_segmento + tamanio >
+                segmento->tamanio)
+            {
+                log_error(
+                    mem_logger,
+                    "STDOUT_MEM: acceso fuera de segmento. "
+                    "PID=%d SEG=%d desplazamiento=%d tamaño=%d límite=%d",
+                    pid,
+                    numero_segmento,
+                    desplazamiento_segmento,
+                    tamanio,
+                    segmento->tamanio);
+
+                break;
+            }
+
+            int dir_fisica_global =
+                segmento->base + desplazamiento_segmento;
+
+            log_info(
+                mem_logger,
+                "## PID: %d - Lectura - Dir. Física: %d - Tamaño: %d",
+                pid,
+                dir_fisica_global,
+                tamanio);
+
+            void *datos = malloc(tamanio);
+
+            if (datos == NULL)
+            {
+                log_error(
+                    mem_logger,
+                    "STDOUT_MEM: no se pudo reservar memoria para %d bytes",
+                    tamanio);
+
+                break;
+            }
+
+            leer(
+                dir_fisica_global,
+                tamanio,
+                datos);
+
+            log_info(
+                mem_logger,
+                "## Datos leídos: %.*s",
+                tamanio,
+                (char *)datos);
+
+            t_paquete *paquete_respuesta =
+                crear_paquete(STDOUT_MEM);
+
+            agregar_a_paquete(
+                paquete_respuesta,
+                &pid,
+                sizeof(int));
+
+            agregar_a_paquete(
+                paquete_respuesta,
+                &tamanio,
+                sizeof(int));
+
+            agregar_a_paquete(
+                paquete_respuesta,
+                datos,
+                tamanio);
+
+            enviar_paquete(
+                paquete_respuesta,
+                fd_ks);
+
+            log_info(
+                mem_logger,
+                "STDOUT_MEM enviado para PID %d",
+                pid);
+
+            eliminar_paquete(paquete_respuesta);
             free(datos);
+
             break;
         }
         case STDIN_MEM:
         {
-            int desplazamiento = 0;
-            int *pid_ptr = extraer_paquete(paquete_in, &desplazamiento, sizeof(int));
+            int desplazamiento_paquete = 0;
+
+            int *pid_ptr = extraer_paquete(
+                paquete_in,
+                &desplazamiento_paquete,
+                sizeof(int));
             int pid = *pid_ptr;
             free(pid_ptr);
-            int *dir_fisica_global_ptr = extraer_paquete(paquete_in, &desplazamiento, sizeof(int));
-            int dir_fisica_global = *dir_fisica_global_ptr;
-            free(dir_fisica_global_ptr);
-            int *tamanio_ptr = extraer_paquete(paquete_in, &desplazamiento, sizeof(int));
+
+            int *dir_logica_ptr = extraer_paquete(
+                paquete_in,
+                &desplazamiento_paquete,
+                sizeof(int));
+            int dir_logica = *dir_logica_ptr;
+            free(dir_logica_ptr);
+
+            int *tamanio_ptr = extraer_paquete(
+                paquete_in,
+                &desplazamiento_paquete,
+                sizeof(int));
             int tamanio = *tamanio_ptr;
             free(tamanio_ptr);
-            void *datos = extraer_paquete(paquete_in, &desplazamiento, tamanio);
-            log_info(mem_logger, "## PID: %d - Escritura - Dir. Física: %d - Tamaño: %d", pid, dir_fisica_global, tamanio);
-            log_info(mem_logger, "##Escribiendo datos desde %d hasta %d, proceso %d", dir_fisica_global, dir_fisica_global + tamanio, pid);
 
-            escribir(dir_fisica_global, tamanio, datos);
+            void *datos = extraer_paquete(
+                paquete_in,
+                &desplazamiento_paquete,
+                tamanio);
 
-            log_info(mem_logger, "##Datos Escritos: %s para pid %d", datos, pid);
+            int numero_segmento = dir_logica / SEGMENT_MAX_SIZE;
+            int desplazamiento_segmento = dir_logica % SEGMENT_MAX_SIZE;
+            pthread_mutex_lock(&mutex_lista_procesos_memoria);
+            t_proceso *proceso = buscar_proceso(lista_procesos_memoria, pid);
+            pthread_mutex_unlock(&mutex_lista_procesos_memoria);
+            if (proceso == NULL)
+            {
+                log_error(
+                    mem_logger,
+                    "STDIN_MEM: no existe el PID %d",
+                    pid);
+
+                free(datos);
+                break;
+            }
+
+            t_segmento *segmento = buscar_segmento(proceso->tabla_segmento, numero_segmento);
+
+            if (segmento == NULL)
+            {
+                log_error(
+                    mem_logger,
+                    "STDIN_MEM: PID %d no posee segmento %d",
+                    pid,
+                    numero_segmento);
+
+                free(datos);
+                break;
+            }
+
+            if (desplazamiento_segmento + tamanio > segmento->tamanio)
+            {
+                log_error(
+                    mem_logger,
+                    "STDIN_MEM: acceso fuera de segmento. "
+                    "PID=%d SEG=%d desplazamiento=%d tamaño=%d límite=%d",
+                    pid,
+                    numero_segmento,
+                    desplazamiento_segmento,
+                    tamanio,
+                    segmento->tamanio);
+
+                free(datos);
+                break;
+            }
+
+            int dir_fisica_global =
+                segmento->base + desplazamiento_segmento;
+
+            log_info(
+                mem_logger,
+                "## PID: %d - Escritura - Dir. Física: %d - Tamaño: %d",
+                pid,
+                dir_fisica_global,
+                tamanio);
+
+            escribir(
+                dir_fisica_global,
+                tamanio,
+                datos);
+
             free(datos);
             break;
         }
@@ -2010,7 +2198,20 @@ void suspender_segmento(t_segmento *seg, int bloque_inicial)
             bloque_inicial + i,
             tamanio_chunk,
             (char *)buffer + offset);
+        unsigned char *b = buffer;
 
+        for (int i = 0; i < seg->tamanio; i += 16)
+        {
+            log_warning(
+                mem_logger,
+                " SEG=%d base=%d tam=%d offset=%d valor=0x%02X (%c)",
+                seg->numero_segmento,
+                seg->base,
+                seg->tamanio,
+                i,
+                b[i],
+                b[i] >= 32 && b[i] <= 126 ? b[i] : '.');
+        }
         log_info(
             mem_logger,
             "Enviado segmento a SWAP: bloque=%d offset=%d bytes=%d",

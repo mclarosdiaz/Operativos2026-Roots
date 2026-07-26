@@ -144,8 +144,7 @@ bool escribir_bloque(int numero_bloque, const void *contenido, int tamanio)
             "Tamaño invalido para bloque %d: %d, máximo %d",
             numero_bloque,
             tamanio,
-            BLOCK_SIZE
-        );
+            BLOCK_SIZE);
         return false;
     }
 
@@ -181,6 +180,12 @@ bool escribir_bloque(int numero_bloque, const void *contenido, int tamanio)
         free(bloque);
         return false;
     }
+    log_warning(
+        swap_log,
+        "ESCRIBIR bloque=%d tamanio=%d BLOCK_SIZE=%d",
+        numero_bloque,
+        tamanio,
+        BLOCK_SIZE);
 
     size_t escritos = fwrite(bloque, 1, BLOCK_SIZE, f);
 
@@ -195,8 +200,7 @@ bool escribir_bloque(int numero_bloque, const void *contenido, int tamanio)
             "Se escribieron %zu de %d bytes en el bloque %d",
             escritos,
             BLOCK_SIZE,
-            numero_bloque
-        );
+            numero_bloque);
         return false;
     }
 
@@ -204,8 +208,7 @@ bool escribir_bloque(int numero_bloque, const void *contenido, int tamanio)
         swap_log,
         "## Escritura del bloque: %d - contenido útil: %d bytes",
         numero_bloque,
-        tamanio
-    );
+        tamanio);
 
     return true;
 }
@@ -255,7 +258,7 @@ void *leer_bloque(int numero_bloque)
     pthread_mutex_unlock(&mutex_swap);
 
     log_info(swap_log, "## Lectura del bloque: %d", numero_bloque);
-    log_info(swap_log,"lei esto %s",buffer);
+    log_info(swap_log, "lei esto %s", buffer);
     return buffer;
 }
 
@@ -285,7 +288,7 @@ void *atender_memoria(void *arg)
             int *tamanio_ptr = extraer_paquete(paquete, &desplazamiento, sizeof(int));
             int tamanio = *tamanio_ptr;
             free(tamanio_ptr);
-            
+
             int *num_bloque_ptr = extraer_paquete(paquete, &desplazamiento, sizeof(int));
             int numero_bloque = *num_bloque_ptr;
             free(num_bloque_ptr);
@@ -299,7 +302,7 @@ void *atender_memoria(void *arg)
                 break;
             }
             void *contenido = extraer_paquete(paquete, &desplazamiento, tamanio);
-            log_info(swap_log,"conteniodo a escribir es %s",contenido);
+            log_info(swap_log, "conteniodo a escribir es %s", contenido);
             bool ok = escribir_bloque(numero_bloque, contenido, tamanio);
             free(contenido);
 
