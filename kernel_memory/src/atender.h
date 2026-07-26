@@ -30,7 +30,7 @@ void desuspender_proceso();
 void suspender_segmento(t_segmento *seg,int nbloque);
 void enviar_swap(int nbloque, int tamanio, void* buffer);
 void leer_swap(int nbloque,int tam, void* buffer);
-void liberar_bloques_swap(int pid,t_list* lista_bloques);
+void liberar_bloques_swap(int pid,t_list* lista_bloques,pthread_mutex_t* mutex);
 bool hay_espacio_para_unswap(int pid);
 char* mostrar_lista(char* init, t_list* lista, char*(*elemento_printer)(void*));
 char* mostrar_hueco(void* elem);

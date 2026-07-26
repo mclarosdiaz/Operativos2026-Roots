@@ -1743,7 +1743,6 @@ void escribir(int dir_fisica_global, int tamanio, void *buffer)
 {
     while (tamanio > 0)
     {
-
         t_ms_cliente *ms = buscar_ms(dir_fisica_global);
 
         int offset = dir_fisica_global - ms->dir_inicio;
@@ -1867,12 +1866,44 @@ void desuspender_proceso()
             desuspender_segmento(seg, bloque->nbloque, pid);
         }
 
-        liberar_bloques_swap(pid, lista_bloques);
+        liberar_bloques_swap(pid, lista_bloques,&mutex_lista_bloques);
         t_paquete *paquete = crear_paquete(DESUSPENSION);
         agregar_a_paquete(paquete, &pid, sizeof(int));
         enviar_paquete(paquete, FD_KS);
         log_info(mem_logger, "Termine desuspencion de %d envie paquete de FIN SUSPENCION", pid);
     }
+}
+t_bloque_swap *ocupar_bloque(int pid, t_segmento *segmento)
+{
+    for (int i = 0; i < list_size(lista_bloques); ++i)
+    {
+        t_bloque_swap *bloque = list_get(lista_bloques, i);
+        if (bloque->pid == -1 && bloque->segmento == NULL)
+        {
+            bloque->pid = pid;
+            bloque->segmento = segmento;
+            return bloque;
+        }
+    }
+    //if (floor(BLOCK_SIZE/SWAP_SIZE))
+    return crear_bloque_swap(pid, list_size(lista_bloques), segmento);
+}
+void liberar_bloques_swap(int pid, t_list *lista_bloques,pthread_mutex_t* mutex)
+{
+    pthread_mutex_lock(mutex);
+    for (int i = 0; i < list_size(lista_bloques); ++i)
+    {
+        t_bloque_swap *bloque = list_get(lista_bloques, i);
+        if (bloque->pid == pid)
+        {
+            bloque->pid = -1;
+            bloque->segmento=NULL;
+            // list_remove(lista_bloques, i);
+            // free(bloque);
+            // i--;
+        }
+    }
+    pthread_mutex_unlock(mutex);
 }
 
 t_bloque_swap *crear_bloque_swap(int pid, int numero_bloque, t_segmento *segmento)
@@ -1957,14 +1988,14 @@ void suspender_proceso(int pid)
         abort();
     }
     list_add(lista_procesos_suspendidos, proc);
-
+    pthread_mutex_lock(&mutex_lista_bloques);
     for (int i = 0; i < list_size(proc->tabla_segmento); i++)
     {
         t_segmento *seg = (t_segmento *)list_get(proc->tabla_segmento, i);
-        t_bloque_swap *bloque = crear_bloque_swap(pid, list_size(lista_bloques), seg);
+        t_bloque_swap *bloque = ocupar_bloque(pid,seg);
         suspender_segmento(seg, bloque->nbloque);
-        list_add(lista_bloques, bloque);
     }
+    pthread_mutex_unlock(&mutex_lista_bloques);
     mergear_huecos();
     pthread_mutex_unlock(&mutex_lista_procesos_memoria);
     pthread_mutex_unlock(&mutex_lista_procesos_suspendidos);
@@ -2031,26 +2062,4 @@ void suspender_segmento(t_segmento *seg, int bloque_inicial)
     list_add(lista_huecos, nuevo);
 
     pthread_mutex_unlock(&mutex_lista_huecos);
-}
-void liberar_bloques_swap(int pid, t_list *lista_bloques)
-{
-    pthread_mutex_lock(&mutex_lista_bloques);
-    for (int i = 0; i < list_size(lista_bloques); ++i)
-    {
-        t_bloque_swap *bloque = list_get(lista_bloques, i);
-        if (bloque->pid == pid)
-        {
-            list_remove(lista_bloques, i);
-            free(bloque);
-            i--;
-        }
-    }
-    // for (int i = 0; i < list_size(lista_bloques); ++i)
-    // {
-    //     //TODO()
-    //     //hay que modificar el swap?
-    //     //t_bloque_swap* bloque = list_get(lista_bloques,i);
-    //     //bloque->numero_bloque = i;
-    // }
-    pthread_mutex_unlock(&mutex_lista_bloques);
 }
