@@ -26,7 +26,20 @@ int idSegmentoCompactacion;
 int nbloqueGlobal = -1;
 
 t_list *requests_en_curso;
-
+char *mostrar_bloque(void *elem)
+{
+    if (elem == NULL)
+    {
+        return "Null WTF";
+    }
+    t_bloque_swap *p = (t_bloque_swap *)elem;
+    char *result = malloc(100);
+    if (result)
+    {
+        sprintf(result, "n_bloque:%d\n pid:%d\n",p->nbloque,p->pid);
+    }
+    return result;
+}
 //@brief tiene el mutex de la lista de huecos
 int espacio_huecos()
 {
@@ -2063,9 +2076,16 @@ void desuspender_proceso()
 }
 t_bloque_swap *ocupar_bloque(int pid, t_segmento *segmento)
 {
+    if (list_size(lista_bloques)==0)
+    {
+        t_bloque_swap* a = crear_bloque_swap(pid, list_size(lista_bloques), segmento);
+        list_add(lista_bloques,a);
+        return a;
+    }
+    t_bloque_swap *bloque =NULL;
     for (int i = 0; i < list_size(lista_bloques); ++i)
     {
-        t_bloque_swap *bloque = list_get(lista_bloques, i);
+        bloque = list_get(lista_bloques, i);
         if (bloque->pid == -1 && bloque->segmento == NULL)
         {
             bloque->pid = pid;
@@ -2073,8 +2093,9 @@ t_bloque_swap *ocupar_bloque(int pid, t_segmento *segmento)
             return bloque;
         }
     }
-    //if (floor(BLOCK_SIZE/SWAP_SIZE))
-    return crear_bloque_swap(pid, list_size(lista_bloques), segmento);
+    bloque = crear_bloque_swap(pid, list_size(lista_bloques), segmento);
+    list_add(lista_bloques,bloque);
+    return bloque;
 }
 void liberar_bloques_swap(int pid, t_list *lista_bloques,pthread_mutex_t* mutex)
 {
@@ -2108,13 +2129,17 @@ t_bloque_swap *buscar_bloque_swap(int pid, int numero_segmento, t_list *lista_bl
     for (int i = 0; i < list_size(lista_bloques); i++)
     {
         t_bloque_swap *x = list_get(lista_bloques, i);
+        //log_info(mem_logger,"b#%d:{%s}\n",i,mostrar_bloque);
         if (x->pid == pid && x->segmento->numero_segmento == numero_segmento)
         {
             pthread_mutex_unlock(&mutex);
             return x;
         }
     }
+    
     pthread_mutex_unlock(&mutex);
+    log_info(mem_logger,"bloques:\n %s ",mostrar_lista("{#}: ",lista_bloques,mostrar_bloque));
+    abort();
     return NULL;
 }
 
