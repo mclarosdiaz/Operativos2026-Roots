@@ -19,9 +19,9 @@ typedef struct
 {
     int nbloque;
     int pid;
-    t_segmento* segmento;
+    int numero_segmento;
 } t_bloque_swap;
-t_bloque_swap* crear_bloque_swap(int pid, int numero_bloque, t_segmento* segmento);
+t_bloque_swap *crear_bloque_swap(int pid,int numero_bloque,int nsegmento);
 t_bloque_swap* ocupar_bloque(int pid, t_segmento* segmento);
 t_bloque_swap* buscar_bloque_swap(int pid, int numero_segmento,t_list* lista_bloques,pthread_mutex_t mutex);
 
