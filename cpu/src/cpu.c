@@ -18,6 +18,7 @@ t_tabla_segmentos *tablaDeSegmentos;
 int contador;
 bool compactacion;
 bool tabla_desactualizada;
+int pid_en_syscall;
 pthread_mutex_t mutex_estado_cpu;
 
 int main(int argc, char *argv[])
@@ -42,13 +43,13 @@ int main(int argc, char *argv[])
         log_error(cpu_log, "Error al enviar tipo al kernel");
         exit(EXIT_FAILURE);
     }
-    enviar_id();
     fd_kernel_memory = crear_conexion(IP_KERNEL_MEMORY, PUERTO_KERNEL_MEMORY);
     t_paquete *paquete = crear_paquete(CPU);
     int hola = 1;
     agregar_a_paquete(paquete, &hola, sizeof(int));
     enviar_paquete(paquete, fd_kernel_memory);
     eliminar_paquete(paquete);
+    enviar_id();
     // log_info(cpu_log, "PASE CREAR CONEXION KERNEL MEMORY");
 
     pthread_create(&hilo_kernel_scheduler, NULL, (void *)atender_kernel_scheduler, NULL);
@@ -117,6 +118,7 @@ void inicializar_cpu(char *config)
     enSyscall = false;
     tabla_desactualizada = false;
     cantidad_memorias = 0;
+    pid_en_syscall=-1;
     PC = -1;
     PID = -1;
     anteriorPid = -1;
@@ -164,14 +166,16 @@ void inicializar_config(char *config)
     IP_MEMORY_STICKS = config_get_string_value(cpu_config, "IP_MEMORY_STICKS");
     LOG_LEVEL = config_get_string_value(cpu_config, "LOG_LEVEL");
 }
-void inicializar_logs()
+void inicializar_logs(void)
 {
-    cpu_log = log_create("cpu.log", "CPU_LOG", 1, LOG_LEVEL_INFO);
-    if (cpu_log == NULL)
-    {
-        log_error(cpu_log, "ERROR CON EL LOG DE CPU");
-        exit(EXIT_FAILURE);
-    }
+    char nombre_archivo[64];
+    char nombre_programa[64];
+
+    snprintf(nombre_archivo,sizeof(nombre_archivo),"cpu_%d.log",idCpu);
+
+    snprintf(nombre_programa,sizeof(nombre_programa),"CPU_%d",idCpu);
+
+    cpu_log = log_create(nombre_archivo,nombre_programa,true,log_level_from_string(LOG_LEVEL));
 }
 void conectar_memorias(char *ip, char **puertos, int cantidad)
 {
@@ -220,17 +224,22 @@ void *atender_kernel_scheduler(void *arg)
         case BSOD:
         {
             // log_info(cpu_log, "LLEGO UNA INTERRUPCION");
+            pthread_mutex_lock(&mutex_estado_cpu);
             huboInterrupcion = true;
             tipoInterrupcion = 1; // BSOD =1, FIN_QUANTUM=2, MUTEX_OCUPADO=3
+            pthread_mutex_unlock(&mutex_estado_cpu);
             break;
         }
         case FIN_QUANTUM:
         {
             // log_info(cpu_log, "LLEGO UNA INTERRUPCION");
+
             if (!enSyscall)
             {
+                pthread_mutex_lock(&mutex_estado_cpu);
                 huboInterrupcion = true;
                 tipoInterrupcion = 2;
+                pthread_mutex_unlock(&mutex_estado_cpu);
             }
             else
             {
@@ -246,8 +255,10 @@ void *atender_kernel_scheduler(void *arg)
         case MUTEX_OCUPADO:
         {
             // log_info(cpu_log, "LLEGO UNA INTERRUPCION");
+            pthread_mutex_lock(&mutex_estado_cpu);
             huboInterrupcion = true;
             tipoInterrupcion = 3;
+            pthread_mutex_unlock(&mutex_estado_cpu);
             break;
         }
         case PROCESO:
@@ -295,15 +306,19 @@ void *atender_kernel_scheduler(void *arg)
             tabla_desactualizada = true;
             if (PID == -1 || enSyscall)
             {
+                pthread_mutex_lock(&mutex_estado_cpu);
                 t_paquete *respuesta = crear_paquete(INICIAR_COMPACTACION);
-                agregar_a_paquete(respuesta, &PID, sizeof(int));
+                agregar_a_paquete(respuesta, &pid_en_syscall, sizeof(int));
                 enviar_paquete(respuesta, fd_kernel_scheduler);
                 eliminar_paquete(respuesta);
                 huboInterrupcion = false;
+                pthread_mutex_unlock(&mutex_estado_cpu);
                 break;
             }
+            pthread_mutex_lock(&mutex_estado_cpu);
             huboInterrupcion = true;
             tipoInterrupcion = 4; // BSOD =1, FIN_QUANTUM=2, MUTEX_OCUPADO=3
+            pthread_mutex_unlock(&mutex_estado_cpu);
 
             break;
         }
@@ -312,15 +327,19 @@ void *atender_kernel_scheduler(void *arg)
             log_info(cpu_log, "Me llego desalojo");
             if (PID == -1 || enSyscall)
             {
+                pthread_mutex_lock(&mutex_estado_cpu);
                 t_paquete *respuesta = crear_paquete(DESALOJO);
                 agregar_a_paquete(respuesta, &PID, sizeof(int));
                 enviar_paquete(respuesta, fd_kernel_scheduler);
                 eliminar_paquete(respuesta);
                 huboInterrupcion = false;
+                pthread_mutex_unlock(&mutex_estado_cpu);
                 break;
             }
+            pthread_mutex_lock(&mutex_estado_cpu);
             huboInterrupcion = true;
             tipoInterrupcion = 5;
+            pthread_mutex_unlock(&mutex_estado_cpu);
             break;
         }
         case -1:
@@ -652,9 +671,13 @@ void ciclo_de_instruccion()
 }
 void check_interrupt()
 {
-    if (!huboInterrupcion)
+    pthread_mutex_lock(&mutex_estado_cpu);
+    if (!huboInterrupcion){
+        pthread_mutex_unlock(&mutex_estado_cpu);
         return;
-
+    
+    }
+        
     log_info(cpu_log, "## Interrupcion recibida");
 
     int pid_desalojado = PID;
@@ -728,10 +751,10 @@ void check_interrupt()
         fd_kernel_scheduler);
 
     eliminar_paquete(paquete);
-
+    pthread_mutex_lock(&mutex_estado_cpu);
     huboInterrupcion = false;
     tipoInterrupcion = -1;
-
+    pthread_mutex_unlock(&mutex_estado_cpu);
     if (interrupcion_atendida == 1)
     {
         finalizar_cpu();
@@ -742,7 +765,7 @@ void check_interrupt()
 }
 char *fetch()
 {
-
+    log_info(cpu_log, "## PID: %d - FETCH - Program Counter: %d", PID, PC);
     pedir_instruccion_a_kernel_memory();
     sem_wait(&sem_instruccion);
     if (instruccion_recibida == NULL)
@@ -765,7 +788,7 @@ void pedir_instruccion_a_kernel_memory()
 void decode(char *instruccion)
 {
     char *token = strtok(instruccion, " ");
-    log_info(cpu_log, "## PID: %d - FETCH - Program Counter: %d", PID, PC);
+    
     if (token == NULL)
     {
         log_error(cpu_log, "NO se pudo separar la instruccion");
@@ -781,7 +804,7 @@ void decode(char *instruccion)
         char *primerOperador = strtok(NULL, " ");
         char *segundoOperador = strtok(NULL, " ");
         execute_set(primerOperador, segundoOperador);
-        log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
+        log_info(cpu_log, "## PID: %d - Ejecutando: %s %s %s", PID, token, primerOperador,segundoOperador);
         RegistroEsPc(primerOperador);
     }
     else if (strcmp(token, "MOV_IN") == 0)
@@ -793,7 +816,7 @@ void decode(char *instruccion)
         }
         char *registroDatos = strtok(NULL, " ");
         execute_move_in(registroDatos);
-        log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
+        log_info(cpu_log, "## PID: %d - Ejecutando: %s %s", PID, token,registroDatos);
 
         RegistroEsPc(registroDatos);
     }
@@ -806,7 +829,7 @@ void decode(char *instruccion)
         }
         char *registroDatos = strtok(NULL, " ");
         execute_move_out(registroDatos);
-        log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
+        log_info(cpu_log, "## PID: %d - Ejecutando: %s %s", PID, token,registroDatos);
 
         RegistroEsPc(registroDatos);
     }
@@ -815,7 +838,7 @@ void decode(char *instruccion)
         char *primerOperador = strtok(NULL, " ");
         char *segundoOperador = strtok(NULL, " ");
         execute_sum(primerOperador, segundoOperador);
-        log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
+        log_info(cpu_log, "## PID: %d - Ejecutando: %s %s %s", PID, token,primerOperador,segundoOperador);
 
         PC++;
     }
@@ -824,7 +847,7 @@ void decode(char *instruccion)
         char *primerOperador = strtok(NULL, " ");
         char *segundoOperador = strtok(NULL, " ");
         execute_sub(primerOperador, segundoOperador);
-        log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
+        log_info(cpu_log, "## PID: %d - Ejecutando: %s %s %s", PID, token,primerOperador,segundoOperador);
 
         RegistroEsPc(primerOperador);
     }
@@ -833,7 +856,7 @@ void decode(char *instruccion)
         char *primerOperador = strtok(NULL, " ");
         char *instruccionAEjecutar = strtok(NULL, " ");
         execute_jnz(primerOperador, instruccionAEjecutar);
-        log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
+        log_info(cpu_log, "## PID: %d - Ejecutando: %s %s %s", PID, token,primerOperador,instruccionAEjecutar);
         // free(primerOperador);
         // free(instruccionAEjecutar);
     }
@@ -846,14 +869,14 @@ void decode(char *instruccion)
         }
         char *registroTamanio = strtok(NULL, " ");
         execute_copy_mem(registroTamanio);
-        log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
+        log_info(cpu_log, "## PID: %d - Ejecutando: %s %s ", PID, token,registroTamanio);
         // free(registroTamanio);
         PC++;
     }
     else if (strcmp(token, "MUTEX_CREATE") == 0)
     {
         char *nombre = strtok(NULL, " ");
-        log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
+        log_info(cpu_log, "## PID: %d - Ejecutando: %s %s", PID, token,nombre);
         PC++;
         preparar_bloqueo_syscall();
         syscall_mutex_create(nombre);
@@ -865,7 +888,7 @@ void decode(char *instruccion)
     {
         char *nombre = strtok(NULL, " ");
         PC++;
-        log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
+        log_info(cpu_log, "## PID: %d - Ejecutando: %s %s", PID, token,nombre);
         preparar_bloqueo_syscall();
         syscall_mutex_lock(nombre);
 
@@ -878,7 +901,7 @@ void decode(char *instruccion)
     {
         char *nombre = strtok(NULL, " ");
         PC++;
-        log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
+        log_info(cpu_log, "## PID: %d - Ejecutando: %s %s ", PID, token,nombre);
         preparar_bloqueo_syscall();
         syscall_mutex_unlock(nombre);
         esperar_nuevo_proceso();
@@ -890,7 +913,7 @@ void decode(char *instruccion)
         char *tam = strtok(NULL, " ");
         PC++;
         tabla_desactualizada = true;
-        log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
+        log_info(cpu_log, "## PID: %d - Ejecutando: %s %s %s", PID, token,idSegmento,tam);
         preparar_bloqueo_syscall();
         syscall_mem_alloc(idSegmento, tam);
         esperar_nuevo_proceso();
@@ -904,7 +927,7 @@ void decode(char *instruccion)
         char *idSegmento = strtok(NULL, " ");
         PC++;
         tabla_desactualizada = true;
-        log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
+        log_info(cpu_log, "## PID: %d - Ejecutando: %s %s ", PID, token,idSegmento);
         preparar_bloqueo_syscall();
         syscall_mem_free(idSegmento);
         esperar_nuevo_proceso();
@@ -916,7 +939,7 @@ void decode(char *instruccion)
     else if (strcmp(token, "SLEEP") == 0)
     {
         char *tiempo = strtok(NULL, " ");
-        log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
+        log_info(cpu_log, "## PID: %d - Ejecutando: %s %s", PID, token,tiempo);
         PC++;
         preparar_bloqueo_syscall();
         syscall_sleep(tiempo);
@@ -929,7 +952,7 @@ void decode(char *instruccion)
         char *registroDireccionLogica = strtok(NULL, " ");
         char *registroTam = strtok(NULL, " ");
         PC++;
-        log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
+        log_info(cpu_log, "## PID: %d - Ejecutando: %s %s %s", PID, token,registroDireccionLogica,registroTam);
         preparar_bloqueo_syscall();
         syscall_stdout(registroDireccionLogica, registroTam);
         esperar_nuevo_proceso();
@@ -939,7 +962,7 @@ void decode(char *instruccion)
         char *registroDireccionLogica = strtok(NULL, " ");
         char *registroTam = strtok(NULL, " ");
         PC++;
-        log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
+        log_info(cpu_log, "## PID: %d - Ejecutando: %s %s %s", PID, token,registroDireccionLogica,registroTam);
         preparar_bloqueo_syscall();
         syscall_stdin(registroDireccionLogica, registroTam);
         esperar_nuevo_proceso();
@@ -949,7 +972,7 @@ void decode(char *instruccion)
         char *archivoInstrucciones = strtok(NULL, " ");
         char *prioridad = strtok(NULL, " ");
         PC++;
-        log_info(cpu_log, "## PID: %d - Ejecutando: %s ", PID, token);
+        log_info(cpu_log, "## PID: %d - Ejecutando: %s %s %s", PID, token,archivoInstrucciones,prioridad);
         preparar_bloqueo_syscall();
         syscall_init_proc(archivoInstrucciones, prioridad);
         esperar_nuevo_proceso();
@@ -961,7 +984,7 @@ void decode(char *instruccion)
 
         log_info(cpu_log, "## PID: %d - Ejecutando: %s fd:%d", PID, token, fd_kernel_scheduler);
         anteriorPid = PID;
-        //preparar_bloqueo_syscall();
+        // preparar_bloqueo_syscall();
         enviar_paquete(paquete, fd_kernel_scheduler);
         eliminar_paquete(paquete);
         esperar_nuevo_proceso();
@@ -998,25 +1021,25 @@ void execute_sum(char *primerOperador, char *segundoOperador)
     int es8_1 = 0;
     int es8_2 = 0;
 
-    void *reg1 = obtener_registro(r, primerOperador, &es8_1);
-    void *reg2 = obtener_registro(r, segundoOperador, &es8_2);
+    void *destino = obtener_registro(r, primerOperador, &es8_1);
+    void *origen = obtener_registro(r, segundoOperador, &es8_2);
 
-    if (!reg1 || !reg2)
+    if (!destino || !origen)
         return; // o loggear error si querés
 
     // Leer valor del primer operando
     uint32_t valor = 0;
 
     if (es8_1)
-        valor = *(uint8_t *)reg1;
+        valor = *(uint8_t *)origen;
     else
-        valor = *(uint32_t *)reg1;
+        valor = *(uint32_t *)origen;
 
     // Sumar al segundo operando
     if (es8_2)
-        *(uint8_t *)reg2 += (uint8_t)valor;
+        *(uint8_t *)destino += (uint8_t)valor;
     else
-        *(uint32_t *)reg2 += valor;
+        *(uint32_t *)destino += valor;
 }
 void execute_sub(char *primerOperador, char *segundoOperador)
 {
@@ -1039,48 +1062,26 @@ void execute_sub(char *primerOperador, char *segundoOperador)
     else
         *(uint32_t *)reg1 -= valor;
 }
-void execute_jnz(char *primerOperador, char *instruccionAEjecutar)
+void execute_jnz(char *registro, char *instruccion)
 {
-    int valor = atoi(instruccionAEjecutar);
+    int es8bits = 0;
+    void *reg = obtener_registro(r, registro, &es8bits);
 
-    // log_info(cpu_log, "Salto =%d", valor);
-    int es8bits = 1;
-    void *reg = obtener_registro(r, primerOperador, &es8bits);
-    // log_info(cpu_log, "Valor REg =%d", (uint8_t)reg);
-    // log_info(cpu_log, "es8bits", es8bits);
-
-    if (reg != NULL)
+    if (reg == NULL)
     {
-        if (es8bits)
-        {
-            uint8_t valorReg = *(uint8_t *)reg;
-            if (valorReg == 0)
-            {
-                PC++;
-                return;
-            }
-            // log_error(cpu_log, " el valor del JNZ es %d", valorReg);
-            PC = valor;
-        }
-        else
-        {
-
-            uint32_t valorReg = *(uint32_t *)reg;
-            if (valorReg == 0)
-            {
-                PC++;
-            }
-            return;
-
-            // log_error(cpu_log, " el valor del JNZ es %d", valorReg);
-            PC = valor;
-        }
+        log_error(cpu_log, "Registro inválido en JNZ: %s", registro);
+        return;
     }
+
+    uint32_t valor_registro =
+        es8bits
+            ? *(uint8_t *)reg
+            : *(uint32_t *)reg;
+
+    if (valor_registro != 0)
+        PC = atoi(instruccion);
     else
-    {
-        log_error(cpu_log, "SOY NULL");
-        abort();
-    }
+        PC++;
 }
 
 void syscall_mutex_create(char *nombre)
@@ -1373,9 +1374,10 @@ int mmu(int dir_logica, int tamMaxSegmento, t_tabla_segmentos *tabla, bool es8bi
     }
     // t_segmento seg = tabla->segmentos[num_segmento];
 
-    if (seg->limite < desplazamiento + tamanio_operacion)
+    if (tamanio_operacion > seg->tamanio ||
+        desplazamiento > seg->tamanio - tamanio_operacion)
     {
-        return -2; // SEG_FAULT (se pasa del limite)
+        return -2;
     }
 
     int dir_fisica = seg->base + desplazamiento;
@@ -1850,6 +1852,7 @@ void preparar_bloqueo_syscall()
     enSyscall = true;
 
     pid_bloqueado = PID;
+    pid_en_syscall = PID;
     anteriorPid = PID;
 
     r->pc = PC;
