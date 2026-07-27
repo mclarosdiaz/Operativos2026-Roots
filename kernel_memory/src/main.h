@@ -23,6 +23,7 @@ extern int BLOCK_SIZE;
 extern int SWAP_SIZE;
 extern int MEMORIA_TOTAL;
 extern pthread_mutex_t mutex_memoria_total; 
+extern pthread_mutex_t mutex_compactacion; 
 
 extern int FD_KS;
 extern int FD_SWAP;

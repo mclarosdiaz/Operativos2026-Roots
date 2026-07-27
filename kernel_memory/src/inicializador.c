@@ -9,7 +9,7 @@ pthread_mutex_t mutex_lista_bloques;
 pthread_mutex_t mutex_requests;
 bool compactacion_por_suspencion;
 void inicializar_logs(){
-    mem_logger = log_create("mem.log", "Memory_LOG", 1, LOG_LEVEL_INFO);
+    mem_logger = log_create("mem.log", "Memory_LOG", 1, log_level_from_string(LOG_LEVEL));
     logex = log_create("logex.log", "LOGEX", 1, LOG_LEVEL_INFO);
 
 
@@ -57,6 +57,7 @@ void inicializar_kernel_memory(char* confg_path){
 
     pthread_mutex_init(&mutex_memoria_total, NULL);
 
+    pthread_mutex_init(&mutex_compactacion, NULL);
     pthread_mutex_init(&mutex_lista_ms, NULL);
     pthread_mutex_init(&mutex_lista_cpus, NULL);
     pthread_mutex_init(&mutex_lista_huecos, NULL);

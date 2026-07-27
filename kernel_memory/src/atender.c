@@ -214,7 +214,9 @@ void manejar_CPU(int fd_cpu)
             pthread_mutex_lock(&mutex_lista_procesos_memoria);
             t_proceso *proc = buscar_proceso(lista_procesos_memoria, pid);
             pthread_mutex_unlock(&mutex_lista_procesos_memoria);
-            free(proc->registros);
+            if(proc->registros!= NULL){
+                free(proc->registros);
+            }
             proc->registros = regx;
             break;
         }
@@ -1051,7 +1053,12 @@ void manejar_kernel_scheduler(int fd_ks)
                     int id_seg = ((t_segmento *)list_get(proc->tabla_segmento, i))->numero_segmento;
                     libera_segmento(pid, id_seg, lista_procesos_suspendidos);
                 }
-
+                if (!list_remove_element(lista_procesos_suspendidos,proc))
+                {
+                    log_error(mem_logger, "ERROR PROC %d NO REMOVIDO SUSPENDIDOS", pid);
+                    abort();
+                }
+                
                 pthread_mutex_unlock(&mutex_lista_procesos_suspendidos);
 
                 log_info(mem_logger, "##finalizo proceso %d", pid);
@@ -1061,6 +1068,11 @@ void manejar_kernel_scheduler(int fd_ks)
             {
                 int id_seg = ((t_segmento *)list_get(proc->tabla_segmento, i))->numero_segmento;
                 libera_segmento(pid, id_seg, lista_procesos_memoria);
+            }
+            if (!list_remove_element(lista_procesos_memoria,proc))
+            {
+                log_error(mem_logger, "ERROR PROC %d NO REMOVIDO MEMORIA", pid);
+                abort();
             }
             pthread_mutex_unlock(&mutex_lista_procesos_memoria);
 
@@ -1113,7 +1125,15 @@ void manejar_kernel_scheduler(int fd_ks)
 
             int pid = *pid_ptr;
             free(pid_ptr);
-
+            if (tamanio>SEGMENT_MAX_SIZE)
+            {
+                t_paquete *respuesta =crear_paquete(ERROR_SEGMENTO);
+                agregar_a_paquete(respuesta,&pid,sizeof(int));
+                enviar_paquete(respuesta,fd_ks);
+                eliminar_paquete(respuesta);
+                break;
+            }
+            
             /*
              * Guardamos la operación pendiente por si
              * es necesario compactar.

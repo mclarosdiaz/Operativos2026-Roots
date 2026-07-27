@@ -22,7 +22,7 @@ typedef struct
     t_segmento* segmento;
 } t_bloque_swap;
 t_bloque_swap* crear_bloque_swap(int pid, int numero_bloque, t_segmento* segmento);
-t_bloque_swap* buscar_bloque_swap(int pid, int numero_segmento,t_list* lista_bloques,pthread_mutex_t mutex);
+t_bloque_swap* buscar_bloque_swap(int pid, int numero_segmento,t_list* lista_bloques,pthread_mutex_t* mutex);
 
 void suspender_proceso(int pid); 
 void desuspender_segmento(t_segmento* seg,int nbloque,int pid);
