@@ -961,7 +961,7 @@ void decode(char *instruccion)
 
         log_info(cpu_log, "## PID: %d - Ejecutando: %s fd:%d", PID, token, fd_kernel_scheduler);
         anteriorPid = PID;
-        preparar_bloqueo_syscall();
+        //preparar_bloqueo_syscall();
         enviar_paquete(paquete, fd_kernel_scheduler);
         eliminar_paquete(paquete);
         esperar_nuevo_proceso();
