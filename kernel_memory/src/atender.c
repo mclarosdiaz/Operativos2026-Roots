@@ -1051,6 +1051,7 @@ void manejar_kernel_scheduler(int fd_ks)
                     int id_seg = ((t_segmento *)list_get(proc->tabla_segmento, i))->numero_segmento;
                     libera_segmento(pid, id_seg, lista_procesos_suspendidos);
                 }
+
                 pthread_mutex_unlock(&mutex_lista_procesos_suspendidos);
 
                 log_info(mem_logger, "##finalizo proceso %d", pid);
@@ -2063,7 +2064,7 @@ void desuspender_proceso()
         for (int i = 0; i < list_size(proc->tabla_segmento); i++)
         {
             t_segmento *seg = (t_segmento *)list_get(proc->tabla_segmento, i);
-            t_bloque_swap *bloque = buscar_bloque_swap(pid, seg->numero_segmento, lista_bloques, mutex_lista_bloques);
+            t_bloque_swap *bloque = buscar_bloque_swap(pid, seg->numero_segmento, lista_bloques, &mutex_lista_bloques);
             desuspender_segmento(seg, bloque->nbloque, pid);
         }
 
@@ -2123,21 +2124,21 @@ t_bloque_swap *crear_bloque_swap(int pid, int numero_bloque, t_segmento *segment
     bloque->pid = pid;
     return bloque;
 }
-t_bloque_swap *buscar_bloque_swap(int pid, int numero_segmento, t_list *lista_bloques, pthread_mutex_t mutex)
+t_bloque_swap *buscar_bloque_swap(int pid, int numero_segmento, t_list *lista_bloques, pthread_mutex_t* mutex)
 {
-    pthread_mutex_lock(&mutex);
+    pthread_mutex_lock(mutex);
     for (int i = 0; i < list_size(lista_bloques); i++)
     {
         t_bloque_swap *x = list_get(lista_bloques, i);
         //log_info(mem_logger,"b#%d:{%s}\n",i,mostrar_bloque);
         if (x->pid == pid && x->segmento->numero_segmento == numero_segmento)
         {
-            pthread_mutex_unlock(&mutex);
+            pthread_mutex_unlock(mutex);
             return x;
         }
     }
     
-    pthread_mutex_unlock(&mutex);
+    pthread_mutex_unlock(mutex);
     log_info(mem_logger,"bloques:\n %s ",mostrar_lista("{#}: ",lista_bloques,mostrar_bloque));
     abort();
     return NULL;
@@ -2148,7 +2149,6 @@ void desuspender_segmento(t_segmento *seg, int nbloque, int pidc)
     pthread_mutex_lock(&mutex_lista_huecos);
     t_hueco *hueco = buscar_hueco(seg->tamanio);
     pthread_mutex_unlock(&mutex_lista_huecos);
-
     if (!hueco)
     {
         if (hay_espacio_total(seg->tamanio))
@@ -2180,6 +2180,8 @@ void desuspender_segmento(t_segmento *seg, int nbloque, int pidc)
     }
     else
     {
+        realloc_segmento(seg, hueco->inicio);
+        ajustar_hueco(hueco, seg->tamanio);
 
         void *buffer = malloc(seg->tamanio);
         leer_swap(nbloque, seg->tamanio, buffer);
