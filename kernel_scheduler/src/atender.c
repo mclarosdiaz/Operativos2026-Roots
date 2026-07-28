@@ -1454,6 +1454,8 @@ void *atender_cpu(void *arg)
         case SEG_FAULT:
         {
             int pid_segfault = deserializar_int(paquete);
+            log_warning(kernel_log,"me llego pid seg %d vs proceso_ejecutando %d",pid_segfault,conexion->procesoEjecutando);
+
             t_proceso *proceso = NULL;
 
             pthread_mutex_lock(&mutex_lista_proceso);
