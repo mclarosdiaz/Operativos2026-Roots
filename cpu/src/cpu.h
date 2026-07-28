@@ -123,7 +123,7 @@ void actualizarTablaDeSegmentos();
 int mmu(int dir_logica, int tamMaxSegmento, t_tabla_segmentos *tabla,bool es8bits);
 t_list *buscar_fds_ms(int dir_fisica, int tam_operacion);
 void execute_move_in(char *registroDatos);
-void execute_move_out(char *registroDatos);
+bool execute_move_out(char *registroDatos);
 void enviar_solicitud_de_lectura(int fd, int id_req, int offset_logico, int offset_ms, int size);
 void enviar_solicitud_de_escritura(int fd, int id_req, int offset_logico, int offset_ms, int size, void *buffer);
 void eliminar_request(int id);

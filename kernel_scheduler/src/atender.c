@@ -1417,40 +1417,83 @@ void *atender_cpu(void *arg)
         }
         case SEG_FAULT:
         {
-            int pid2 = deserializar_int(paquete);
-            for (int j = 0; j < sizeof(lista_procesos); j++)
+            int pid_segfault = deserializar_int(paquete);
+            t_proceso *proceso = NULL;
+
+            pthread_mutex_lock(&mutex_lista_proceso);
+
+            for (int j = 0; j < list_size(lista_procesos); j++)
             {
-                t_proceso *proceso = list_get(lista_procesos, j);
-                if (proceso->pid == pid2)
+                t_proceso *proceso_aux =
+                    list_get(lista_procesos, j);
+
+                if (proceso_aux != NULL &&
+                    proceso_aux->pid == pid_segfault)
                 {
-                    pthread_mutex_lock(&mutex_cola_exec);
-                    log_info(kernel_log, "cola exec");
-                    sacar_proceso_por_pid(proceso->pid, cola_exec);
-                    pthread_mutex_unlock(&mutex_cola_exec);
-
-                    // proceso->estado = EXIT_E;
-                    pthread_mutex_lock(&conexion->mutex);
-                    conexion->procesoEjecutando = -1;
-                    conexion->esta_ocupada = false;
-                    pthread_mutex_unlock(&conexion->mutex);
-
-                    if (strcmp(PLANIFICATION_ALGORITHM, "CMN") == 0)
-                    {
-                        pthread_mutex_lock(&mutex_procesos_exec);
-                        for (int k = 0; list_size(procesos_exec); k++)
-                        {
-                            t_proceso *procesoAEliminar = list_get(procesos_exec, k);
-                            if (procesoAEliminar->pid == proceso->pid)
-                            {
-                                list_remove_element(procesos_exec, procesoAEliminar);
-                            }
-                        }
-                        pthread_mutex_unlock(&mutex_procesos_exec);
-                    }
-                    finalizar_proceso(proceso, "SEG_FAULT");
+                    proceso = proceso_aux;
                     break;
                 }
             }
+
+            pthread_mutex_unlock(&mutex_lista_proceso);
+
+            if (proceso == NULL)
+            {
+                log_error(
+                    kernel_log,
+                    "SEG_FAULT recibido para PID inexistente: %d",
+                    pid_segfault);
+
+                break;
+            }
+
+            pthread_mutex_lock(&mutex_cola_exec);
+
+            sacar_proceso_por_pid(
+                proceso->pid,
+                cola_exec);
+
+            pthread_mutex_unlock(&mutex_cola_exec);
+
+            pthread_mutex_lock(&conexion->mutex);
+
+            conexion->procesoEjecutando = -1;
+            conexion->esta_ocupada = false;
+
+            pthread_mutex_unlock(&conexion->mutex);
+
+            if (strcmp(PLANIFICATION_ALGORITHM, "CMN") == 0)
+            {
+                pthread_mutex_lock(&mutex_procesos_exec);
+
+                for (int k = 0;
+                     k < list_size(procesos_exec);
+                     k++)
+                {
+                    t_proceso *proceso_exec =
+                        list_get(procesos_exec, k);
+
+                    if (proceso_exec != NULL &&
+                        proceso_exec->pid == proceso->pid)
+                    {
+                        list_remove(procesos_exec, k);
+                        break;
+                    }
+                }
+
+                pthread_mutex_unlock(&mutex_procesos_exec);
+            }
+
+            finalizar_proceso(
+                proceso,
+                "SEG_FAULT");
+
+            /*
+             * La CPU quedó disponible.
+             * Hay que despertar al planificador.
+             */
+            sem_post(&sem_cpu_libre);
+
             break;
         }
         case INICIAR_COMPACTACION:
