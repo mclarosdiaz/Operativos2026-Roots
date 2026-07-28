@@ -22,7 +22,7 @@ typedef struct
     t_segmento* segmento;
 } t_bloque_swap;
 t_bloque_swap* crear_bloque_swap(int pid, int numero_bloque, t_segmento* segmento);
-t_bloque_swap* buscar_bloque_swap(int pid, int numero_segmento,t_list* lista_bloques,pthread_mutex_t mutex);
+t_bloque_swap* buscar_bloque_swap(int pid, int numero_segmento,t_list* lista_bloques,pthread_mutex_t* mutex);
 
 void suspender_proceso(int pid); 
 void desuspender_segmento(t_segmento* seg,int nbloque,int pid);
@@ -30,7 +30,7 @@ void desuspender_proceso();
 void suspender_segmento(t_segmento *seg,int nbloque);
 void enviar_swap(int nbloque, int tamanio, void* buffer);
 void leer_swap(int nbloque,int tam, void* buffer);
-void liberar_bloques_swap(int pid,t_list* lista_bloques);
+void liberar_bloques_swap(int pid,t_list* lista_bloques,pthread_mutex_t* mutex);
 bool hay_espacio_para_unswap(int pid);
 char* mostrar_lista(char* init, t_list* lista, char*(*elemento_printer)(void*));
 char* mostrar_hueco(void* elem);
@@ -55,6 +55,7 @@ typedef struct
 typedef struct {
     int id;
     void* buffer;
+    int tamanio_buffer;
     sem_t sem_fin;
     pthread_mutex_t lock;
 } t_request;

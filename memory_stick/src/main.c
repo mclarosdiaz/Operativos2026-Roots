@@ -41,7 +41,7 @@ int main(int argc, char *argv[])
     }
 
     char *archivo_config = argv[1];
-    char *config = armar_path_completo("/home/utnso/so-deploy/tp-2026-1c-Roots/memory_stick/config", archivo_config);
+    char *config = armar_path_completo("/home/utnso/tp-2026-1c-Roots/memory_stick/config", archivo_config);
     int tam_memoria = atoi(argv[2]);
 
     inicializar_memory_stick(config);
@@ -135,7 +135,7 @@ void *atender_cpu(void *arg)
 
             log_info(
                 mem_stick_log,
-                "## CPU <%d> Conectada",
+                "## CPU %d Conectada",
                 id);
 
             break;

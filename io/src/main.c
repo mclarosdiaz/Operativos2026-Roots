@@ -14,7 +14,7 @@ int main(int argc, char* argv[]) {
     }
     char* archivo_config= argv[1];
     char* tipo_io= argv[2];
-    char* config = armar_path_completo("/home/utnso/so-deploy/tp-2026-1c-Roots/io/src/",archivo_config);
+    char* config = armar_path_completo("/home/utnso/tp-2026-1c-Roots/io/src/",archivo_config);
 
     iniciar_io(config);
     free(config);

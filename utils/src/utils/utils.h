@@ -84,7 +84,8 @@ typedef enum
     SWAP_DATA,
     MEM_DISPONIBLE,
     INICIAR_COMPACTACION,
-    FIN_COMPACTACION
+    FIN_COMPACTACION,
+    MEM_ALLOC_OK
 
 }op_code;
 
