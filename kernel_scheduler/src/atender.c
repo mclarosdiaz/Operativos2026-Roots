@@ -1454,23 +1454,18 @@ void *atender_cpu(void *arg)
         case SEG_FAULT:
         {
             int pid_segfault = deserializar_int(paquete);
-            log_warning(kernel_log,"me llego pid seg %d vs proceso_ejecutando %d",pid_segfault,conexion->procesoEjecutando);
-
-            t_proceso *proceso = NULL;
 
             pthread_mutex_lock(&mutex_lista_proceso);
 
             for (int j = 0; j < list_size(lista_procesos); j++)
             {
-                t_proceso *proceso_aux =
-                    list_get(lista_procesos, j);
+                t_proceso *proceso_aux = list_get(lista_procesos, j);
 
-                if (proceso_aux != NULL &&
-                    proceso_aux->pid == pid_segfault)
+                if (proceso_aux != NULL && proceso_aux->pid == pid_segfault)
                 {
                     pthread_mutex_lock(&mutex_cola_exec);
                     log_info(kernel_log, "cola exec");
-                    sacar_proceso_por_pid(proceso->pid, cola_exec);
+                    sacar_proceso_por_pid(proceso_aux->pid, cola_exec);
                     pthread_mutex_unlock(&mutex_cola_exec);
 
                     // proceso->estado = EXIT_E;
@@ -1485,7 +1480,7 @@ void *atender_cpu(void *arg)
                         for (int k = 0; k < list_size(procesos_exec); k++)
                         {
                             t_proceso *procesoAEliminar = list_get(procesos_exec, k);
-                            if (procesoAEliminar->pid == proceso->pid)
+                            if (procesoAEliminar->pid == proceso_aux->pid)
                             {
                                 list_remove_element(procesos_exec, procesoAEliminar);
                             }
@@ -1493,11 +1488,11 @@ void *atender_cpu(void *arg)
                         pthread_mutex_unlock(&mutex_procesos_exec);
                     }
 
-                    list_remove_element(lista_procesos, proceso);
+                    list_remove_element(lista_procesos, proceso_aux);
                     
                     sem_post(&sem_cpu_libre);
                     
-                    finalizar_proceso(proceso, "SEG_FAULT");
+                    finalizar_proceso(proceso_aux, "SEG_FAULT");
                     break;
                 }
             }
@@ -1996,6 +1991,7 @@ void *atender_memory(void *arg)
             t_paquete *paquete = crear_paquete(BSOD);
             enviar_desalojo_total(paquete, cpus_conectadas); // envia un int a cada CPU para que desalojen
             eliminar_paquete(paquete);
+            break;
             // finalizar_kernel();
         }
         case ERROR_SEGMENTO:
