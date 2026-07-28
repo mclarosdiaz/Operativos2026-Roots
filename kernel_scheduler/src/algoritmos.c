@@ -344,9 +344,7 @@ void enviar_desalojo_por_prioridad(t_cpu *cpu)
     eliminar_paquete(paquete);
 }
 
-void FIFO_CMN(
-    t_cpu *cpu,
-    colas_multiNivel *cola)
+void FIFO_CMN(t_cpu *cpu,colas_multiNivel *cola)
 {
     if (compactacion)
     {
@@ -358,20 +356,15 @@ void FIFO_CMN(
     pthread_mutex_lock(&cola->mutex);
 
     t_proceso *proceso = queue_pop(cola->cola);
-    log_warning(
-        kernel_log,
-        "FIFO_CMN POP: proceso=%p pid=%d cola=%p restantes=%d",
-        (void *)proceso,
-        proceso != NULL ? proceso->pid : -1,
-        (void *)cola->cola,
-        queue_size(cola->cola));
+    log_warning(kernel_log,"FIFO_CMN POP: proceso=%p pid=%d cola=%p restantes=%d", (void *)proceso,proceso != NULL ? proceso->pid : -1, (void *)cola->cola, queue_size(cola->cola));
     // pthread_mutex_unlock(&cola->mutex);
 
     if (proceso == NULL)
     {
-        log_error(
-            kernel_log,
-            "FIFO_CMN: la cola elegida estaba vacia");
+        log_error(kernel_log,"FIFO_CMN: la cola elegida estaba vacia");
+
+        pthread_mutex_unlock(&mutex_cola_ready);
+        pthread_mutex_unlock(&cola->mutex);
 
         sem_post(&sem_cpu_libre);
         return;
@@ -453,12 +446,6 @@ void revisar_desalojo_por_prioridad(t_proceso *proceso_nuevo)
     t_cpu *cpu_elegida = NULL;
     t_proceso *proceso_ejecutando_elegido = NULL;
 
-    /*
-     * Menor número significa mayor prioridad.
-     *
-     * Se elige, entre los procesos que pueden ser desalojados,
-     * el que tenga la peor prioridad.
-     */
     for (int i = 0; i < list_size(cpus_conectadas); i++)
     {
         t_cpu *cpu = list_get(cpus_conectadas, i);

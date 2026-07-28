@@ -239,7 +239,9 @@ void plani_largo()
      */
     if (strcmp(PLANIFICATION_ALGORITHM, "CMN") == 0)
     {
+        pthread_mutex_lock(&mutex_lista_cpu);
         revisar_desalojo_por_prioridad(proceso);
+        pthread_mutex_unlock(&mutex_lista_cpu);
     }
 }
 
@@ -252,7 +254,9 @@ void plani_corto()
         return;
     }
 
+    pthread_mutex_lock(&mutex_lista_cpu);
     t_cpu *cpu = buscar_cpu_libre();
+    pthread_mutex_unlock(&mutex_lista_cpu);
 
     if (cpu == NULL)
     {
@@ -385,7 +389,7 @@ void chequeo_suspension()
         {
             sem_post(&sem_cola_block);
             pthread_mutex_unlock(&mutex_cola_block);
-            usleep(SUSPENSION_TIMEOUT / 2);
+            usleep((SUSPENSION_TIMEOUT / 2)*1000);
             continue;
         }
 
