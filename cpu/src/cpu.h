@@ -82,6 +82,7 @@ typedef struct {
     int tamanio_buffer;
     sem_t sem_fin;
     pthread_mutex_t lock;
+    bool fallo;
 } t_request;
 
 void inicializar_logs();
@@ -135,3 +136,4 @@ void preparar_bloqueo_syscall();
 void esperar_nuevo_proceso();
 void finalizar_cpu();
 bool ordenar_ms_por_inicio(void *a, void *b);
+void cancelar_requests_por_desconexion();

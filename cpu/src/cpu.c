@@ -342,28 +342,45 @@ void *atender_kernel_scheduler(void *arg)
 
         if (paquete == NULL)
         {
-            log_error(cpu_log, "Se recibio un paquete vacio desde KERNEL SCHEDULER");
-            exit(EXIT_FAILURE);
+            pthread_mutex_lock(&mutex_estado_cpu);
+            bool cierre_normal = !cpu_activa;
+            cpu_activa = false;
+            pthread_mutex_unlock(&mutex_estado_cpu);
+
+            if (!cierre_normal)
+                log_error(cpu_log, "Kernel Scheduler se desconectó inesperadamente");
+
+            sem_post(&sem_interrupcion);
+            break;
         }
         int cod_op = paquete->cod_op;
         switch (cod_op)
         {
         case BSOD:
         {
+            log_error(cpu_log, "Recibi BSOD desde Kernel Scheduler");
+
             pthread_mutex_lock(&mutex_estado_cpu);
 
             if (PID == -1)
             {
                 cpu_activa = false;
-                pthread_mutex_unlock(&mutex_estado_cpu);
-                sem_post(&sem_interrupcion);
-                break;
+            }
+            else
+            {
+                huboInterrupcion = true;
+                tipoInterrupcion = 1;
             }
 
-            huboInterrupcion = true;
-            tipoInterrupcion = 1;
-
             pthread_mutex_unlock(&mutex_estado_cpu);
+
+            sem_post(&sem_interrupcion);
+            sem_post(&sem_instruccion);
+            sem_post(&sem_contexto);
+            sem_post(&sem_tabla);
+
+            cancelar_requests_por_desconexion();
+
             break;
         }
         case FIN_QUANTUM:
@@ -506,6 +523,7 @@ void *atender_kernel_scheduler(void *arg)
         eliminar_paquete(paquete);
     }
     close(fd_kernel_scheduler);
+    return NULL;
 }
 void *atender_kernel_memory(void *arg)
 {
@@ -517,8 +535,14 @@ void *atender_kernel_memory(void *arg)
 
         if (paquete == NULL)
         {
-            log_error(cpu_log, "Se recibio un paquete vacio desde KERNEL MEMORY");
-            exit(EXIT_FAILURE);
+            pthread_mutex_lock(&mutex_estado_cpu);
+            bool cierre_normal = !cpu_activa;
+            pthread_mutex_unlock(&mutex_estado_cpu);
+
+            if (!cierre_normal)
+                log_error(cpu_log, "Kernel Memory se desconectó inesperadamente");
+
+            break;
         }
         int cod_op = paquete->cod_op;
         switch (cod_op)
@@ -691,6 +715,7 @@ void *atender_kernel_memory(void *arg)
         eliminar_paquete(paquete);
     }
     close(fd_kernel_memory);
+    return NULL;
 }
 void int_array_a_string_array(int *array, int cantidad)
 {
@@ -718,7 +743,7 @@ void *atender_memory_stick(void *arg)
 
         if (paquete == NULL)
         {
-            log_error(cpu_log, "Memoria desconectada (fd=%d) ");
+            log_error(cpu_log, "Memoria desconectada (fd=%d) ", fd);
             close(fd);
             pthread_exit(NULL);
         }
@@ -826,9 +851,15 @@ void *atender_memory_stick(void *arg)
         eliminar_paquete(paquete);
     }
 }
-void ciclo_de_instruccion()
+void ciclo_de_instruccion(void)
 {
     char *instruccion = fetch();
+
+    if (instruccion == NULL)
+    {
+        check_interrupt();
+        return;
+    }
 
     decode(instruccion);
 
@@ -839,10 +870,8 @@ void ciclo_de_instruccion()
     bool proceso_sigue_en_cpu = PID != -1;
     pthread_mutex_unlock(&mutex_estado_cpu);
 
-    if (!proceso_sigue_en_cpu)
-        return;
-
-    check_interrupt();
+    if (proceso_sigue_en_cpu)
+        check_interrupt();
 }
 void check_interrupt()
 {
@@ -941,16 +970,27 @@ void check_interrupt()
 
     // sem_wait(&sem_interrupcion);
 }
-char *fetch()
+char *fetch(void)
 {
     log_info(cpu_log, "## PID: %d - FETCH - Program Counter: %d", PID, PC);
+
     pedir_instruccion_a_kernel_memory();
     sem_wait(&sem_instruccion);
+
+    pthread_mutex_lock(&mutex_estado_cpu);
+    bool activa = cpu_activa;
+    bool bsod_pendiente = huboInterrupcion && tipoInterrupcion == 1;
+    pthread_mutex_unlock(&mutex_estado_cpu);
+
+    if (!activa || bsod_pendiente)
+        return NULL;
+
     if (instruccion_recibida == NULL)
     {
-        log_warning(cpu_log, "CUIDADO CON LA INSTRUCCION QUE RECIBI");
-        exit(EXIT_FAILURE);
+        log_error(cpu_log, "Kernel Memory despertó el FETCH sin enviar una instrucción");
+        return NULL;
     }
+
     return instruccion_recibida;
 }
 void pedir_instruccion_a_kernel_memory()
@@ -2198,4 +2238,21 @@ void finalizar_cpu()
 bool ordenar_ms_por_inicio(void *a, void *b)
 {
     return ((t_ms_cliente *)a)->dir_inicio < ((t_ms_cliente *)b)->dir_inicio;
+}
+void cancelar_requests_por_desconexion()
+{
+    pthread_mutex_lock(&mutex_requests);
+
+    for (int i = 0; i < list_size(requests_en_curso); i++)
+    {
+        t_request *req = list_get(requests_en_curso, i);
+
+        pthread_mutex_lock(&req->lock);
+        req->fallo = true;
+        pthread_mutex_unlock(&req->lock);
+
+        sem_post(&req->sem_fin);
+    }
+
+    pthread_mutex_unlock(&mutex_requests);
 }
