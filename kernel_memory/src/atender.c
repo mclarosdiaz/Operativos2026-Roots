@@ -1632,6 +1632,7 @@ void manejar_SWAP(int fd_swp)
                 memcpy(req->buffer, data, leng);
             }
             pthread_mutex_unlock(&req->lock);
+            free(data);
             sem_post(&req->sem_fin);
             log_info(mem_logger, "postee sem SREAD");
             break;
