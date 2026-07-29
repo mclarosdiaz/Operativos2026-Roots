@@ -88,6 +88,7 @@ void *atender_cpu(void *arg)
                                 if (procesoAEliminar->pid == proceso->pid)
                                 {
                                     list_remove_element(procesos_exec, procesoAEliminar);
+                                    break;
                                 }
                             }
                             pthread_mutex_unlock(&mutex_procesos_exec);
