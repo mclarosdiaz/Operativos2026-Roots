@@ -24,7 +24,48 @@ int tamanioCompactacion;
 int pidCompactacion;
 int idSegmentoCompactacion;
 int nbloqueGlobal = -1;
+pthread_mutex_t mutex_shutdown = PTHREAD_MUTEX_INITIALIZER;
+bool shutdown_en_curso = false;
 
+void cerrar_todas_conexiones()
+{
+    // Evita que dos desconexiones simultáneas (ej. 2 MS a la vez) hagan esto dos veces
+    pthread_mutex_lock(&mutex_shutdown);
+    if (shutdown_en_curso) { pthread_mutex_unlock(&mutex_shutdown); return; }
+    shutdown_en_curso = true;
+    pthread_mutex_unlock(&mutex_shutdown);
+
+    EN_FUNCIONAMIENTO = false;
+
+    // Despierta al hilo aceptador (accept() bloqueado)
+    shutdown(fd_server, SHUT_RDWR);
+    close(fd_server);
+
+    // Despierta a todos los hilos manejar_CPU
+    pthread_mutex_lock(&mutex_lista_cpus);
+    for (int i = 0; i < list_size(lista_cpus); i++)
+    {
+        t_cpu_cliente *cpu = list_get(lista_cpus, i);
+        shutdown(cpu->fd_cpu, SHUT_RDWR);
+    }
+    pthread_mutex_unlock(&mutex_lista_cpus);
+
+    // Despierta a todos los hilos manejar_memory_stick (incluidos los que no se desconectaron)
+    pthread_mutex_lock(&mutex_lista_ms);
+    for (int i = 0; i < list_size(lista_memory_stick); i++)
+    {
+        t_ms_cliente *ms = list_get(lista_memory_stick, i);
+        shutdown(ms->fd_ms, SHUT_RDWR);
+    }
+    pthread_mutex_unlock(&mutex_lista_ms);
+
+    // Despierta al hilo del Kernel Scheduler y al de SWAP
+    if (FD_KS > 0)   shutdown(FD_KS, SHUT_RDWR);
+    if (FD_SWAP > 0) shutdown(FD_SWAP, SHUT_RDWR);
+
+    // Despierta al hilo desuspender_proceso
+    sem_post(&sem_desuspender);
+}
 t_list *requests_en_curso;
 char *mostrar_bloque(void *elem)
 {
@@ -297,11 +338,9 @@ void manejar_memory_stick(int fd_ms)
             log_info(mem_logger, "MS desconectada fd=%d", fd_ms);
             t_paquete *paquete_bsod = crear_paquete(BSOD);
             agregar_a_paquete(paquete_bsod, &ms->ms_puerto, sizeof(int));
-            enviar_paquete(paquete_bsod, FD_KS);
+            enviar_paquete(paquete_bsod, FD_KS);  
             eliminar_paquete(paquete_bsod);
-            EN_FUNCIONAMIENTO = false;
-            close(fd_server);
-            sem_post(&sem_desuspender);
+            cerrar_todas_conexiones();
             break;
         }
 
@@ -695,9 +734,7 @@ void manejar_kernel_scheduler(int fd_ks)
 
         if (!paquete_in)
         {
-            EN_FUNCIONAMIENTO = false;
-            close(fd_server);
-            sem_post(&sem_desuspender);
+            cerrar_todas_conexiones();
             log_info(mem_logger, "KS desconectada fd=%d", FD_KS);
             break;
         }
