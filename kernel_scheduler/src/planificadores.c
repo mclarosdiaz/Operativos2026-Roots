@@ -251,6 +251,7 @@ void plani_corto()
     {
         sem_post(&sem_ready);
         sem_post(&sem_cpu_libre);
+        usleep(10 * 1000);
         return;
     }
 
@@ -265,7 +266,7 @@ void plani_corto()
             "sem_cpu_libre activo, pero no se encontro una CPU libre");
 
         sem_post(&sem_ready);
-        sem_post(&sem_cpu_libre);
+        //sem_post(&sem_cpu_libre);
         return;
     }
 

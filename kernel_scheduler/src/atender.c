@@ -63,8 +63,53 @@ void *atender_cpu(void *arg)
 
         if (paquete == NULL)
         {
+            int id_cpu = conexion->id;
             log_warning(kernel_log, "recibir_paquete devolvio NULL");
-            break;
+            if (conexion->esta_ocupada)
+            {
+                pthread_mutex_lock(&mutex_lista_proceso);
+                for (int i = 0; i < list_size(lista_procesos); i++)
+                {
+                    t_proceso *proceso = list_get(lista_procesos, i);
+                    if (conexion->procesoEjecutando == proceso->pid)
+                    {
+                        pthread_mutex_lock(&mutex_cola_exec);
+                        sacar_proceso_por_pid(proceso->pid, cola_exec);
+                        pthread_mutex_unlock(&mutex_cola_exec);
+
+                        list_remove_element(lista_procesos, proceso);
+
+                        if (strcmp(PLANIFICATION_ALGORITHM, "CMN") == 0)
+                        {
+                            pthread_mutex_lock(&mutex_procesos_exec);
+                            for (int k = 0; k < list_size(procesos_exec); k++)
+                            {
+                                t_proceso *procesoAEliminar = list_get(procesos_exec, k);
+                                if (procesoAEliminar->pid == proceso->pid)
+                                {
+                                    list_remove_element(procesos_exec, procesoAEliminar);
+                                    break;
+                                }
+                            }
+                            pthread_mutex_unlock(&mutex_procesos_exec);
+                        }
+
+                        finalizar_proceso(proceso, "CPU desconectada");
+                        break;
+                    }
+                }
+                pthread_mutex_unlock(&mutex_lista_proceso);
+            }
+
+            pthread_mutex_lock(&mutex_lista_cpu);
+            list_remove_element(cpus_conectadas, conexion);
+            cpus = list_size(cpus_conectadas);
+            pthread_mutex_unlock(&mutex_lista_cpu);
+
+            close(conexion->fd_cpu);
+
+            log_error(kernel_log, "CPU %d desconectada", id_cpu);
+            return NULL;
         }
         if (paquete->cod_op == 0)
         {
@@ -808,7 +853,7 @@ void *atender_cpu(void *arg)
                                                     {
                                                         if (proceso_esta_en_cola(cola->cola, proceso2))
                                                         {
-                                                            log_error(kernel_log,"INTENTO DUPLICADO 812 CMN: ptr=%p pid=%d prioridad=%d",(void *)proceso2,proceso2->pid,proceso2->prioridad);
+                                                            log_error(kernel_log, "INTENTO DUPLICADO 812 CMN: ptr=%p pid=%d prioridad=%d", (void *)proceso2, proceso2->pid, proceso2->prioridad);
 
                                                             abort();
                                                         }
@@ -891,7 +936,7 @@ void *atender_cpu(void *arg)
                                             {
                                                 if (proceso_esta_en_cola(cola->cola, siguiente))
                                                 {
-                                                    log_error(kernel_log,"INTENTO DUPLICADO 895 CMN: ptr=%p pid=%d prioridad=%d",(void *)siguiente,siguiente->pid,siguiente->prioridad);
+                                                    log_error(kernel_log, "INTENTO DUPLICADO 895 CMN: ptr=%p pid=%d prioridad=%d", (void *)siguiente, siguiente->pid, siguiente->prioridad);
 
                                                     abort();
                                                 }
@@ -1019,24 +1064,13 @@ void *atender_cpu(void *arg)
 
             int desplazamiento = 0;
 
-            int *id_segmento_ptr =
-                extraer_paquete(
-                    paquete,
-                    &desplazamiento,
-                    sizeof(int));
+            int *id_segmento_ptr =extraer_paquete(paquete,&desplazamiento,sizeof(int));
 
-            int *tamanio_ptr =
-                extraer_paquete(
-                    paquete,
-                    &desplazamiento,
-                    sizeof(int));
+            int *tamanio_ptr =extraer_paquete(paquete,&desplazamiento,sizeof(int));
 
             if (id_segmento_ptr == NULL || tamanio_ptr == NULL)
             {
-                log_error(
-                    kernel_log,
-                    "MEM_ALLOC mal deserializado para PID %d",
-                    pid);
+                log_error(kernel_log,"MEM_ALLOC mal deserializado para PID %d",pid);
 
                 free(id_segmento_ptr);
                 free(tamanio_ptr);
@@ -1053,8 +1087,7 @@ void *atender_cpu(void *arg)
 
             for (int i = 0; i < list_size(lista_procesos); i++)
             {
-                t_proceso *aux =
-                    list_get(lista_procesos, i);
+                t_proceso *aux =list_get(lista_procesos, i);
 
                 if (aux != NULL && aux->pid == pid)
                 {
@@ -1065,30 +1098,19 @@ void *atender_cpu(void *arg)
 
             if (proceso == NULL)
             {
-                log_error(
-                    kernel_log,
-                    "No se encontró PID %d para MEM_ALLOC",
-                    pid);
+                log_error(kernel_log,"No se encontró PID %d para MEM_ALLOC",pid);
                 break;
             }
 
-            /*
-             * El proceso deja EXEC y queda bloqueado
-             * esperando la respuesta de Memory.
-             */
             pthread_mutex_lock(&mutex_cola_exec);
 
-            sacar_proceso_por_pid(
-                proceso->pid,
-                cola_exec);
+            sacar_proceso_por_pid(proceso->pid,cola_exec);
 
             pthread_mutex_unlock(&mutex_cola_exec);
 
             pthread_mutex_lock(&mutex_procesos_exec);
 
-            list_remove_element(
-                procesos_exec,
-                proceso);
+            list_remove_element(procesos_exec,proceso);
 
             pthread_mutex_unlock(&mutex_procesos_exec);
 
@@ -1101,24 +1123,13 @@ void *atender_cpu(void *arg)
             }
             else
             {
-                log_error(
-                    kernel_log,
-                    "MEM_ALLOC: PID %d ya estaba en cola BLOCK",
-                    proceso->pid);
+                log_error(kernel_log,"MEM_ALLOC: PID %d ya estaba en cola BLOCK",proceso->pid);
             }
 
             pthread_mutex_unlock(&mutex_cola_block);
-            log_info(
-                kernel_log,
-                "## (%d) Pasa del estado EXEC al estado BLOCK",
-                proceso->pid);
+            log_info(kernel_log,"## (%d) Pasa del estado EXEC al estado BLOCK",proceso->pid);
 
-            /*
-             * Guardá que este proceso está esperando una respuesta
-             * de MEM_ALLOC. Podés usar una lista de bloqueados o
-             * buscar luego por PID en lista_procesos.
-             */
-
+    
             pthread_mutex_lock(&conexion->mutex);
 
             conexion->procesoEjecutando = -1;
@@ -1126,39 +1137,19 @@ void *atender_cpu(void *arg)
 
             pthread_mutex_unlock(&conexion->mutex);
 
-            /*
-             * Ahora enviamos el pedido a Memory.
-             * El proceso NO vuelve a READY acá.
-             */
-            t_paquete *paqueteMemAlloc =
-                crear_paquete(MEM_ALLOC);
+          
+            t_paquete *paqueteMemAlloc =crear_paquete(MEM_ALLOC);
 
-            agregar_a_paquete(
-                paqueteMemAlloc,
-                &idSegmento,
-                sizeof(int));
+            agregar_a_paquete(paqueteMemAlloc,&idSegmento,sizeof(int));
 
-            agregar_a_paquete(
-                paqueteMemAlloc,
-                &tamanio,
-                sizeof(int));
+            agregar_a_paquete(paqueteMemAlloc,&tamanio,sizeof(int));
 
-            agregar_a_paquete(
-                paqueteMemAlloc,
-                &pid,
-                sizeof(int));
+            agregar_a_paquete(paqueteMemAlloc,&pid,sizeof(int));
 
-            enviar_paquete(
-                paqueteMemAlloc,
-                fd_memoria);
+            enviar_paquete(paqueteMemAlloc,fd_memoria);
 
-            eliminar_paquete(
-                paqueteMemAlloc);
+            eliminar_paquete(paqueteMemAlloc);
 
-            /*
-             * La CPU quedó libre y puede ejecutar otro proceso,
-             * pero este PID sigue BLOCK.
-             */
             sem_post(&sem_cpu_libre);
 
             break;
@@ -1169,11 +1160,7 @@ void *atender_cpu(void *arg)
 
             int desplazamiento = 0;
             t_paquete *paqueteMemFree = crear_paquete(MEM_FREE);
-            int *id_segmento_ptr =
-                extraer_paquete(
-                    paquete,
-                    &desplazamiento,
-                    sizeof(int));
+            int *id_segmento_ptr =extraer_paquete(paquete,&desplazamiento,sizeof(int));
 
             int idSegmento = *id_segmento_ptr;
             free(id_segmento_ptr);
@@ -1404,6 +1391,12 @@ void *atender_cpu(void *arg)
         case BSOD:
         {
             log_info(kernel_log, "Me llego confirmacion de BSOD de CPU, finalizando kernel...");
+            t_paquete* paqueteBsod = crear_paquete(BSOD);
+            int valor = 1;
+            agregar_a_paquete(paqueteBsod, &valor, sizeof(int));
+            enviar_paquete(paqueteBsod, fd_memoria);
+            eliminar_paquete(paqueteBsod);
+            log_info(kernel_log, "mande paquete a memoria de BSOD");
             for (int j = 0; j < list_size(lista_procesos); j++)
             {
                 t_proceso *procesoN = list_get(lista_procesos, j);
@@ -1489,9 +1482,9 @@ void *atender_cpu(void *arg)
                     }
 
                     list_remove_element(lista_procesos, proceso_aux);
-                    
+
                     sem_post(&sem_cpu_libre);
-                    
+
                     finalizar_proceso(proceso_aux, "SEG_FAULT");
                     break;
                 }
