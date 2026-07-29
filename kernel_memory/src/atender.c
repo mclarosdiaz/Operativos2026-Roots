@@ -1669,14 +1669,19 @@ void *aceptar_conexiones(void *arg)
         if (EN_FUNCIONAMIENTO == false)
         {
             log_info(mem_logger, "Servidor cerrando hilo aceptador");
-            break;
+            return;
         }
         int fd_cliente = accept(fd_server, NULL, NULL);
         log_info(mem_logger, "Cliente detectado con fd: %d", fd_cliente);
-        if (fd_cliente == -1)
+        if (fd_cliente<0)
         {
+            if (EN_FUNCIONAMIENTO == false)
+            {
+                log_info(mem_logger, "Servidor cerrando hilo aceptador");
+                return;
+            }
             log_error(mem_logger, "Error en accept()");
-            break;
+            return;
         }
         t_paquete *paquete = recibir_paquete(fd_cliente);
         if (!paquete)
@@ -2082,12 +2087,14 @@ void desuspender_proceso()
         pthread_mutex_unlock(&mutex_lista_procesos_memoria);
         pthread_mutex_unlock(&mutex_lista_procesos_suspendidos);
         log_info(mem_logger, "DESSUSPENDO seg %d", pid);
+        pthread_mutex_lock(&mutex_lista_huecos);
         for (int i = 0; i < list_size(proc->tabla_segmento); i++)
         {
             t_segmento *seg = (t_segmento *)list_get(proc->tabla_segmento, i);
             t_bloque_swap *bloque = buscar_bloque_swap(pid, seg->numero_segmento, lista_bloques, &mutex_lista_bloques);
             desuspender_segmento(seg, bloque->nbloque, pid);
         }
+        pthread_mutex_unlock(&mutex_lista_huecos);
 
         liberar_bloques_swap(pid, lista_bloques,&mutex_lista_bloques);
         t_paquete *paquete = crear_paquete(DESUSPENSION);
@@ -2167,13 +2174,13 @@ t_bloque_swap *buscar_bloque_swap(int pid, int numero_segmento, t_list *lista_bl
 
 void desuspender_segmento(t_segmento *seg, int nbloque, int pidc)
 {
-    pthread_mutex_lock(&mutex_lista_huecos);
+
     t_hueco *hueco = buscar_hueco(seg->tamanio);
-    pthread_mutex_unlock(&mutex_lista_huecos);
     if (!hueco)
     {
         if (hay_espacio_total(seg->tamanio))
         {
+            pthread_mutex_unlock(&mutex_lista_huecos);
             avisar_compactacion();
             // pthread_mutex_unlock(&mutex_lista_huecos);
             // realizar_compactacion();
