@@ -34,6 +34,12 @@ int main(int argc, char* argv[]) {
 
     t_tipo tipo = convertir_char_a_tipo (tipo_io);
 
+
+    if(tipo == -1){
+    log_error(io_log,"Tipo de IO invalido");
+    exit(EXIT_FAILURE);
+    }
+
     t_paquete* paquete = crear_paquete(TIPO_IO);
     agregar_a_paquete(paquete,&tipo,sizeof(int));
     enviar_paquete(paquete,fd_kernel);
@@ -49,7 +55,8 @@ int main(int argc, char* argv[]) {
         exit(EXIT_FAILURE);
     }
     pthread_join(hilo_io, NULL);
-
+    config_destroy(io_config);
+    log_destroy(io_log);
 
     return 0;
 }
@@ -91,7 +98,7 @@ void iniciar_io(char* config_path){
 
 void* atender_kernel(void* arg){
     int fd_kernel = *(int*)arg;
-    
+    free(arg);
     log_warning(io_log, "fd_kernel es %d", fd_kernel);
 
     bool control_key = 1;
@@ -127,6 +134,7 @@ void* atender_kernel(void* arg){
         eliminar_paquete(paquete);
         
     }
+    close(fd_kernel);
     return NULL;
 }
 
@@ -208,11 +216,10 @@ void funcion_stdout(int fd_kernel, t_paquete* paquete){
     log_info(io_log,"llego este size %d",size);
 
     void* contenido = extraer_paquete(paquete, &desplazamiento, size);
-    log_info(io_log, "## llego este contendio  %s",contenido);
-
     char* mensaje = malloc(size + 1);
     memcpy(mensaje, contenido, size);
     mensaje[size] = '\0';
+    log_info(io_log, "## llego este contendio  %s",contenido);
     free(contenido);
 
     log_info(io_log, "## PID: %d - Inicio de IO", pid);
@@ -239,7 +246,7 @@ void funcion_sleep(int fd_kernel, t_paquete* paquete){
 
     int* tiempo_ptr = extraer_paquete(paquete, &desplazamiento, sizeof(int));
     int tiempo_ms = *tiempo_ptr;
-    //free(tiempo_ptr);
+    free(tiempo_ptr);
 
     log_info(io_log, "## PID: %d - Inicio de IO", pid);
     log_info(io_log, "## PID: %d - Haciendo sleep por %d milisegundos.", pid, tiempo_ms);
