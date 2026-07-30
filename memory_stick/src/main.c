@@ -31,6 +31,7 @@ void procesar_my_write(t_paquete *paquete, int fd_cpu);
 void procesar_ms_read(t_paquete *paquete, int fd_cpu);
 void procesar_kernel_ms_write(t_paquete *paquete);
 void procesar_kernel_ms_read(t_paquete *paquete);
+void finalizar_memory_stick(void);
 
 int main(int argc, char *argv[])
 {
@@ -41,7 +42,7 @@ int main(int argc, char *argv[])
     }
 
     char *archivo_config = argv[1];
-    char *config = armar_path_completo("/home/utnso/tp-2026-1c-Roots/memory_stick/config", archivo_config);
+    char *config = armar_path_completo("/home/utnso/so-deploy/tp-2026-1c-Roots/memory_stick/config", archivo_config);
     int tam_memoria = atoi(argv[2]);
 
     inicializar_memory_stick(config);
@@ -177,12 +178,15 @@ void *atender_kernel_memory()
     {
         t_paquete *paquete = recibir_paquete(fd_kernel_memory);
         log_info(mem_stick_log, "hola recibi paqute");
-        if (paquete == NULL)
-        {
-            log_error(mem_stick_log,
-                      "Se recibio un paquete vacio desde KERNEL");
-            break;
-        }
+    if (paquete == NULL)
+     {
+       log_error(
+        mem_stick_log,
+        "Se recibio un paquete vacio desde Kernel Memory");
+
+        finalizar_memory_stick();
+       return NULL;
+      }
         int cod_op = paquete->cod_op;
         switch (cod_op)
         {
@@ -437,4 +441,46 @@ void procesar_kernel_ms_read(t_paquete *paquete)
 
     log_info(mem_stick_log, "envie paquete MSREAD");
     free(datos);
+}
+
+void finalizar_memory_stick(void)
+{
+    log_warning(
+        mem_stick_log,
+        "Finalizando Memory Stick");
+
+    if (fd_kernel_memory >= 0)
+    {
+        close(fd_kernel_memory);
+        fd_kernel_memory = -1;
+    }
+
+    pthread_mutex_lock(&mutex_memoria_usuario);
+
+    if (memoria_usuario != NULL)
+    {
+        free(memoria_usuario);
+        memoria_usuario = NULL;
+        tamanio_memoria_usuario = 0;
+    }
+
+    pthread_mutex_unlock(&mutex_memoria_usuario);
+
+    if (mem_stick_confg != NULL)
+    {
+        config_destroy(mem_stick_confg);
+        mem_stick_confg = NULL;
+    }
+
+    if (mem_stick_log != NULL)
+    {
+        log_info(
+            mem_stick_log,
+            "Memory Stick finalizada correctamente");
+
+        log_destroy(mem_stick_log);
+        mem_stick_log = NULL;
+    }
+
+    exit(EXIT_SUCCESS);
 }
