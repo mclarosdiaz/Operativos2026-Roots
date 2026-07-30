@@ -169,7 +169,8 @@ int main(int argc, char *argv[])
             continue;
         }
 
-        pedir_contexto();
+        if (!pedir_contexto(pid_actual))
+            continue;
 
         pthread_mutex_lock(&mutex_estado_cpu);
         sigue_activa = cpu_activa;
@@ -185,10 +186,10 @@ int main(int argc, char *argv[])
         {
             pthread_mutex_lock(&mutex_estado_cpu);
             sigue_activa = cpu_activa;
-            bool tiene_proceso = PID != -1;
+            bool sigue_el_mismo_pid = PID == pid_actual;
             pthread_mutex_unlock(&mutex_estado_cpu);
 
-            if (!sigue_activa || !tiene_proceso)
+            if (!sigue_activa || !sigue_el_mismo_pid)
                 break;
 
             ciclo_de_instruccion();
@@ -211,15 +212,36 @@ int main(int argc, char *argv[])
 
     return EXIT_SUCCESS;
 }
-void pedir_contexto()
+bool pedir_contexto(int pid_solicitado)
 {
     t_paquete *paquete = crear_paquete(CONTEXTO);
-    agregar_a_paquete(paquete, &PID, sizeof(int));
+
+    if (paquete == NULL)
+    {
+        log_error(cpu_log, "No se pudo crear el paquete CONTEXTO");
+        return false;
+    }
+
+    agregar_a_paquete(paquete, &pid_solicitado, sizeof(int));
     enviar_paquete(paquete, fd_kernel_memory);
     eliminar_paquete(paquete);
-    log_info(cpu_log, "PEDI CONTEXTO PARA PID %d", PID);
+
+    log_info(cpu_log, "PEDI CONTEXTO PARA PID %d", pid_solicitado);
+
     sem_wait(&sem_contexto);
-    anteriorPid = PID;
+
+    pthread_mutex_lock(&mutex_estado_cpu);
+
+    bool contexto_valido =
+        cpu_activa &&
+        PID == pid_solicitado;
+
+    if (contexto_valido)
+        anteriorPid = pid_solicitado;
+
+    pthread_mutex_unlock(&mutex_estado_cpu);
+
+    return contexto_valido;
 }
 void enviar_id()
 {

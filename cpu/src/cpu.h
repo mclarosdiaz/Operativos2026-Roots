@@ -108,7 +108,7 @@ void execute_sum(char *primerOperador, char *segundoOperador);
 void execute_sub(char *primerOperador, char *segundoOperador);
 void execute_jnz(char *primerOperador, char *instruccionAEjecutar);
 void *obtener_registro(t_registrosProcesos *r, char *nombre, int *es8bits);
-void pedir_contexto();
+bool pedir_contexto(int pid_solicitado);
 bool execute_move_in(char *registroDatos);
 void syscall_mutex_create(char *nombre);
 void syscall_mutex_lock(char *nombre);

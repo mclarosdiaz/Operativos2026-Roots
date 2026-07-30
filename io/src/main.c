@@ -106,7 +106,7 @@ void* atender_kernel(void* arg){
         t_paquete* paquete = recibir_paquete(fd_kernel); 
 
         if (paquete == NULL){
-            log_warning(io_log, "recibir_paquete devolvio NULL");
+            log_warning(io_log, "Kernel Scheduler se desconectó. Finalizando módulo IO");
             break;
         }
         if (paquete->cod_op == 0){
@@ -219,7 +219,7 @@ void funcion_stdout(int fd_kernel, t_paquete* paquete){
     char* mensaje = malloc(size + 1);
     memcpy(mensaje, contenido, size);
     mensaje[size] = '\0';
-    log_info(io_log, "## llego este contendio  %s",contenido);
+    //log_info(io_log, "## llego este contendio  %s",contenido);
     free(contenido);
 
     log_info(io_log, "## PID: %d - Inicio de IO", pid);
