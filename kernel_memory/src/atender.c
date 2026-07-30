@@ -18,6 +18,7 @@ int FD_KS;
 int FD_SWAP;
 void *buffer_lectura;
 sem_t sem_desuspender;
+sem_t sem_kill;
 sem_t sem_desuspender_compactacion;
 
 int tamanioCompactacion;
@@ -65,6 +66,7 @@ void cerrar_todas_conexiones()
 
     // Despierta al hilo desuspender_proceso
     sem_post(&sem_desuspender);
+    sem_post(&sem_kill);
 }
 t_list *requests_en_curso;
 char *mostrar_bloque(void *elem)
@@ -335,10 +337,10 @@ void manejar_memory_stick(int fd_ms)
 
         if (!paquete_in)
         {
-            log_info(mem_logger, "MS desconectada fd=%d", fd_ms);
+            log_info(mem_logger, "MS desconectada");
             t_paquete *paquete_bsod = crear_paquete(BSOD);
             agregar_a_paquete(paquete_bsod, &ms->ms_puerto, sizeof(int));
-            enviar_paquete(paquete_bsod, FD_KS);  
+            if (EN_FUNCIONAMIENTO) enviar_paquete(paquete_bsod, FD_KS);  
             eliminar_paquete(paquete_bsod);
             cerrar_todas_conexiones();
             break;
@@ -734,8 +736,8 @@ void manejar_kernel_scheduler(int fd_ks)
 
         if (!paquete_in)
         {
+            log_info(mem_logger, "KS desconectada");
             cerrar_todas_conexiones();
-            log_info(mem_logger, "KS desconectada fd=%d", FD_KS);
             break;
         }
 

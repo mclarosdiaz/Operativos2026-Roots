@@ -44,11 +44,21 @@ int main(int argc, char *argv[])
     pthread_t hilo_aceptador;
     pthread_create(&hilo_aceptador, NULL, (void*)aceptar_conexiones, fd_server_ptr);
     pthread_join(hilo_aceptador, NULL);
-    log_info(mem_logger, "KERNEL MEMORY OFF");
-
-    free(config);
-    free(archivo_config);
     free(fd_server_ptr);
+    sem_wait(&sem_kill);
+    log_info(mem_logger, "KERNEL MEMORY OFF");
+    list_destroy_and_destroy_elements(lista_bloques,free);
+    list_destroy_and_destroy_elements(lista_memory_stick,free);
+    list_destroy_and_destroy_elements(lista_cpus,free);
+    list_destroy_and_destroy_elements(lista_procesos_memoria,eliminar_proceso) ;
+    list_destroy_and_destroy_elements(lista_huecos,destroy_hueco) ;
+    list_destroy_and_destroy_elements(requests_en_curso,free) ;
+    list_destroy_and_destroy_elements(lista_procesos_suspendidos,eliminar_proceso);
+    config_destroy(mem_config);
+    //log_destroy(mem_logger);
+    log_destroy(logex);
+    free(config);
+    //free(archivo_config);
 
     return 0;
 }

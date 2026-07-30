@@ -38,6 +38,16 @@ t_proceso *buscar_proceso(t_list *lista_proc, int id_proc)
     return NULL;
 }
 
+void eliminar_proceso(t_proceso* proceso){
+    if (!proceso)
+    {
+        return;
+    }
+    if(proceso->path_archivo!=NULL) free(proceso->path_archivo);
+    if(proceso->registros!=NULL) free(proceso->registros);
+    if(proceso->tabla_segmento!=NULL) list_destroy_and_destroy_elements(proceso->tabla_segmento,destroy_segmento);
+    free(proceso);
+}
 bool proceso_esta_memoria(t_list* lista_proc, int id_proc)
 {
     for (int i = 0; i < list_size(lista_proc); i++)
@@ -91,11 +101,11 @@ void libera_segmento(int pid, int id_seg, t_list *lista_proc)
     {
         log_error(mem_logger,"LA ENTRADA ES NULL");
     }
-    if(entrada->base==NULL)
+    else if(entrada->base==NULL)
     {
         log_error(mem_logger,"LA BASE ES NULL");
     }
-    if(entrada->tamanio==NULL)
+    else if(entrada->tamanio==NULL)
     {
         log_error(mem_logger,"EL TAM ES NULL");
     }

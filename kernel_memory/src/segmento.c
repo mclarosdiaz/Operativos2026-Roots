@@ -2,7 +2,12 @@
 #include <commons/collections/list.h>
 #include <pthread.h>
 #include <stdlib.h>
-
+void destroy_segmento(t_segmento* seg){
+    if (seg!=NULL) free(seg);
+}
+void destroy_hueco(t_hueco* seg){
+    if (seg!=NULL) free(seg);
+}
 t_segmento *crear_segmento(int inicio, int tamanio)
 {
     t_segmento *segmento = malloc(sizeof(t_segmento));
