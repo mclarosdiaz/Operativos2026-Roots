@@ -1390,7 +1390,7 @@ void *atender_cpu(void *arg)
         }
         case BSOD:
         {
-            log_info(kernel_log, "Me llego confirmacion de BSOD de CPU, finalizando kernel...");
+            log_info(kernel_log, "Me llego confirmacion de BSOD de CPU");
             t_paquete* paqueteBsod = crear_paquete(BSOD);
             int valor = 1;
             agregar_a_paquete(paqueteBsod, &valor, sizeof(int));
@@ -1441,6 +1441,7 @@ void *atender_cpu(void *arg)
                     sem_post(&sem_ready);
                 }
             }
+            log_info(kernel_log, "Finalizando kernel...");
             finalizar_kernel();
             break;
         }
