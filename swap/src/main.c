@@ -44,6 +44,13 @@ int main(int argc, char *argv[])
     eliminar_paquete(paquete_info);
 
     int *fd_memoria_ptr = malloc(sizeof(int));
+
+    if (fd_memoria_ptr == NULL)
+    {
+        log_error(swap_log, "No se pudo reservar memoria");
+        exit(EXIT_FAILURE);
+    }
+
     *fd_memoria_ptr = fd_memoria;
 
     pthread_t hilo_swap;
@@ -51,10 +58,15 @@ int main(int argc, char *argv[])
     {
         log_error(swap_log, "No se pudo crear el hilo aceptador");
         free(fd_memoria_ptr);
+        exit(EXIT_FAILURE);
     }
     pthread_join(hilo_swap, NULL);
 
-    return 0;
+    pthread_mutex_destroy(&mutex_swap);
+    config_destroy(swap_config);
+    log_destroy(swap_log);
+
+    return EXIT_SUCCESS;
 }
 
 void iniciar_logger()
@@ -240,14 +252,25 @@ void *leer_bloque(int numero_bloque)
         return NULL;
     }
 
-    int offset = numero_bloque * BLOCK_SIZE;
-    fseek(f, offset, SEEK_SET);
+    long offset = (long)numero_bloque * BLOCK_SIZE;
+
+    if (fseek(f, offset, SEEK_SET) != 0)
+    {
+        log_error(swap_log,
+                  "Error posicionándose en el bloque %d",
+                  numero_bloque);
+
+        free(buffer);
+        fclose(f);
+        pthread_mutex_unlock(&mutex_swap);
+        return NULL;
+    }
 
     size_t leidos = fread(buffer, 1, BLOCK_SIZE, f);
+
     if (leidos != (size_t)BLOCK_SIZE)
     {
-        log_error(swap_log, "Error leyendo bloque %d: se leyeron %zu de %d bytes",
-                  numero_bloque, leidos, BLOCK_SIZE);
+        log_error(swap_log, "Error leyendo bloque %d: se leyeron %zu de %d bytes", numero_bloque, leidos, BLOCK_SIZE);
         free(buffer);
         fclose(f);
         pthread_mutex_unlock(&mutex_swap);
@@ -258,7 +281,7 @@ void *leer_bloque(int numero_bloque)
     pthread_mutex_unlock(&mutex_swap);
 
     log_info(swap_log, "## Lectura del bloque: %d", numero_bloque);
-    log_info(swap_log, "lei esto %s", buffer);
+    // log_info(swap_log, "lei esto %s", buffer);
     return buffer;
 }
 
@@ -274,7 +297,7 @@ void *atender_memoria(void *arg)
 
         if (paquete == NULL)
         {
-            log_warning(swap_log, "Kernel Memory desconectado");
+            log_warning(swap_log, "Kernel Memory desconectado. Finalizando swap");
             break;
         }
 
@@ -286,14 +309,27 @@ void *atender_memoria(void *arg)
         {
             int desplazamiento = 0;
             int *tamanio_ptr = extraer_paquete(paquete, &desplazamiento, sizeof(int));
+
+            if (tamanio_ptr == NULL)
+            {
+                log_error(swap_log, "Error extrayendo tamaño");
+                break;
+            }
             int tamanio = *tamanio_ptr;
             free(tamanio_ptr);
 
             int *num_bloque_ptr = extraer_paquete(paquete, &desplazamiento, sizeof(int));
+
+            if (num_bloque_ptr == NULL)
+            {
+                log_error(swap_log, "Error extrayendo num de bloque");
+                break;
+            }
+
             int numero_bloque = *num_bloque_ptr;
             free(num_bloque_ptr);
 
-            if (tamanio > BLOCK_SIZE)
+            if (tamanio <= 0 || tamanio > BLOCK_SIZE)
             {
                 log_error(swap_log, "MS_WRITE invalido. Se esperaba %d bytes y se recibieron %d", BLOCK_SIZE, tamanio);
                 t_paquete *respuesta = crear_paquete(MS_ERROR);
@@ -302,6 +338,13 @@ void *atender_memoria(void *arg)
                 break;
             }
             void *contenido = extraer_paquete(paquete, &desplazamiento, tamanio);
+
+            if (contenido == NULL)
+            {
+                log_error(swap_log, "Error extrayendo contenido");
+                break;
+            }
+
             log_info(swap_log, "conteniodo a escribir es %s", contenido);
             bool ok = escribir_bloque(numero_bloque, contenido, tamanio);
             free(contenido);
@@ -336,8 +379,8 @@ void *atender_memoria(void *arg)
             if (datos == NULL)
             {
                 log_error(swap_log, "Error leyendo bloque %d", numero_bloque);
-                eliminar_paquete(paquete);
-                continue;
+                //eliminar_paquete(paquete);
+                break;
             }
 
             t_paquete *respuesta = crear_paquete(SWAPR);
@@ -358,8 +401,5 @@ void *atender_memoria(void *arg)
     }
 
     close(fd_memoria);
-    config_destroy(swap_config);
-    log_destroy(swap_log);
-    pthread_mutex_destroy(&mutex_swap);
     return NULL;
 }

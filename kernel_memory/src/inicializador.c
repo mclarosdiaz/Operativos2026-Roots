@@ -67,6 +67,7 @@ void inicializar_kernel_memory(char* confg_path){
 
     sem_init(&sem_desuspender, 0, 0);
     sem_init(&sem_desuspender_compactacion, 0, 0);
+    sem_init(&sem_kill, 0, 0);
 
 
     log_info(mem_logger,"KERNEL MEMORY ON");

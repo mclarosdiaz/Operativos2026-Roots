@@ -18,7 +18,8 @@ typedef struct{
 
 //@brief cambia el inicio y limite
 void realloc_segmento(t_segmento* segmento, int inicio);
-
+void destroy_segmento(t_segmento* seg);
+void destroy_hueco(t_hueco* seg);
 
 //@brief crea la estructura del segmento genera un error
 t_segmento* crear_segmento(int inicio,int tamanio);

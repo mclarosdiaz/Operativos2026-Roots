@@ -18,13 +18,56 @@ int FD_KS;
 int FD_SWAP;
 void *buffer_lectura;
 sem_t sem_desuspender;
+sem_t sem_kill;
 sem_t sem_desuspender_compactacion;
 
 int tamanioCompactacion;
 int pidCompactacion;
 int idSegmentoCompactacion;
 int nbloqueGlobal = -1;
+pthread_mutex_t mutex_shutdown = PTHREAD_MUTEX_INITIALIZER;
+bool shutdown_en_curso = false;
 
+void cerrar_todas_conexiones()
+{
+    // Evita que dos desconexiones simultáneas (ej. 2 MS a la vez) hagan esto dos veces
+    pthread_mutex_lock(&mutex_shutdown);
+    if (shutdown_en_curso) { pthread_mutex_unlock(&mutex_shutdown); return; }
+    shutdown_en_curso = true;
+    pthread_mutex_unlock(&mutex_shutdown);
+
+    EN_FUNCIONAMIENTO = false;
+
+    // Despierta al hilo aceptador (accept() bloqueado)
+    shutdown(fd_server, SHUT_RDWR);
+    close(fd_server);
+
+    // Despierta a todos los hilos manejar_CPU
+    pthread_mutex_lock(&mutex_lista_cpus);
+    for (int i = 0; i < list_size(lista_cpus); i++)
+    {
+        t_cpu_cliente *cpu = list_get(lista_cpus, i);
+        shutdown(cpu->fd_cpu, SHUT_RDWR);
+    }
+    pthread_mutex_unlock(&mutex_lista_cpus);
+
+    // Despierta a todos los hilos manejar_memory_stick (incluidos los que no se desconectaron)
+    pthread_mutex_lock(&mutex_lista_ms);
+    for (int i = 0; i < list_size(lista_memory_stick); i++)
+    {
+        t_ms_cliente *ms = list_get(lista_memory_stick, i);
+        shutdown(ms->fd_ms, SHUT_RDWR);
+    }
+    pthread_mutex_unlock(&mutex_lista_ms);
+
+    // Despierta al hilo del Kernel Scheduler y al de SWAP
+    if (FD_KS > 0)   shutdown(FD_KS, SHUT_RDWR);
+    if (FD_SWAP > 0) shutdown(FD_SWAP, SHUT_RDWR);
+
+    // Despierta al hilo desuspender_proceso
+    sem_post(&sem_desuspender);
+    sem_post(&sem_kill);
+}
 t_list *requests_en_curso;
 char *mostrar_bloque(void *elem)
 {
@@ -294,14 +337,12 @@ void manejar_memory_stick(int fd_ms)
 
         if (!paquete_in)
         {
-            log_info(mem_logger, "MS desconectada fd=%d", fd_ms);
+            log_info(mem_logger, "MS desconectada");
             t_paquete *paquete_bsod = crear_paquete(BSOD);
             agregar_a_paquete(paquete_bsod, &ms->ms_puerto, sizeof(int));
-            enviar_paquete(paquete_bsod, FD_KS);
+            if (EN_FUNCIONAMIENTO) enviar_paquete(paquete_bsod, FD_KS);  
             eliminar_paquete(paquete_bsod);
-            EN_FUNCIONAMIENTO = false;
-            close(fd_server);
-            sem_post(&sem_desuspender);
+            cerrar_todas_conexiones();
             break;
         }
 
@@ -695,10 +736,8 @@ void manejar_kernel_scheduler(int fd_ks)
 
         if (!paquete_in)
         {
-            EN_FUNCIONAMIENTO = false;
-            close(fd_server);
-            sem_post(&sem_desuspender);
-            log_info(mem_logger, "KS desconectada fd=%d", FD_KS);
+            log_info(mem_logger, "KS desconectada");
+            cerrar_todas_conexiones();
             break;
         }
 
@@ -1595,6 +1634,7 @@ void manejar_SWAP(int fd_swp)
                 memcpy(req->buffer, data, leng);
             }
             pthread_mutex_unlock(&req->lock);
+            free(data);
             sem_post(&req->sem_fin);
             log_info(mem_logger, "postee sem SREAD");
             break;
@@ -1668,14 +1708,19 @@ void *aceptar_conexiones(void *arg)
         if (EN_FUNCIONAMIENTO == false)
         {
             log_info(mem_logger, "Servidor cerrando hilo aceptador");
-            break;
+            return;
         }
         int fd_cliente = accept(fd_server, NULL, NULL);
         log_info(mem_logger, "Cliente detectado con fd: %d", fd_cliente);
-        if (fd_cliente == -1)
+        if (fd_cliente<0)
         {
+            if (EN_FUNCIONAMIENTO == false)
+            {
+                log_info(mem_logger, "Servidor cerrando hilo aceptador");
+                return;
+            }
             log_error(mem_logger, "Error en accept()");
-            break;
+            return;
         }
         t_paquete *paquete = recibir_paquete(fd_cliente);
         if (!paquete)
@@ -2081,12 +2126,14 @@ void desuspender_proceso()
         pthread_mutex_unlock(&mutex_lista_procesos_memoria);
         pthread_mutex_unlock(&mutex_lista_procesos_suspendidos);
         log_info(mem_logger, "DESSUSPENDO seg %d", pid);
+        pthread_mutex_lock(&mutex_lista_huecos);
         for (int i = 0; i < list_size(proc->tabla_segmento); i++)
         {
             t_segmento *seg = (t_segmento *)list_get(proc->tabla_segmento, i);
             t_bloque_swap *bloque = buscar_bloque_swap(pid, seg->numero_segmento, lista_bloques, &mutex_lista_bloques);
             desuspender_segmento(seg, bloque->nbloque, pid);
         }
+        pthread_mutex_unlock(&mutex_lista_huecos);
 
         liberar_bloques_swap(pid, lista_bloques,&mutex_lista_bloques);
         t_paquete *paquete = crear_paquete(DESUSPENSION);
@@ -2166,13 +2213,13 @@ t_bloque_swap *buscar_bloque_swap(int pid, int numero_segmento, t_list *lista_bl
 
 void desuspender_segmento(t_segmento *seg, int nbloque, int pidc)
 {
-    pthread_mutex_lock(&mutex_lista_huecos);
+
     t_hueco *hueco = buscar_hueco(seg->tamanio);
-    pthread_mutex_unlock(&mutex_lista_huecos);
     if (!hueco)
     {
         if (hay_espacio_total(seg->tamanio))
         {
+            pthread_mutex_unlock(&mutex_lista_huecos);
             avisar_compactacion();
             // pthread_mutex_unlock(&mutex_lista_huecos);
             // realizar_compactacion();

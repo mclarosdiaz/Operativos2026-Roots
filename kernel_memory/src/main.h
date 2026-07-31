@@ -29,6 +29,8 @@ extern int FD_KS;
 extern int FD_SWAP;
 
 extern sem_t sem_desuspender;
+extern sem_t sem_kill;
+ 
 extern sem_t sem_desuspender_compactacion;
 
 extern t_list* lista_procesos_memoria;

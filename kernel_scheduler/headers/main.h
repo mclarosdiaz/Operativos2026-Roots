@@ -25,6 +25,7 @@ extern int memoria_disponible;
 extern int prioridad;
 extern int prioridadVieja;
 extern int cpus;
+extern int cpusDesalojadas;
 
 extern bool compactacion;
 
