@@ -984,7 +984,7 @@ void *atender_cpu(void *arg)
             if (pid == -1)
             {
                 log_warning(kernel_log, "FIN_QUANTUM ignorado: la CPU ya fue liberada por otro motivo");
-                //sem_post(&conexion->espera_FQ);
+                // sem_post(&conexion->espera_FQ);
                 break;
             }
 
@@ -1053,7 +1053,7 @@ void *atender_cpu(void *arg)
                 }
             }
             pthread_mutex_unlock(&mutex_lista_proceso);
-            //sem_post(&conexion->espera_FQ);
+            // sem_post(&conexion->espera_FQ);
             break;
         }
         case MEM_ALLOC:
@@ -1064,13 +1064,13 @@ void *atender_cpu(void *arg)
 
             int desplazamiento = 0;
 
-            int *id_segmento_ptr =extraer_paquete(paquete,&desplazamiento,sizeof(int));
+            int *id_segmento_ptr = extraer_paquete(paquete, &desplazamiento, sizeof(int));
 
-            int *tamanio_ptr =extraer_paquete(paquete,&desplazamiento,sizeof(int));
+            int *tamanio_ptr = extraer_paquete(paquete, &desplazamiento, sizeof(int));
 
             if (id_segmento_ptr == NULL || tamanio_ptr == NULL)
             {
-                log_error(kernel_log,"MEM_ALLOC mal deserializado para PID %d",pid);
+                log_error(kernel_log, "MEM_ALLOC mal deserializado para PID %d", pid);
 
                 free(id_segmento_ptr);
                 free(tamanio_ptr);
@@ -1087,7 +1087,7 @@ void *atender_cpu(void *arg)
 
             for (int i = 0; i < list_size(lista_procesos); i++)
             {
-                t_proceso *aux =list_get(lista_procesos, i);
+                t_proceso *aux = list_get(lista_procesos, i);
 
                 if (aux != NULL && aux->pid == pid)
                 {
@@ -1098,19 +1098,19 @@ void *atender_cpu(void *arg)
 
             if (proceso == NULL)
             {
-                log_error(kernel_log,"No se encontró PID %d para MEM_ALLOC",pid);
+                log_error(kernel_log, "No se encontró PID %d para MEM_ALLOC", pid);
                 break;
             }
 
             pthread_mutex_lock(&mutex_cola_exec);
 
-            sacar_proceso_por_pid(proceso->pid,cola_exec);
+            sacar_proceso_por_pid(proceso->pid, cola_exec);
 
             pthread_mutex_unlock(&mutex_cola_exec);
 
             pthread_mutex_lock(&mutex_procesos_exec);
 
-            list_remove_element(procesos_exec,proceso);
+            list_remove_element(procesos_exec, proceso);
 
             pthread_mutex_unlock(&mutex_procesos_exec);
 
@@ -1123,13 +1123,12 @@ void *atender_cpu(void *arg)
             }
             else
             {
-                log_error(kernel_log,"MEM_ALLOC: PID %d ya estaba en cola BLOCK",proceso->pid);
+                log_error(kernel_log, "MEM_ALLOC: PID %d ya estaba en cola BLOCK", proceso->pid);
             }
 
             pthread_mutex_unlock(&mutex_cola_block);
-            log_info(kernel_log,"## (%d) Pasa del estado EXEC al estado BLOCK",proceso->pid);
+            log_info(kernel_log, "## (%d) Pasa del estado EXEC al estado BLOCK", proceso->pid);
 
-    
             pthread_mutex_lock(&conexion->mutex);
 
             conexion->procesoEjecutando = -1;
@@ -1137,16 +1136,15 @@ void *atender_cpu(void *arg)
 
             pthread_mutex_unlock(&conexion->mutex);
 
-          
-            t_paquete *paqueteMemAlloc =crear_paquete(MEM_ALLOC);
+            t_paquete *paqueteMemAlloc = crear_paquete(MEM_ALLOC);
 
-            agregar_a_paquete(paqueteMemAlloc,&idSegmento,sizeof(int));
+            agregar_a_paquete(paqueteMemAlloc, &idSegmento, sizeof(int));
 
-            agregar_a_paquete(paqueteMemAlloc,&tamanio,sizeof(int));
+            agregar_a_paquete(paqueteMemAlloc, &tamanio, sizeof(int));
 
-            agregar_a_paquete(paqueteMemAlloc,&pid,sizeof(int));
+            agregar_a_paquete(paqueteMemAlloc, &pid, sizeof(int));
 
-            enviar_paquete(paqueteMemAlloc,fd_memoria);
+            enviar_paquete(paqueteMemAlloc, fd_memoria);
 
             eliminar_paquete(paqueteMemAlloc);
 
@@ -1160,7 +1158,7 @@ void *atender_cpu(void *arg)
 
             int desplazamiento = 0;
             t_paquete *paqueteMemFree = crear_paquete(MEM_FREE);
-            int *id_segmento_ptr =extraer_paquete(paquete,&desplazamiento,sizeof(int));
+            int *id_segmento_ptr = extraer_paquete(paquete, &desplazamiento, sizeof(int));
 
             int idSegmento = *id_segmento_ptr;
             free(id_segmento_ptr);
@@ -1391,7 +1389,7 @@ void *atender_cpu(void *arg)
         case BSOD:
         {
             log_info(kernel_log, "Me llego confirmacion de BSOD de CPU");
-            t_paquete* paqueteBsod = crear_paquete(BSOD);
+            t_paquete *paqueteBsod = crear_paquete(BSOD);
             int valor = 1;
             agregar_a_paquete(paqueteBsod, &valor, sizeof(int));
             enviar_paquete(paqueteBsod, fd_memoria);
@@ -2162,9 +2160,7 @@ void *atender_memory(void *arg)
             log_info(kernel_log, "## Fin de compactación para PID %d", pid);
 
             pthread_mutex_lock(&mutex_cola_block);
-
             t_proceso *proceso = sacar_proceso_por_pid(pid, cola_block);
-
             pthread_mutex_unlock(&mutex_cola_block);
 
             if (proceso == NULL)
@@ -2174,8 +2170,6 @@ void *atender_memory(void *arg)
                 compactacion = false;
                 break;
             }
-
-            proceso->estado = READY;
 
             if (strcmp(PLANIFICATION_ALGORITHM, "CMN") == 0)
             {
@@ -2187,14 +2181,13 @@ void *atender_memory(void *arg)
                 {
                     colas_multiNivel *cola = list_get(lista_colasMulti, i);
 
-                    if (cola != NULL && cola->prioridad == proceso->prioridad)
+                    if (cola != NULL && (cola->prioridad == proceso->prioridad))
                     {
                         pthread_mutex_lock(&cola->mutex);
 
                         if (!proceso_esta_en_cola(cola->cola, proceso))
                         {
                             queue_push(cola->cola, proceso);
-
                             encolado = true;
                         }
                         else
@@ -2209,7 +2202,7 @@ void *atender_memory(void *arg)
 
                 pthread_mutex_unlock(&mutex_lista_colasMulti);
 
-                if (!encolado)
+                /* if (!encolado)
                 {
                     log_error(kernel_log, "FIN_COMPACTACION: no se pudo encolar PID %d con prioridad %d", pid, proceso->prioridad);
 
@@ -2222,28 +2215,24 @@ void *atender_memory(void *arg)
                     compactacion = false;
 
                     break;
-                }
+                } */
             }
 
             pthread_mutex_lock(&mutex_cola_ready);
-
             if (!proceso_esta_en_cola(cola_ready, proceso))
             {
                 queue_push(cola_ready, proceso);
+                proceso->estado = READY;
+                pthread_mutex_unlock(&mutex_cola_ready);
+                compactacion = false;
             }
             else
             {
                 pthread_mutex_unlock(&mutex_cola_ready);
-
                 log_error(kernel_log, "FIN_COMPACTACION: PID %d ya estaba en READY", pid);
-
                 compactacion = false;
                 break;
             }
-
-            pthread_mutex_unlock(&mutex_cola_ready);
-
-            compactacion = false;
 
             log_info(kernel_log, "## (%d) Pasa del estado BLOCK a READY por FIN_COMPACTACION", pid);
 
@@ -2427,30 +2416,15 @@ void *atender_memory(void *arg)
             int pid = *pid_ptr;
             free(pid_ptr);
 
-            /*
-             * MEM_ALLOC había colocado al proceso en BLOCK.
-             * Ahora lo quitamos de esa cola.
-             */
             pthread_mutex_lock(&mutex_cola_block);
-
-            t_proceso *proceso =
-                sacar_proceso_por_pid(
-                    pid,
-                    cola_block);
-
+            t_proceso *proceso = sacar_proceso_por_pid(pid, cola_block);
             pthread_mutex_unlock(&mutex_cola_block);
 
             if (proceso == NULL)
             {
-                log_error(
-                    kernel_log,
-                    "MEM_ALLOC_OK: PID %d no estaba en cola BLOCK",
-                    pid);
-
+                log_error(kernel_log, "MEM_ALLOC_OK: PID %d no estaba en cola BLOCK", pid);
                 break;
             }
-
-            proceso->estado = READY;
 
             if (strcmp(PLANIFICATION_ALGORITHM, "CMN") == 0)
             {
@@ -2460,50 +2434,30 @@ void *atender_memory(void *arg)
 
                 for (int i = 0; i < list_size(lista_colasMulti); i++)
                 {
-                    colas_multiNivel *cola =
-                        list_get(lista_colasMulti, i);
+                    colas_multiNivel *cola = list_get(lista_colasMulti, i);
 
-                    if (
-                        cola != NULL &&
-                        cola->prioridad == proceso->prioridad)
+                    if (cola != NULL && (cola->prioridad == proceso->prioridad))
                     {
                         pthread_mutex_lock(&cola->mutex);
-
                         if (!proceso_esta_en_cola(cola->cola, proceso))
                         {
-                            queue_push(
-                                cola->cola,
-                                proceso);
-
+                            queue_push(cola->cola, proceso);
                             encolado = true;
                         }
                         else
                         {
-                            log_error(
-                                kernel_log,
-                                "MEM_ALLOC_OK: PID %d ya estaba en la cola CMN",
-                                pid);
+                            log_error(kernel_log, "MEM_ALLOC_OK: PID %d ya estaba en la cola CMN", pid);
                         }
-
                         pthread_mutex_unlock(&cola->mutex);
                         break;
                     }
                 }
-
                 pthread_mutex_unlock(&mutex_lista_colasMulti);
 
                 if (!encolado)
                 {
-                    log_error(
-                        kernel_log,
-                        "MEM_ALLOC_OK: no se encontró cola para PID %d con prioridad %d",
-                        pid,
-                        proceso->prioridad);
+                    log_error(kernel_log, "MEM_ALLOC_OK: no se encontró cola para PID %d con prioridad %d", pid, proceso->prioridad);
 
-                    /*
-                     * El proceso ya fue retirado de BLOCK.
-                     * Para no perderlo, lo devolvemos a BLOCK.
-                     */
                     proceso->estado = BLOCK;
 
                     pthread_mutex_lock(&mutex_cola_block);
@@ -2513,48 +2467,25 @@ void *atender_memory(void *arg)
                     break;
                 }
             }
-            else
+            pthread_mutex_lock(&mutex_cola_ready);
+            if (!proceso_esta_en_cola(cola_ready, proceso))
             {
-                pthread_mutex_lock(&mutex_cola_ready);
-
-                if (!proceso_esta_en_cola(cola_ready, proceso))
-                {
-                    queue_push(
-                        cola_ready,
-                        proceso);
-                }
-                else
-                {
-                    pthread_mutex_unlock(&mutex_cola_ready);
-
-                    log_error(
-                        kernel_log,
-                        "MEM_ALLOC_OK: PID %d ya estaba en READY",
-                        pid);
-
-                    /*
-                     * No lo reinsertamos porque ya está en READY.
-                     * Evitamos hacer otro sem_post.
-                     */
-                    break;
-                }
-
+                queue_push(cola_ready, proceso);
                 pthread_mutex_unlock(&mutex_cola_ready);
             }
+            else
+            {
+                pthread_mutex_unlock(&mutex_cola_ready);
+                log_error(kernel_log, "MEM_ALLOC_OK: PID %d ya estaba en READY", pid);
+            }
 
-            log_info(
-                kernel_log,
-                "## (%d) Pasa del estado BLOCK a READY por MEM_ALLOC_OK",
-                pid);
-
+            log_info(kernel_log, "## (%d) Pasa del estado BLOCK a READY por MEM_ALLOC_OK", pid);
             sem_post(&sem_ready);
-
             break;
         }
         default:
         {
             log_error(kernel_log, "RECIBI ALGO DESCONOCIDO DE MEMORY %d", cod_op);
-            // return;
             break;
         }
         }
@@ -2579,7 +2510,7 @@ void aceptar_conexiones_cpu(int fd_cliente)
     conexion->tiempo_ejecutando = 0;
     conexion->desalojo_pendiente = false;
     // sem_init(&conexion->desalojo_mutex, 0, 0);
-    //sem_init(&conexion->espera_FQ, 0, 0);
+    // sem_init(&conexion->espera_FQ, 0, 0);
     pthread_mutex_init(&conexion->mutex, NULL);
 
     pthread_mutex_lock(&mutex_lista_cpu);
