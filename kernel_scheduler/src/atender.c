@@ -984,7 +984,7 @@ void *atender_cpu(void *arg)
             if (pid == -1)
             {
                 log_warning(kernel_log, "FIN_QUANTUM ignorado: la CPU ya fue liberada por otro motivo");
-                sem_post(&conexion->espera_FQ);
+                //sem_post(&conexion->espera_FQ);
                 break;
             }
 
@@ -1053,7 +1053,7 @@ void *atender_cpu(void *arg)
                 }
             }
             pthread_mutex_unlock(&mutex_lista_proceso);
-            sem_post(&conexion->espera_FQ);
+            //sem_post(&conexion->espera_FQ);
             break;
         }
         case MEM_ALLOC:
@@ -2578,7 +2578,7 @@ void aceptar_conexiones_cpu(int fd_cliente)
     conexion->tiempo_ejecutando = 0;
     conexion->desalojo_pendiente = false;
     // sem_init(&conexion->desalojo_mutex, 0, 0);
-    sem_init(&conexion->espera_FQ, 0, 0);
+    //sem_init(&conexion->espera_FQ, 0, 0);
     pthread_mutex_init(&conexion->mutex, NULL);
 
     pthread_mutex_lock(&mutex_lista_cpu);
