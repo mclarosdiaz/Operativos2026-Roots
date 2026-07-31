@@ -1389,12 +1389,6 @@ void *atender_cpu(void *arg)
         case BSOD:
         {
             log_info(kernel_log, "Me llego confirmacion de BSOD de CPU");
-            t_paquete *paqueteBsod = crear_paquete(BSOD);
-            int valor = 1;
-            agregar_a_paquete(paqueteBsod, &valor, sizeof(int));
-            enviar_paquete(paqueteBsod, fd_memoria);
-            eliminar_paquete(paqueteBsod);
-            log_info(kernel_log, "mande paquete a memoria de BSOD");
             for (int j = 0; j < list_size(lista_procesos); j++)
             {
                 t_proceso *procesoN = list_get(lista_procesos, j);
@@ -1439,6 +1433,14 @@ void *atender_cpu(void *arg)
                     sem_post(&sem_ready);
                 }
             }
+
+            log_info(kernel_log, "mandando paquete a memoria de BSOD");
+            t_paquete *paqueteBsod = crear_paquete(BSOD);
+            int valor = 1;
+            agregar_a_paquete(paqueteBsod, &valor, sizeof(int));
+            enviar_paquete(paqueteBsod, fd_memoria);
+            eliminar_paquete(paqueteBsod);
+
             log_info(kernel_log, "Finalizando kernel...");
             finalizar_kernel();
             break;
@@ -1980,9 +1982,29 @@ void *atender_memory(void *arg)
         {
         case BSOD:
         {
-            t_paquete *paquete = crear_paquete(BSOD);
-            enviar_desalojo_total(paquete, cpus_conectadas); // envia un int a cada CPU para que desalojen
-            eliminar_paquete(paquete);
+            int cont = 0;
+            pthread_mutex_lock(&mutex_lista_cpu);
+            for (int i = 0; i<list_size(cpus_conectadas); i++)
+            {
+                t_cpu *cpu = list_get(cpus_conectadas, i);
+                if (!cpu->esta_ocupada && cpu->procesoEjecutando == -1)
+                {
+                    cont++;
+                }
+            }
+
+            if (cont == list_size(cpus_conectadas))
+            {
+                pthread_mutex_unlock(&mutex_lista_cpu);
+                finalizar_kernel();
+            }
+            else
+            {
+                t_paquete *paquete = crear_paquete(BSOD);
+                enviar_desalojo_total(paquete, cpus_conectadas); // envia un int a cada CPU para que desalojen
+                eliminar_paquete(paquete);
+                pthread_mutex_unlock(&mutex_lista_cpu);
+            }
             break;
             // finalizar_kernel();
         }
@@ -2248,6 +2270,7 @@ void *atender_memory(void *arg)
                 sem_post(&sem_cpu_libre);
                 sem_post(&sem_ready);
             }
+
             sem_post(&sem_ready);
 
             break;
