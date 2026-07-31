@@ -32,7 +32,7 @@ int main(int argc, char *argv[])
 
     idCpu = atoi(argv[2]);
 
-    char *config = armar_path_completo("/home/utnso/tp-2026-1c-Roots/cpu/src/", argv[1]);
+    char *config = armar_path_completo("/home/utnso/so-deploy/tp-2026-1c-Roots/cpu/src/", argv[1]);
 
     inicializar_logs();
     inicializar_cpu(config);
