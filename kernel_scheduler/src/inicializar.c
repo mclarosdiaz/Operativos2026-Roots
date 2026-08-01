@@ -44,7 +44,7 @@ void inicializar_configs(char *confg_path)
     QUEUES_ALGORITHMS = config_get_array_value(kernel_config, "QUEUES_ALGORITHMS");
     RR_QUANTUM = config_get_int_value(kernel_config, "RR_QUANTUM");
     char* premt = config_get_string_value(kernel_config, "QUEUE_PREEMPTION");
-    if(strcmp(premt,"TRUE"){
+    if(strcmp(premt,"TRUE")){
         QUEUE_PREEMPTION=true;
     }
     else{
