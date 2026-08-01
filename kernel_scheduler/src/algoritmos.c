@@ -11,6 +11,9 @@ typedef struct
 
 static t_proceso *sacar_siguiente_ready()
 {
+    if(queue_is_empty(cola_ready)){
+        return NULL;
+    }
     pthread_mutex_lock(&mutex_cola_ready);
 
     t_proceso *proceso = queue_pop(cola_ready);
@@ -201,7 +204,7 @@ void RR(t_cpu *cpu)
             "RR: sem_ready activo, pero cola_ready estaba vacia");
 
         sem_post(&sem_cpu_libre);
-        return;
+        return ;
     }
 
     agregar_a_exec(proceso);
