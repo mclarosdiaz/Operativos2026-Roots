@@ -1967,8 +1967,16 @@ void *atender_memory(void *arg)
 
         if (paquete == NULL)
         {
-            log_warning(kernel_log, "recibir_paquete devolvio NULL");
-            break;
+            log_info(kernel_log, "KM se desconectó");
+
+            if (fd_memoria != -1)
+            {
+                close(fd_memoria);
+                fd_memoria = -1;
+            }
+            log_info(kernel_log, "Finalizando KS...");
+            finalizar_kernel();
+            return NULL;
         }
         if (paquete->cod_op == 0)
         {
