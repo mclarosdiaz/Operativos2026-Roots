@@ -231,7 +231,7 @@ void plani_largo()
         "## (%d) Pasa del estado NEW al estado READY",
         proceso->pid);
 
-    sem_post(&sem_ready);
+    
 
     /*
      * El desalojo por prioridad se revisa cuando aparece un proceso nuevo
@@ -243,6 +243,7 @@ void plani_largo()
         revisar_desalojo_por_prioridad(proceso);
         pthread_mutex_unlock(&mutex_lista_cpu);
     }
+    sem_post(&sem_ready);
 }
 
 void plani_corto()
