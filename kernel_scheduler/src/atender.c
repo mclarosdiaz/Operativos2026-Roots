@@ -988,7 +988,6 @@ void *atender_cpu(void *arg)
                 break;
             }
 
-            log_warning(kernel_log, "ME LLEGO FIN DE QUANTUM");
 
             pthread_mutex_lock(&mutex_lista_proceso);
             for (int j = 0; j < list_size(lista_procesos); j++)
@@ -1053,6 +1052,7 @@ void *atender_cpu(void *arg)
                 }
             }
             pthread_mutex_unlock(&mutex_lista_proceso);
+            log_warning(kernel_log, "##(%d) desalojo por fin de quantum", pid );
             // sem_post(&conexion->espera_FQ);
             break;
         }
