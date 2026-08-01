@@ -2168,8 +2168,7 @@ t_bloque_swap *ocupar_bloque(int pid, t_segmento *segmento)
          BLOCK_SIZE - 1) /
         BLOCK_SIZE;
 
-    pthread_mutex_lock(
-        &mutex_lista_bloques);
+    // pthread_mutex_lock(&mutex_lista_bloques);
 
     int consecutivos = 0;
     int inicio = -1;
@@ -2199,7 +2198,7 @@ t_bloque_swap *ocupar_bloque(int pid, t_segmento *segmento)
 
                 t_bloque_swap *primero = list_get(lista_bloques, inicio);
 
-                pthread_mutex_unlock(&mutex_lista_bloques);
+                // pthread_mutex_unlock(&mutex_lista_bloques);
 
                 return primero;
             }
@@ -2211,7 +2210,7 @@ t_bloque_swap *ocupar_bloque(int pid, t_segmento *segmento)
         }
     }
 
-    pthread_mutex_unlock(&mutex_lista_bloques);
+    // pthread_mutex_unlock(&mutex_lista_bloques);
 
     log_error(mem_logger, "No hay %d bloques consecutivos para PID %d segmento %d", cantidad_necesaria,
               pid,
