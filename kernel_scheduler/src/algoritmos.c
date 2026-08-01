@@ -454,7 +454,18 @@ void revisar_desalojo_por_prioridad(t_proceso *proceso_nuevo)
         {
             continue;
         }
+        pthread_mutex_lock(&cpu->mutex);
 
+        bool esta_libre =
+            !cpu->esta_ocupada &&
+            cpu->procesoEjecutando == -1;
+
+        pthread_mutex_unlock(&cpu->mutex);
+
+    if (esta_libre)
+    {
+        return;
+    }
         pthread_mutex_lock(&cpu->mutex);
 
         bool candidata =
