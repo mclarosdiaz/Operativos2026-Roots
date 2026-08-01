@@ -483,8 +483,13 @@ void *atender_cpu(void *arg)
 
                             if (procesoDesalojado->prioridad == cola->prioridad)
                             {
-                                if (proceso_esta_en_cola(cola->cola, procesoDesalojado))
+                                pthread_mutex_lock(&mutex_procesos_exec);
+                                list_remove_element(procesos_exec, procesoDesalojado);
+                                pthread_mutex_unlock(&mutex_procesos_exec);
+
+                                /* if (proceso_esta_en_cola(cola->cola, procesoDesalojado))
                                 {
+
                                     log_error(
                                         kernel_log,
                                         "INTENTO DUPLICADO 444 CMN: ptr=%p pid=%d prioridad=%d",
@@ -493,7 +498,7 @@ void *atender_cpu(void *arg)
                                         procesoDesalojado->prioridad);
 
                                     abort();
-                                }
+                                } */
                                 pthread_mutex_lock(&cola->mutex);
                                 queue_push(cola->cola, procesoDesalojado);
                                 pthread_mutex_unlock(&cola->mutex);
