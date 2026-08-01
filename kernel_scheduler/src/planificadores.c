@@ -237,12 +237,12 @@ void plani_largo()
      * El desalojo por prioridad se revisa cuando aparece un proceso nuevo
      * en READY. No debe esperar a que exista una CPU libre.
      */
-    if (strcmp(PLANIFICATION_ALGORITHM, "CMN") == 0)
+   /*  if (strcmp(PLANIFICATION_ALGORITHM, "CMN") == 0)
     {
-        pthread_mutex_lock(&mutex_lista_cpu);
+        pthread_mutex_lock(&mutex_lista_cpu); */
         revisar_desalojo_por_prioridad(proceso);
-        pthread_mutex_unlock(&mutex_lista_cpu);
-    }
+      /*   pthread_mutex_unlock(&mutex_lista_cpu);
+    } */
     sem_post(&sem_ready);
 }
 

@@ -507,6 +507,7 @@ void *atender_cpu(void *arg)
                     pthread_mutex_lock(&conexion->mutex);
                     conexion->procesoEjecutando = -1;
                     conexion->esta_ocupada = false;
+                    conexion->desalojo_pendiente = false;
                     pthread_mutex_unlock(&conexion->mutex);
                     sem_post(&sem_cpu_libre);
 
@@ -988,7 +989,6 @@ void *atender_cpu(void *arg)
                 break;
             }
 
-
             pthread_mutex_lock(&mutex_lista_proceso);
             for (int j = 0; j < list_size(lista_procesos); j++)
             {
@@ -1052,7 +1052,7 @@ void *atender_cpu(void *arg)
                 }
             }
             pthread_mutex_unlock(&mutex_lista_proceso);
-            log_warning(kernel_log, "##(%d) desalojo por fin de quantum", pid );
+            log_warning(kernel_log, "##(%d) desalojo por fin de quantum", pid);
             // sem_post(&conexion->espera_FQ);
             break;
         }
@@ -1695,6 +1695,8 @@ void *atender_io(void *arg)
                             pthread_mutex_unlock(&mutex_lista_colasMulti);
                         }
 
+                        procesoBloquear->estado = READY;
+                        revisar_desalojo_por_prioridad(procesoBloquear);
                         sem_post(&sem_ready);
                         log_info(kernel_log, "hice post en ready");
                     }
@@ -1801,6 +1803,8 @@ void *atender_io(void *arg)
                             pthread_mutex_unlock(&mutex_lista_colasMulti);
                         }
 
+                        procesoBloquear->estado = READY;
+                        revisar_desalojo_por_prioridad(procesoBloquear);
                         sem_post(&sem_ready);
 
                         procesoBloquear->estado = READY;
@@ -1897,6 +1901,8 @@ void *atender_io(void *arg)
                             }
                             pthread_mutex_unlock(&mutex_lista_colasMulti);
                         }
+                        procesoBloquear->estado = READY;
+                        revisar_desalojo_por_prioridad(procesoBloquear);
                         sem_post(&sem_ready);
                     }
                     pthread_mutex_lock(&mutex_pedidos);
@@ -1992,7 +1998,7 @@ void *atender_memory(void *arg)
         {
             int cont = 0;
             pthread_mutex_lock(&mutex_lista_cpu);
-            for (int i = 0; i<list_size(cpus_conectadas); i++)
+            for (int i = 0; i < list_size(cpus_conectadas); i++)
             {
                 t_cpu *cpu = list_get(cpus_conectadas, i);
                 if (!cpu->esta_ocupada && cpu->procesoEjecutando == -1)
@@ -2382,6 +2388,7 @@ void *atender_memory(void *arg)
 
             log_info(kernel_log, "## (%d) Pasa de SUSP_READY a READY", pid);
 
+            revisar_desalojo_por_prioridad(proceso);
             sem_post(&sem_ready);
             break;
         }
@@ -2501,8 +2508,13 @@ void *atender_memory(void *arg)
             pthread_mutex_lock(&mutex_cola_ready);
             if (!proceso_esta_en_cola(cola_ready, proceso))
             {
+
                 queue_push(cola_ready, proceso);
+                proceso->estado = READY;
                 pthread_mutex_unlock(&mutex_cola_ready);
+
+                revisar_desalojo_por_prioridad(proceso);
+                sem_post(&sem_ready);
             }
             else
             {

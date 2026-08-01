@@ -434,83 +434,82 @@ void RR_CMN(
         "## (%d) Pasa del estado READY al estado EXEC",
         proceso->pid);
 }
-
 void revisar_desalojo_por_prioridad(t_proceso *proceso_nuevo)
 {
-    if (proceso_nuevo == NULL ||
-        strcmp(PLANIFICATION_ALGORITHM, "CMN") != 0 ||!QUEUE_PREEMPTION || compactacion)
-    {
+    if (proceso_nuevo == NULL)
         return;
-    }
+
+    if (strcmp(PLANIFICATION_ALGORITHM, "CMN") != 0)
+        return;
+
+    if (!QUEUE_PREEMPTION || compactacion)
+        return;
 
     t_cpu *cpu_elegida = NULL;
-    t_proceso *proceso_ejecutando_elegido = NULL;
+    int pid_elegido = -1;
+    int prioridad_elegida = -1;
+    bool hay_cpu_libre = false;
+
+    pthread_mutex_lock(&mutex_lista_cpu);
 
     for (int i = 0; i < list_size(cpus_conectadas); i++)
     {
         t_cpu *cpu = list_get(cpus_conectadas, i);
 
         if (cpu == NULL)
-        {
             continue;
-        }
+
         pthread_mutex_lock(&cpu->mutex);
 
         bool esta_libre =
             !cpu->esta_ocupada &&
             cpu->procesoEjecutando == -1;
 
-        pthread_mutex_unlock(&cpu->mutex);
-
-    if (esta_libre)
-    {
-        return;
-    }
-        pthread_mutex_lock(&cpu->mutex);
-
         bool candidata =
             cpu->esta_ocupada &&
+            cpu->procesoEjecutando != -1 &&
             !cpu->desalojo_pendiente;
 
         int pid_ejecutando = cpu->procesoEjecutando;
 
         pthread_mutex_unlock(&cpu->mutex);
 
-        if (!candidata)
+        if (esta_libre)
         {
-            continue;
+            hay_cpu_libre = true;
+            break;
         }
+
+        if (!candidata)
+            continue;
 
         t_proceso *proceso_ejecutando =
             buscar_proceso_exec_por_pid(pid_ejecutando);
 
         if (proceso_ejecutando == NULL)
         {
+            log_warning(
+                kernel_log,
+                "CMN: PID %d figura en CPU pero no en procesos_exec",
+                pid_ejecutando);
             continue;
         }
 
-        bool nuevo_es_mas_prioritario =
-            proceso_nuevo->prioridad <
-            proceso_ejecutando->prioridad;
-
-        if (!nuevo_es_mas_prioritario)
-        {
+        if (proceso_nuevo->prioridad >= proceso_ejecutando->prioridad)
             continue;
-        }
 
-        if (proceso_ejecutando_elegido == NULL ||
-            proceso_ejecutando->prioridad >
-                proceso_ejecutando_elegido->prioridad)
+        if (cpu_elegida == NULL ||
+            proceso_ejecutando->prioridad > prioridad_elegida)
         {
             cpu_elegida = cpu;
-            proceso_ejecutando_elegido =
-                proceso_ejecutando;
+            pid_elegido = proceso_ejecutando->pid;
+            prioridad_elegida = proceso_ejecutando->prioridad;
         }
     }
 
-    if (cpu_elegida == NULL ||
-        proceso_ejecutando_elegido == NULL)
+    if (hay_cpu_libre || cpu_elegida == NULL)
     {
+        pthread_mutex_unlock(&mutex_lista_cpu);
         return;
     }
 
@@ -518,27 +517,22 @@ void revisar_desalojo_por_prioridad(t_proceso *proceso_nuevo)
 
     bool sigue_correspondiendo =
         cpu_elegida->esta_ocupada &&
-        cpu_elegida->procesoEjecutando ==
-            proceso_ejecutando_elegido->pid &&
+        cpu_elegida->procesoEjecutando == pid_elegido &&
         !cpu_elegida->desalojo_pendiente;
 
     if (sigue_correspondiendo)
-    {
         cpu_elegida->desalojo_pendiente = true;
-    }
 
     pthread_mutex_unlock(&cpu_elegida->mutex);
+    pthread_mutex_unlock(&mutex_lista_cpu);
 
     if (!sigue_correspondiendo)
-    {
         return;
-    }
 
     log_info(
         kernel_log,
-        "## (%d) Prioridad: %d - Solicitud de desalojo por PID %d con prioridad %d",
-        proceso_ejecutando_elegido->pid,
-        proceso_ejecutando_elegido->prioridad,
+        "## (%d) - Desalojado por proceso de cola más prioritaria: PID %d - Prioridad %d",
+        pid_elegido,
         proceso_nuevo->pid,
         proceso_nuevo->prioridad);
 
