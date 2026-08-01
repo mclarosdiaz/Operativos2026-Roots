@@ -43,7 +43,13 @@ void inicializar_configs(char *confg_path)
     PLANIFICATION_ALGORITHM = config_get_string_value(kernel_config, "PLANIFICATION_ALGORITHM");
     QUEUES_ALGORITHMS = config_get_array_value(kernel_config, "QUEUES_ALGORITHMS");
     RR_QUANTUM = config_get_int_value(kernel_config, "RR_QUANTUM");
-    QUEUE_PREEMPTION = config_get_int_value(kernel_config, "QUEUE_PREEMPTION");
+    char* premt = config_get_string_value(kernel_config, "QUEUE_PREEMPTION");
+    if(strcmp(premt,"TRUE"){
+        QUEUE_PREEMPTION=true;
+    }
+    else{
+        QUEUE_PREEMPTION=false;
+    }
     SUSPENSION_TIMEOUT = config_get_double_value(kernel_config, "SUSPENSION_TIMEOUT");
 
     return;
